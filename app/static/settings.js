@@ -213,6 +213,15 @@ function membersSection(admin) {
     }, login, role, h('button', { class: 'primary' }, t('action.add'))));
 }
 
+// The accents a phone can choose; app.css has their shades.
+const accents = ['yellow', 'orange', 'green', 'blue', 'pink', 'purple'];
+
+// setLook keeps the phone's theme or accent, which theme.js applies.
+function setLook(key, value) {
+  localStorage.setItem(key, value);
+  dispatchEvent(new Event('themechange'));
+}
+
 function account() {
   return h('section', {},
     h('h2', {}, state.me.name),
@@ -224,6 +233,15 @@ function account() {
         },
         h('option', { value: '', selected: !state.me.language }, t('language.browser')),
         Object.entries(languages).map(([code, name]) => h('option', { value: code, lang: code, selected: code === state.me.language }, name)))),
+      h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'theme' }, t('field.theme')),
+        h('select', { id: 'theme', onchange: (e) => setLook('theme', e.target.value) },
+          ['system', 'light', 'dark'].map((v) => h('option', { value: v, selected: v === (localStorage.getItem('theme') || 'system') }, t(`theme.${v}`))))),
+      h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'accent' }, t('field.accent')),
+        h('div', { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'accent' }, accents.map((name) => h('button', {
+          class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`),
+          'aria-checked': String(name === (localStorage.getItem('accent') || 'yellow')),
+          onclick: () => { setLook('accent', name); render(); },
+        }, icon('check', 18))))),
       state.me.admin && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/instance' }, t('instance.title')), icon('chevron', 18)),
       state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)),
       h('li', { class: 'row-field' }, h('form', { class: 'grow', method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'link' }, t('nav.logout'))))));

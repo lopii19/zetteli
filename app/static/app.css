@@ -18,24 +18,35 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f2f2f7;
-    --card: #fff;
-    --raised: #e5e5ea;
-    --line: #e5e5ea;
-    --strong-line: #c7c7cc;
-    --text: #000;
-    --soft: #3a3a3c;
-    --muted: #6c6c70;
-    --accent: #ffcc00;
-    --accent-ink: #8a6800;
-    --danger: #d70015;
-    --ok: #248a3d;
-    --info: #0071a4;
-    color-scheme: light;
-  }
+:root[data-theme="light"] {
+  --bg: #f2f2f7;
+  --card: #fff;
+  --raised: #e5e5ea;
+  --line: #e5e5ea;
+  --strong-line: #c7c7cc;
+  --text: #000;
+  --soft: #3a3a3c;
+  --muted: #6c6c70;
+  --accent: #ffcc00;
+  --accent-ink: #8a6800;
+  --danger: #d70015;
+  --ok: #248a3d;
+  --info: #0071a4;
+  color-scheme: light;
 }
+
+/* The accents a phone can choose instead of yellow. Text on an accent stays black, which reads on all of them; the
+   ink, for text and thin lines on the background, is lighter in the dark theme and darker in the light one. */
+:root[data-accent="orange"] { --accent: #ff9f0a; --accent-ink: #ff9f0a; }
+:root[data-accent="green"] { --accent: #30d158; --accent-ink: #30d158; }
+:root[data-accent="blue"] { --accent: #0a84ff; --accent-ink: #4ea1ff; }
+:root[data-accent="pink"] { --accent: #ff375f; --accent-ink: #ff6482; }
+:root[data-accent="purple"] { --accent: #bf5af2; --accent-ink: #cf82f5; }
+:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #a35200; }
+:root[data-theme="light"][data-accent="green"] { --accent: #34c759; --accent-ink: #1f7a35; }
+:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0058b8; }
+:root[data-theme="light"][data-accent="pink"] { --accent: #ff2d55; --accent-ink: #c4153a; }
+:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #8a2fb8; }
 
 * { box-sizing: border-box; }
 
@@ -279,9 +290,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   white-space: nowrap;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
 }
-@media (prefers-color-scheme: light) {
-  .bottombar .done { background: #1a7431; color: #fff; }
-}
+:root[data-theme="light"] .bottombar .done { background: #1a7431; color: #fff; }
 
 .toast {
   position: fixed;
@@ -550,7 +559,7 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .ingredient label.name { cursor: pointer; }
 .ingredient input[type="checkbox"] { appearance: none; -webkit-appearance: none; margin: 0; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--muted); flex: none; display: grid; place-content: center; cursor: pointer; }
 .ingredient input[type="checkbox"]:checked { border-color: transparent; background: var(--accent); }
-.ingredient input[type="checkbox"]:checked::after { content: ""; width: 12px; height: 7px; border-left: 2.5px solid #000; border-bottom: 2.5px solid #000; transform: translateY(-2px) rotate(-45deg); }
+.ingredient input[type="checkbox"]:checked::after { content: ""; width: 12px; height: 7px; border-left: 2.5px solid var(--on-accent); border-bottom: 2.5px solid var(--on-accent); transform: translateY(-2px) rotate(-45deg); }
 .ingredient input[type="checkbox"]:disabled { opacity: 0.3; }
 .picker { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 4px 40px; }
 .picker input { height: 40px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 16px; }
@@ -591,6 +600,18 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .site-card p { margin: 0; }
 .site-card .name { font-size: 18px; font-weight: 600; }
 .site-card .pill { align-self: stretch; justify-content: center; }
+
+.swatches { display: flex; gap: 10px; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: var(--swatch); display: grid; place-content: center; color: #000; }
+.swatch[aria-checked="false"] svg { display: none; }
+.swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
+.swatch[data-swatch="yellow"] { --swatch: #ffd60a; }
+.swatch[data-swatch="orange"] { --swatch: #ff9f0a; }
+.swatch[data-swatch="green"] { --swatch: #30d158; }
+.swatch[data-swatch="blue"] { --swatch: #0a84ff; }
+.swatch[data-swatch="pink"] { --swatch: #ff375f; }
+.swatch[data-swatch="purple"] { --swatch: #bf5af2; }
+.row-field .swatch svg { color: #000; }
 
 /* Own recipes and lists, notes, staples */
 

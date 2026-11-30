@@ -131,3 +131,15 @@ test('the house opens the households and the gear the settings', async ({ page }
   await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
   await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
 });
+
+test('the appearance and the accent are chosen per phone and kept', async ({ page }) => {
+  await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
+  await page.getByLabel('Darstellung').selectOption('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('radio', { name: 'Blau' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'blue');
+  await expect(page.getByRole('radio', { name: 'Blau' })).toHaveAttribute('aria-checked', 'true');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'blue');
+});
