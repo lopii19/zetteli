@@ -262,8 +262,8 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .fab {
   margin-left: auto;
   flex: none;
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   background: var(--accent);
   color: var(--on-accent);
@@ -273,7 +273,8 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
 }
 
-/* Done shopping ends the trip: green, and wide, so that it stands out from the cards behind it. */
+/* Done shopping ends the trip: wide, raised and outlined in the accent, with how many are checked off, so that it
+   stands out from the cards behind it. As tall as the add button beside it. */
 .bottombar .done {
   flex: 1;
   min-width: 0;
@@ -281,19 +282,19 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   margin-right: 12px;
   padding: 0 20px;
   border-radius: 28px;
-  border: 0;
-  background: var(--ok);
-  color: #000;
+  border: 2px solid var(--accent);
+  background: var(--raised);
+  color: var(--text);
   font-size: 17px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
   white-space: nowrap;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
 }
-:root[data-theme="light"] .bottombar .done { background: #1a7431; color: #fff; }
+.count-badge { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--accent); color: var(--on-accent); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
 
 .toast {
   position: fixed;

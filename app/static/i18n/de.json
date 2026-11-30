@@ -73,6 +73,7 @@
   "list.empty_hint": "Mit + kommt etwas dazu.",
   "list.count": "{n} Artikel",
   "list.count_one": "1 Artikel",
+  "list.done_label": "Einkauf beenden",
   "list.done": "Einkauf beenden ({n})",
   "list.check": "Abhaken: {name}",
   "list.uncheck": "Nicht mehr abhaken: {name}",

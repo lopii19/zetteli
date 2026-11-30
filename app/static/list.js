@@ -38,8 +38,8 @@ export function listScreen() {
         ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
         : t('list.vat_ok'))),
     h('div', { class: 'bottombar' },
-      checked.length > 0 && h('button', { class: 'done', onclick: () => done(view, checked.length) },
-        icon('check', 22), t('list.done', { n: checked.length })),
+      checked.length > 0 && h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length) },
+        t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length)),
       h('a', {
         class: 'fab', href: '#/add', 'aria-label': t('add.title'),
         onclick: (e) => {
@@ -47,7 +47,7 @@ export function listScreen() {
           location.hash = '#/add';
           render();
         },
-      }, icon('plus', 30))));
+      }, icon('plus', 28))));
 }
 
 // status says whether the phone is in touch with the server, and what it has not sent yet.

@@ -73,6 +73,7 @@
   "list.empty_hint": "Tap + to add something.",
   "list.count": "{n} items",
   "list.count_one": "1 item",
+  "list.done_label": "Done shopping",
   "list.done": "Done shopping ({n})",
   "list.check": "Check off: {name}",
   "list.uncheck": "Uncheck: {name}",
