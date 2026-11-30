@@ -37,6 +37,7 @@ onRender(async () => {
   if (!state.me || !state.household) {
     root.replaceChildren(h('div', { class: 'screen' }, h('h1', {}, t('app.title')),
       h('p', { class: 'hint' }, t(state.me ? 'household.none' : 'error.network')),
+      state.me?.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title')),
       state.me && h('form', { method: 'post', action: '/logout' }, h('button', { class: 'pill' }, t('nav.logout')))));
     return;
   }

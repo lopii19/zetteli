@@ -102,3 +102,21 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   await page.getByRole('link', { name: 'Einkaufsliste' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Migros');
 });
+
+test('an instance admin in no household finds the instance page', async ({ page }) => {
+  await page.goto('/instance');
+  await page.locator('input[form=new-user][name=name]').fill('Clara');
+  await page.locator('input[form=new-user][name=admin]').check();
+  await page.locator('input[form=new-user][name=password]').fill('clara-admin');
+  await page.locator('#new-user button').click();
+  await expect(page.getByRole('cell', { name: 'Clara', exact: true })).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.goto('/login');
+  await page.getByLabel('Name').fill('Clara');
+  await page.getByLabel('Passwort').fill('clara-admin');
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByText('Du bist noch in keinem Haushalt.')).toBeVisible();
+  await page.getByRole('link', { name: 'Instanz' }).click();
+  await expect(page.getByRole('heading', { name: 'Instanz' })).toBeVisible();
+});
