@@ -1,0 +1,109 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// Two households on one instance: Anna, the instance's admin, creates them with Ben and Carla as their admins. Each
+// household sees its own members and nothing of the other, not even that it exists.
+func TestHouseholdsAreApart(t *testing.T) {
+	a := newTestApp(t)
+	h := a.routes()
+	de := translations["de"]
+	anna, ben, carla := loginAs(t, a, "Anna", true), loginAs(t, a, "Ben", false), loginAs(t, a, "Carla", false)
+	dora := loginAs(t, a, "Dora", false)
+
+	create := func(form url.Values, status int, text string) {
+		t.Helper()
+		expect(t, request(t, h, "POST", "/instance/households", form, anna), status, text)
+	}
+	create(url.Values{"name": {"Muster"}, "currency": {"chf"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, http.StatusSeeOther, "")
+	create(url.Values{"name": {"Beispiel"}, "currency": {"EUR"}, "time_zone": {"Europe/Berlin"}, "admin": {"carla"}}, http.StatusSeeOther, "")
+	create(url.Values{"name": {"Muster"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.duplicate"])
+	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Moon/Base"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.invalid"])
+	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Nobody"}}, http.StatusUnprocessableEntity, de["error.no_login"])
+	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, `value="Beispiel"`)
+	expect(t, request(t, h, "GET", "/instance", nil, ben), http.StatusForbidden, "")
+	muster, beispiel := householdID(t, "Muster"), householdID(t, "Beispiel")
+
+	// The app lists each user's own households only.
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,"name":"Muster","currency":"CHF","time_zone":"Europe/Zurich","role":"admin"}]`, muster))
+	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"households":[]`)
+
+	in := func(household int64, method, path, body string, c *http.Cookie) response {
+		t.Helper()
+		return requestJSON(t, h, method, fmt.Sprintf("/api/households/%d%s", household, path), body, c)
+	}
+	// A household its user is no member of is not found, like one that does not exist, for the instance's admin too.
+	for _, c := range []*http.Cookie{ben, anna} {
+		expect(t, in(beispiel, "GET", "/members", "", c), http.StatusNotFound, "")
+	}
+	expect(t, in(beispiel+1000, "GET", "/members", "", ben), http.StatusNotFound, "")
+
+	// Ben adds Dora by her login's name, exactly; a list to choose from would show him who else uses the instance.
+	expect(t, in(muster, "POST", "/members", `{"login":"Nobody","role":"member"}`, ben), http.StatusUnprocessableEntity, `"error":"error.no_login"`)
+	expect(t, in(muster, "POST", "/members", `{"login":"dora","role":"owner"}`, ben), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
+	expect(t, in(muster, "POST", "/members", `{"login":"dora","role":"member"}`, ben), http.StatusNoContent, "")
+	members := in(muster, "GET", "/members", "", dora)
+	expect(t, members, http.StatusOK, `"name":"Ben","role":"admin"}`)
+	expect(t, members, http.StatusOK, `"name":"Dora","role":"member"}`)
+	if strings.Contains(members.body, "Carla") {
+		t.Errorf("the other household's admin is listed:\n%s", members.body)
+	}
+	// A member does everything but manage the members.
+	expect(t, in(muster, "POST", "/members", `{"login":"Carla","role":"member"}`, dora), http.StatusForbidden, "")
+	// Carla cannot reach into Ben's household, nor take Dora into hers by Ben's household's ID.
+	expect(t, in(muster, "POST", "/members", `{"login":"Carla","role":"admin"}`, carla), http.StatusNotFound, "")
+
+	// The household keeps an admin.
+	benID, doraID := userID(t, "Ben"), userID(t, "Dora")
+	expect(t, in(muster, "PUT", fmt.Sprintf("/members/%d", benID), `{"role":"member"}`, ben), http.StatusUnprocessableEntity, `"error":"error.last_admin"`)
+	expect(t, in(muster, "DELETE", fmt.Sprintf("/members/%d", benID), "", ben), http.StatusUnprocessableEntity, `"error":"error.last_admin"`)
+	expect(t, in(muster, "PUT", fmt.Sprintf("/members/%d", doraID), `{"role":"admin"}`, ben), http.StatusNoContent, "")
+	expect(t, in(muster, "PUT", fmt.Sprintf("/members/%d", benID), `{"role":"member"}`, ben), http.StatusNoContent, "")
+	expect(t, in(muster, "DELETE", fmt.Sprintf("/members/%d", benID), "", dora), http.StatusNoContent, "")
+	expect(t, in(muster, "GET", "/members", "", ben), http.StatusNotFound, "")
+	// A member of the other household is not found here.
+	expect(t, in(muster, "DELETE", fmt.Sprintf("/members/%d", userID(t, "Carla")), "", dora), http.StatusNotFound, "")
+
+	// Dora is in both households once Carla adds her, with a role in each.
+	expect(t, in(beispiel, "POST", "/members", `{"login":"Dora","role":"member"}`, carla), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"role":"member"},{"id":`+fmt.Sprint(muster))
+
+	// The instance's admin renames a household and makes another login its admin.
+	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d", muster),
+		url.Values{"name": {"Muster-Beispiel"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, anna), http.StatusSeeOther, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"name":"Muster-Beispiel","currency":"CHF","time_zone":"Europe/Zurich","role":"admin"`)
+
+	// A query that names no household sees none of their rows.
+	var n int
+	if err := a.db.QueryRow(context.Background(), "SELECT count(*) FROM household_members").Scan(&n); err != nil || n != 0 {
+		t.Errorf("%d memberships seen without a household (%v)", n, err)
+	}
+	if err := a.db.QueryRow(withHousehold(context.Background(), fmt.Sprint(beispiel)), "SELECT count(*) FROM household_members").Scan(&n); err != nil || n != 2 {
+		t.Errorf("%d memberships seen in Beispiel (%v), want Carla's and Dora's", n, err)
+	}
+}
+
+func householdID(t *testing.T, name string) int64 {
+	t.Helper()
+	var id int64
+	if err := testDB.QueryRow(context.Background(), "SELECT id FROM households WHERE name = $1", name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func userID(t *testing.T, name string) int64 {
+	t.Helper()
+	var id int64
+	if err := testDB.QueryRow(context.Background(), "SELECT id FROM users WHERE name = $1", name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

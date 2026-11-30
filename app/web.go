@@ -1,0 +1,79 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"html/template"
+	"net/http"
+
+	"golang.org/x/text/language"
+)
+
+//go:embed templates static
+var assets embed.FS
+
+// languages[0] is the fallback when Accept-Language matches none of them. The app in the browser reads the same
+// translations from /static/i18n/.
+var (
+	languages    = []string{"de", "en"}
+	matcher      = language.NewMatcher([]language.Tag{language.German, language.English})
+	translations = loadTranslations()
+	pages        = map[string]*template.Template{
+		"login":     parsePage("login"),
+		"password":  parsePage("password"),
+		"loggedout": parsePage("loggedout"),
+		"instance":  parsePage("instance"),
+	}
+)
+
+func loadTranslations() map[string]map[string]string {
+	all := map[string]map[string]string{}
+	for _, l := range languages {
+		data, err := assets.ReadFile("static/i18n/" + l + ".json")
+		if err != nil {
+			panic(err)
+		}
+		m := map[string]string{}
+		if err := json.Unmarshal(data, &m); err != nil {
+			panic(l + ": " + err.Error())
+		}
+		all[l] = m
+	}
+	return all
+}
+
+func parsePage(name string) *template.Template {
+	funcs := template.FuncMap{
+		"t": func(lang, key string) string {
+			if s, ok := translations[lang][key]; ok {
+				return s
+			}
+			return key
+		},
+	}
+	return template.Must(template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
+}
+
+// requestLang is the language the user picked, else the best match for Accept-Language.
+func requestLang(r *http.Request, u *user) string {
+	if u != nil && u.Language != "" {
+		return u.Language
+	}
+	tags, _, _ := language.ParseAcceptLanguage(r.Header.Get("Accept-Language"))
+	_, i, _ := matcher.Match(tags...)
+	return languages[i]
+}
+
+func (a *app) render(w http.ResponseWriter, r *http.Request, page string, data map[string]any) {
+	u, _ := data["User"].(*user)
+	data["Lang"] = requestLang(r, u)
+	data["Local"] = a.local()
+	var buf bytes.Buffer
+	if err := pages[page].ExecuteTemplate(&buf, "layout", data); err != nil {
+		serverError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	buf.WriteTo(w)
+}

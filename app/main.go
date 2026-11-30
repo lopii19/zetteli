@@ -1,0 +1,125 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type app struct {
+	db     *pgxpool.Pool
+	oidc   *oidcLogin
+	secure bool
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context) error {
+	// An empty DATABASE_URL makes pgx read the libpq variables PGHOST, PGUSER, PGPASSWORD and PGDATABASE.
+	db, err := newDB(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := migrate(ctx, db); err != nil {
+		return err
+	}
+
+	baseURL := os.Getenv("RATION_URL")
+	a := &app{db: db, secure: strings.HasPrefix(baseURL, "https://")}
+	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
+		a.oidc, err = newOIDCLogin(ctx, issuer, os.Getenv("OIDC_CLIENT_ID"), os.Getenv("OIDC_CLIENT_SECRET"), baseURL+"/auth/callback")
+		if err != nil {
+			return err
+		}
+	}
+	if err := a.newSetupCode(ctx); err != nil {
+		return err
+	}
+
+	srv := &http.Server{Addr: ":8080", Handler: a.routes(),
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdown)
+	}()
+	log.Print("listening on :8080")
+	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+func (a *app) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", http.FileServerFS(assets))
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /login", a.login)
+	mux.HandleFunc("POST /login", a.localLogin)
+	mux.HandleFunc("GET /auth/callback", a.callback)
+	mux.HandleFunc("POST /logout", a.logout)
+	mux.HandleFunc("GET /logged-out", func(w http.ResponseWriter, r *http.Request) { a.render(w, r, "loggedout", map[string]any{}) })
+	mux.HandleFunc("GET /password", a.requireUser(a.passwordPage))
+	mux.HandleFunc("POST /password", a.requireUser(a.changePassword))
+	mux.HandleFunc("GET /instance", a.requireInstanceAdmin(a.instance))
+	mux.HandleFunc("POST /instance/households", a.requireInstanceAdmin(a.createHousehold))
+	mux.HandleFunc("POST /instance/households/{id}", a.requireInstanceAdmin(a.updateHousehold))
+	mux.HandleFunc("POST /instance/users", a.requireLocalAdmin(a.adminCreateUser))
+	mux.HandleFunc("POST /instance/users/{id}", a.requireLocalAdmin(a.adminUpdateUser))
+	mux.HandleFunc("POST /instance/users/{id}/delete", a.requireLocalAdmin(a.adminDeleteUser))
+
+	// The app itself is a page that renders in the browser from what it asks of /api.
+	mux.HandleFunc("GET /{$}", a.requireUser(func(w http.ResponseWriter, r *http.Request, u *user) {
+		http.ServeFileFS(w, r, assets, "static/index.html")
+	}))
+	mux.HandleFunc("GET /api/me", a.apiUser(a.me))
+	mux.HandleFunc("PUT /api/me", a.apiUser(a.updateMe))
+
+	// What belongs to one household, under /api/households/{household}; inHousehold takes that off the path.
+	household := http.NewServeMux()
+	mux.Handle("/api/households/{household}/", a.inHousehold(household))
+	household.HandleFunc("GET /members", householdUser(a.members))
+	household.HandleFunc("POST /members", requireAdmin(a.addMember))
+	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))
+	household.HandleFunc("DELETE /members/{id}", requireAdmin(a.deleteMember))
+
+	// Browsers apply form-action to the redirects a form submission follows, so signing out needs the provider allowed.
+	formAction := "'self'"
+	if a.oidc != nil {
+		if u, err := url.Parse(a.oidc.endSession); err == nil && u.Host != "" {
+			formAction += " " + u.Scheme + "://" + u.Host
+		}
+	}
+	return securityHeaders(formAction, http.NewCrossOriginProtection().Handler(mux))
+}
+
+// securityHeaders forbid framing, inline and foreign scripts and styles, forms that post elsewhere, and content
+// sniffing.
+func securityHeaders(formAction string, next http.Handler) http.Handler {
+	csp := "default-src 'self'; script-src 'self'; style-src 'self'; " +
+		"img-src 'self'; form-action " + formAction + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}

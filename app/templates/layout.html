@@ -1,0 +1,21 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>{{t .Lang "app.title"}}</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="page">
+  <a href="/">{{t .Lang "app.title"}}</a>
+  {{with .User}}<form method="post" action="/logout"><button>{{t $.Lang "nav.logout"}}</button></form>{{end}}
+</header>
+<main class="page">
+{{with .Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
+{{template "content" .}}
+</main>
+</body>
+</html>
+{{end}}

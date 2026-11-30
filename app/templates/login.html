@@ -1,0 +1,14 @@
+{{define "content"}}
+{{if .Setup}}
+<h1>{{t .Lang "login.setup"}}</h1>
+<p>{{t .Lang "login.setup_hint"}}</p>
+{{else}}
+<h1>{{t .Lang "nav.login"}}</h1>
+{{end}}
+<form class="stack" method="post" action="/login">
+  <label>{{t .Lang "field.name"}} <input name="name" value="{{.Name}}" required autocomplete="username" autofocus></label>
+  <label>{{t .Lang "field.password"}} <input type="password" name="password" required{{if .Setup}} minlength="{{.MinPassword}}" autocomplete="new-password"{{else}} autocomplete="current-password"{{end}}></label>
+  {{if .Setup}}<label>{{t .Lang "field.setup_code"}} <input name="code" required autocomplete="off"></label>{{end}}
+  <button class="primary">{{if .Setup}}{{t .Lang "action.add"}}{{else}}{{t .Lang "nav.login"}}{{end}}</button>
+</form>
+{{end}}

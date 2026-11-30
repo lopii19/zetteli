@@ -1,0 +1,340 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+var errNoMatch = errors.New("no such row, or invalid input")
+
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+type household struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Currency string `json:"currency"`
+	TimeZone string `json:"time_zone"`
+	Role     string `json:"role"`
+}
+
+// member is the user of a request under /api/households/{household}/, with their role there.
+type member struct {
+	*user
+	Role string
+}
+
+type memberKey struct{}
+
+// inHousehold serves what belongs to one household to its members, with the database showing them that household
+// only; see withHousehold. A household the user is no member of is not found, like one that does not exist.
+func (a *app) inHousehold(next http.Handler) http.HandlerFunc {
+	return a.apiUser(func(w http.ResponseWriter, r *http.Request, u *user) {
+		id := r.PathValue("household")
+		m := &member{user: u}
+		err := a.db.QueryRow(allHouseholds(r.Context()), "SELECT role FROM household_members WHERE household_id::text = $1 AND user_id = $2",
+			id, u.ID).Scan(&m.Role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "error.not_found")
+			return
+		}
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		ctx := context.WithValue(withHousehold(r.Context(), id), memberKey{}, m)
+		http.StripPrefix("/api/households/"+id, next).ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func householdUser(next func(http.ResponseWriter, *http.Request, *member)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		next(w, r, r.Context().Value(memberKey{}).(*member))
+	}
+}
+
+// requireAdmin passes the household's admins, who alone manage its members, stores and categories.
+func requireAdmin(next func(http.ResponseWriter, *http.Request, *member)) http.HandlerFunc {
+	return householdUser(func(w http.ResponseWriter, r *http.Request, m *member) {
+		if m.Role != "admin" {
+			writeError(w, http.StatusForbidden, "error.admins_only")
+			return
+		}
+		next(w, r, m)
+	})
+}
+
+// me is who is signed in and the households they belong to, by name.
+func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
+	rows, _ := a.db.Query(allHouseholds(r.Context()), `
+		SELECT h.id, h.name, h.currency, h.time_zone, m.role FROM households h JOIN household_members m ON m.household_id = h.id
+		WHERE m.user_id = $1 ORDER BY h.name`, u.ID)
+	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[household])
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Name       string      `json:"name"`
+		Language   string      `json:"language"`
+		Admin      bool        `json:"admin"`
+		Local      bool        `json:"local"`
+		Households []household `json:"households"`
+	}{u.Name, u.Language, u.Admin, a.local(), households})
+}
+
+// updateMe remembers the language a user picked, on every device, or forgets it to follow the browser again.
+func (a *app) updateMe(w http.ResponseWriter, r *http.Request, u *user) {
+	var in struct {
+		Language string `json:"language"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || (in.Language != "" && !slices.Contains(languages, in.Language)) {
+		writeError(w, http.StatusUnprocessableEntity, "error.invalid")
+		return
+	}
+	if _, err := a.db.Exec(r.Context(), "UPDATE users SET language = NULLIF($2, '') WHERE id = $1", u.ID, in.Language); err != nil {
+		serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *app) members(w http.ResponseWriter, r *http.Request, m *member) {
+	type row struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+		Role string `json:"role"`
+	}
+	rows, _ := a.db.Query(r.Context(), "SELECT u.id, u.name, m.role FROM household_members m JOIN users u ON u.id = m.user_id ORDER BY u.name")
+	members, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, members)
+}
+
+type memberForm struct {
+	Login string `json:"login"`
+	Role  string `json:"role"`
+}
+
+func (a *app) addMember(w http.ResponseWriter, r *http.Request, m *member) {
+	a.changeMembers(w, r, func(tx pgx.Tx, in memberForm) error {
+		return addMember(r.Context(), tx, strings.TrimSpace(in.Login), in.Role, nil)
+	})
+}
+
+func (a *app) updateMember(w http.ResponseWriter, r *http.Request, m *member) {
+	a.changeMembers(w, r, func(tx pgx.Tx, in memberForm) error {
+		return oneRow(tx.Exec(r.Context(), "UPDATE household_members SET role = $2 WHERE user_id::text = $1", r.PathValue("id"), in.Role))
+	})
+}
+
+func (a *app) deleteMember(w http.ResponseWriter, r *http.Request, m *member) {
+	a.changeMembers(w, r, func(tx pgx.Tx, _ memberForm) error {
+		return oneRow(tx.Exec(r.Context(), "DELETE FROM household_members WHERE user_id::text = $1", r.PathValue("id")))
+	})
+}
+
+// oneRow is the error of a statement that must change a row: pgx.ErrNoRows when it changed none.
+func oneRow(tag pgconn.CommandTag, err error) error {
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return err
+}
+
+// changeMembers runs change on the request's household with the request's body, if it has one, and refuses it when
+// it would leave the household without an admin.
+func (a *app) changeMembers(w http.ResponseWriter, r *http.Request, change func(pgx.Tx, memberForm) error) {
+	var in memberForm
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			writeError(w, http.StatusBadRequest, "error.invalid")
+			return
+		}
+	}
+	err := pgx.BeginFunc(r.Context(), a.db, func(tx pgx.Tx) error {
+		if err := change(tx, in); err != nil {
+			return err
+		}
+		return keepAdmin(r.Context(), tx, nil)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "error.not_found")
+		return
+	}
+	if key, ok := userError(err); ok {
+		writeError(w, http.StatusUnprocessableEntity, key)
+		return
+	}
+	if key, ok := inputError(err); ok {
+		writeError(w, http.StatusUnprocessableEntity, key)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// addMember makes the one login with that name or email a member of the household, the connection's unless one is
+// given, or changes their role. The admin names the login exactly: a list to choose from would show them who else
+// uses the instance. No such login, or more than one, is errNoLogin.
+func addMember(ctx context.Context, tx pgx.Tx, login, role string, household *int64) error {
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO household_members (household_id, user_id, role)
+		SELECT coalesce($3, current_household()), id, $2 FROM users
+		WHERE $1 <> '' AND (lower(name) = lower($1) OR lower(email) = lower($1))
+		  AND (SELECT count(*) FROM users WHERE lower(name) = lower($1) OR lower(email) = lower($1)) = 1
+		ON CONFLICT (household_id, user_id) DO UPDATE SET role = EXCLUDED.role`, login, role, household)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errNoLogin
+	}
+	return err
+}
+
+// keepAdmin refuses a change that leaves the household, the connection's unless one is given, without an admin.
+func keepAdmin(ctx context.Context, tx pgx.Tx, household *int64) error {
+	var admin bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM household_members WHERE household_id = coalesce($1, current_household()) AND role = 'admin')",
+		household).Scan(&admin); err != nil {
+		return err
+	}
+	if !admin {
+		return errLastAdmin
+	}
+	return nil
+}
+
+func (a *app) instance(w http.ResponseWriter, r *http.Request, u *user) {
+	a.renderInstance(w, r, u, "")
+}
+
+// renderInstance shows the instance's households with their admins, and its users. It shows nothing a household
+// holds.
+func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, errKey string) {
+	type householdRow struct {
+		ID                               int64
+		Name, Currency, TimeZone, Admins string
+	}
+	rows, _ := a.db.Query(r.Context(), `
+		SELECT h.id, h.name, h.currency, h.time_zone,
+		       coalesce((SELECT string_agg(u.name, ', ' ORDER BY u.name) FROM household_members m JOIN users u ON u.id = m.user_id
+		                 WHERE m.household_id = h.id AND m.role = 'admin'), '')
+		FROM households h ORDER BY h.name`)
+	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[householdRow])
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	type userRow struct {
+		ID                   int64
+		Name, Email          string
+		Admin, Local, Active bool
+	}
+	rows, _ = a.db.Query(r.Context(), "SELECT id, name, email, admin, password IS NOT NULL, active FROM users ORDER BY name")
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[userRow])
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	if errKey != "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+	}
+	a.render(w, r, "instance", map[string]any{
+		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users, "MinPassword": minPassword,
+	})
+}
+
+// createHousehold adds a household with its currency, its time zone and its first admin, who sets up the rest.
+func (a *app) createHousehold(w http.ResponseWriter, r *http.Request, u *user) {
+	ctx := r.Context()
+	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		var id int64
+		err := tx.QueryRow(ctx, "INSERT INTO households (name, currency, time_zone) SELECT $1, upper($2), name FROM pg_timezone_names WHERE name = $3 RETURNING id",
+			strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("currency")), strings.TrimSpace(r.PostFormValue("time_zone"))).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoMatch
+		}
+		if err != nil {
+			return err
+		}
+		return addMember(ctx, tx, strings.TrimSpace(r.PostFormValue("admin")), "admin", &id)
+	})
+	a.householdResult(w, r, u, err)
+}
+
+// updateHousehold renames a household, changes its currency and time zone, and makes the login named, if any, one
+// of its admins.
+func (a *app) updateHousehold(w http.ResponseWriter, r *http.Request, u *user) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ctx := r.Context()
+	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		if err := oneRow(tx.Exec(ctx, `
+			UPDATE households SET name = $2, currency = upper($3), time_zone = (SELECT name FROM pg_timezone_names WHERE name = $4)
+			WHERE id = $1`, id, strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("currency")),
+			strings.TrimSpace(r.PostFormValue("time_zone")))); err != nil {
+			return err
+		}
+		if admin := strings.TrimSpace(r.PostFormValue("admin")); admin != "" {
+			return addMember(ctx, tx, admin, "admin", &id)
+		}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		http.NotFound(w, r)
+		return
+	}
+	a.householdResult(w, r, u, err)
+}
+
+// householdResult is instanceResult for a change to a household, where a duplicate is a name taken, not a user.
+func (a *app) householdResult(w http.ResponseWriter, r *http.Request, u *user, err error) {
+	if key, ok := inputError(err); ok {
+		a.renderInstance(w, r, u, key)
+		return
+	}
+	a.instanceResult(w, r, u, err)
+}
+
+// inputError maps a Postgres error caused by bad input to a translation key: Postgres validates most fields itself.
+func inputError(err error) (string, bool) {
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		return "", false
+	}
+	switch {
+	case pg.Code == "23505":
+		return "error.duplicate", true
+	case strings.HasPrefix(pg.Code, "22"), strings.HasPrefix(pg.Code, "23"):
+		return "error.invalid", true
+	}
+	return "", false
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+// writeError tells the app what went wrong as a translation key.
+func writeError(w http.ResponseWriter, status int, key string) {
+	writeJSON(w, status, map[string]string{"error": key})
+}

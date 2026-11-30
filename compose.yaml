@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ration
+      POSTGRES_PASSWORD: ration
+      POSTGRES_DB: ration
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: pg_isready -U ration
+      interval: 1s
+      retries: 30
