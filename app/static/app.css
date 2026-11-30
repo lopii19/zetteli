@@ -50,6 +50,9 @@
 
 * { box-sizing: border-box; }
 
+/* Hidden stays hidden, also on an element whose class sets its display. */
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {

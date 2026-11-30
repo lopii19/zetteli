@@ -56,6 +56,7 @@ test('the recipes screen finds a recipe by an ingredient and plans it', async ({
   await page.getByRole('link', { name: 'Plan' }).click();
   await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
+  await expect(page.getByText('Noch keine Rezepte.')).toBeHidden();
   await page.getByRole('searchbox', { name: 'Rezepte oder Zutaten suchen' }).fill('blätterteig');
   await expect(page.locator('.result')).toHaveCount(1);
   await page.getByRole('button', { name: 'In den Plan: Hacktäschli' }).click();
