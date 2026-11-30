@@ -38,6 +38,8 @@ export function listScreen() {
         ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
         : t('list.vat_ok'))),
     h('div', { class: 'bottombar' },
+      checked.length > 0 && h('button', { class: 'done', onclick: () => done(view, checked.length) },
+        icon('check', 22), t('list.done', { n: checked.length })),
       h('a', {
         class: 'fab', href: '#/add', 'aria-label': t('add.title'),
         onclick: (e) => {
@@ -45,9 +47,7 @@ export function listScreen() {
           location.hash = '#/add';
           render();
         },
-      }, icon('plus', 30)),
-      checked.length > 0 && h('button', { class: 'done', onclick: () => done(view, checked.length) },
-        icon('check', 20), t('list.done', { n: checked.length }))));
+      }, icon('plus', 30))));
 }
 
 // status says whether the phone is in touch with the server, and what it has not sent yet.
@@ -68,6 +68,11 @@ function row({ item, product }, pricing, view) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
   return h('li', { class: checked ? 'checked' : '' },
+    h('a', { class: 'label', href: `#/item/${item.id}` },
+      h('span', { class: 'text' },
+        h('span', { class: 'name' }, product.name),
+        sub && h('span', { class: 'sub' }, sub)),
+      price(pricing.shown(item, product, view))),
     h('button', {
       class: 'check',
       'aria-pressed': String(checked),
@@ -77,12 +82,7 @@ function row({ item, product }, pricing, view) {
         entity_id: item.id,
         fields: checked ? { checked_at: null, checked_store_id: null } : { checked_at: new Date().toISOString(), checked_store_id: state.view || null },
       }),
-    }, h('span', { class: 'circle' })),
-    h('a', { class: 'label', href: `#/item/${item.id}` },
-      h('span', { class: 'text' },
-        h('span', { class: 'name' }, product.name),
-        sub && h('span', { class: 'sub' }, sub)),
-      price(pricing.shown(item, product, view))));
+    }, h('span', { class: 'circle' })));
 }
 
 // price is what an item costs in the view, its unit price, where it is from when not from the store of the view, and

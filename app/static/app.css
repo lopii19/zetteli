@@ -168,16 +168,18 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   gap: 2px;
   background: var(--card);
   border-radius: var(--radius);
-  padding: 6px 14px 6px 6px;
+  padding: 6px 6px 6px 16px;
   min-height: 60px;
   transition: opacity 0.15s;
 }
 .items li.checked { opacity: 0.45; }
 .items li.checked .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
+/* The circle sits on the right, where the thumb is, and takes the row's whole height. */
 .check {
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  min-height: 48px;
+  align-self: stretch;
   flex: none;
   border: 0;
   background: none;
@@ -244,6 +246,8 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .bottombar > * { pointer-events: auto; }
 
 .fab {
+  margin-left: auto;
+  flex: none;
   width: 64px;
   height: 64px;
   border-radius: 50%;
@@ -255,18 +259,28 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
 }
 
-.done {
-  height: 52px;
+/* Done shopping ends the trip: green, and wide, so that it stands out from the cards behind it. */
+.bottombar .done {
+  flex: 1;
+  min-width: 0;
+  height: 56px;
+  margin-right: 12px;
   padding: 0 20px;
-  border-radius: 26px;
+  border-radius: 28px;
   border: 0;
-  background: var(--raised);
-  font-size: 16px;
-  font-weight: 600;
+  background: var(--ok);
+  color: #000;
+  font-size: 17px;
+  font-weight: 700;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
+}
+@media (prefers-color-scheme: light) {
+  .bottombar .done { background: #1a7431; color: #fff; }
 }
 
 .toast {
