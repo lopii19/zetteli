@@ -38,7 +38,7 @@ export function receiptsScreen() {
     },
   });
   return h('div', { class: 'screen receipts' },
-    nav('receipts'),
+    nav('receipts', state.household),
     h('h1', {}, t('receipts.title')),
     h('label', { class: 'button primary import', for: 'receipt-file' }, icon('plus', 20), t('receipts.import')), input,
     h('p', { class: 'hint' }, t('receipts.import_hint')),

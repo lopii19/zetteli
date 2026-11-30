@@ -120,3 +120,14 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await page.getByRole('link', { name: 'Instanz' }).click();
   await expect(page.getByRole('heading', { name: 'Instanz' })).toBeVisible();
 });
+
+test('the house opens the households and the gear the settings', async ({ page }) => {
+  await expect(page.locator('.household-name')).toHaveText('Muster');
+  await page.getByRole('link', { name: 'Haushalte' }).click();
+  await expect(page.getByRole('heading', { name: 'Haushalte' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Muster/ })).toHaveAttribute('aria-current', 'true');
+  await page.getByRole('button', { name: /Muster/ }).click();
+  await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+  await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
+  await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
+});

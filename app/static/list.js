@@ -13,7 +13,7 @@ export function listScreen() {
   const sum = pricing.total(visible, view);
 
   return h('div', { class: 'screen list' },
-    nav('list'),
+    nav('list', state.household),
     h('header', {},
       h('h1', {}, view?.name ?? t('list.title')),
       status(),

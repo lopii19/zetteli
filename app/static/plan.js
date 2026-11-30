@@ -93,7 +93,7 @@ export function planScreen() {
   }
 
   const screen = h('div', { class: 'screen plan' },
-    nav('plan'),
+    nav('plan', state.household),
     h('div', { class: 'topbar' },
       h('h1', {}, t('plan.title')),
       h('a', { class: 'pill', href: '#/recipes' }, icon('book', 20), t('recipes.title'))),

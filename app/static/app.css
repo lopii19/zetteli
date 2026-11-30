@@ -591,3 +591,13 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .site-card p { margin: 0; }
 .site-card .name { font-size: 18px; font-weight: 600; }
 .site-card .pill { align-self: stretch; justify-content: center; }
+
+/* The household the screen is of, right above its title. */
+.household-name { margin-bottom: -18px; align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
+
+.household { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border: 2px solid transparent; border-radius: var(--radius); background: var(--card); text-align: left; }
+.household[aria-current] { border-color: var(--accent); }
+.household[aria-current] svg { color: var(--accent-ink); }
+.household .grow { display: flex; flex-direction: column; gap: 2px; }
+.household .name { font-size: 18px; font-weight: 600; }
+.cards li:has(> .household) { padding: 0; background: none; min-height: 0; }

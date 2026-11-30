@@ -1,7 +1,7 @@
 // The household: its stores and the order of their aisles, its categories and members, and the user's own settings.
 
 import { categoryOrder } from './model.js';
-import { api, ask, fail, h, icon, languages, money, parseNumber, sortable, t, tn, toast } from './ui.js';
+import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, t, tn, toast } from './ui.js';
 import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
@@ -11,17 +11,8 @@ export async function settingsScreen(arg, { fresh }) {
   const admin = state.household.role === 'admin';
   if (fresh || !members) members = await api('GET', path('/members')).catch(() => null);
   return h('div', { class: 'screen settings' },
-    h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title')),
-      state.me.households.length > 1 && h('select', {
-        class: 'pill', 'aria-label': t('household.switch'),
-        onchange: async (e) => {
-          await chooseHousehold(state.me.households.find((x) => String(x.id) === e.target.value));
-          members = await api('GET', path('/members')).catch(() => null);
-          render();
-        },
-      }, state.me.households.map((x) => h('option', { value: x.id, selected: x.id === state.household.id }, x.name)))),
-    h('h1', {}, state.household.name),
+    nav('settings', state.household),
+    h('h1', {}, t('settings.title')),
     stores(admin),
     admin && staples(),
     admin && sources(),
@@ -249,4 +240,26 @@ async function forget(e) {
   });
   localStorage.clear();
   e.target.submit();
+}
+
+// The households the user is in: the one the app shows, and the others to switch to.
+export function householdsScreen() {
+  return h('div', { class: 'screen households' },
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
+    h('h1', {}, t('households.title')),
+    h('ul', { class: 'cards' }, state.me.households.map((x) => {
+      const current = x.id === state.household.id;
+      return h('li', {}, h('button', {
+        class: 'household', 'aria-current': current ? 'true' : null,
+        onclick: async () => {
+          if (!current) await chooseHousehold(x);
+          members = null;
+          location.hash = '#/';
+        },
+      },
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, t(`role.${x.role}`))),
+      icon(current ? 'check' : 'chevron', 20)));
+    })),
+    h('p', { class: 'hint' }, t('households.hint')),
+    state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)));
 }
