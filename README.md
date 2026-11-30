@@ -6,4 +6,4 @@ A shared shopping list and meal planner for households. The list syncs live betw
 - [docs/domain-model.md](docs/domain-model.md): households, products, prices, the list and the recipe plan
 - [docs/roadmap.md](docs/roadmap.md): the steps from mockup to first release
 
-No code yet. The next step is a clickable mockup.
+No code yet. The clickable [mockup](https://example.com/mockup) shows the screens and flows, with made-up data. It is private until shared from its page.

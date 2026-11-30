@@ -8,12 +8,13 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 | --- | --- |
 | Household | What everything below belongs to: a name, a currency, a time zone and members. An instance keeps several, each apart from the others. |
 | User | A login (OIDC subject or local user) with a language, a member of zero or more households with a role in each (admin or member). |
-| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories. |
+| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories and a currency. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
 | Category | An aisle or area, such as fruit and vegetables. Belongs to the household, with a default order for the "All" view. A new household starts with a default set it can edit. |
-| Product | Something the household buys: a name, a category, zero or more stores (none means any store), a usual package (amount and unit, such as 500 g) and a staple flag. |
+| Product | Something the household buys: a name, a category, zero or more stores (none means any store), a usual package (amount and unit, such as 500 g), a staple flag and a VAT rate (reduced or standard, by default from its category). |
 | Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
 | List item | A product on the list: amount and unit, a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
-| Price | A product's price at a store on a date: the price, the package amount and unit, and its source (entered or receipt). |
+| Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source (entered or receipt). |
+| Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used. |
 | Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought with the price shown at the time. |
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
@@ -34,11 +35,15 @@ The "All" view shows every item, in the household's default category order.
 ## Prices
 
 ```text
-unit price      = price / package amount, per kg, l or piece
-price here      = latest price of the product at the current store
-cheapest        = the store whose latest price has the lowest unit price
-estimated total = Σ items: price here (or the cheapest when there is none here) × packages
+comparable price = price, without VAT if the store's refund switch is on,
+                   × today's rate from the store's currency to the household's
+unit price       = comparable price / package amount, per kg, l or piece
+price here       = latest price of the product at the current store, in the store's currency
+cheapest         = the store whose latest price has the lowest unit price
+estimated total  = Σ items: price here (or the cheapest when there is none here) × packages
 ```
+
+A price without VAT is `price / (1 + rate)`, with the reduced or standard rate of the store, chosen by the product's VAT rate.
 
 Unit prices compare only within one dimension: weight, volume or count. A product with a price in grams and another in pieces shows no hint. Packages are one per item, or the item's amount divided by the package amount when both have the same unit, rounded up.
 

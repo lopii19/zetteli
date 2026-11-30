@@ -64,6 +64,15 @@ The footer shows the number of items and an estimated total, as in Grocery.
 
 A price is entered by tapping it while shopping, or comes from a receipt later. Money is Postgres `numeric` with arithmetic in SQL, as in commonwealth.
 
+## Stores abroad: currency and VAT refund
+
+We shop at Kaufland in Germany, where prices are in EUR and the VAT can be claimed back.
+
+- A store has a currency, by default the household's. Ration records a price in the store's currency, as it stands on the shelf or the receipt, and converts it at today's exchange rate wherever it compares or adds up prices. A price from three months ago therefore follows the rate, which is what matters when deciding where to buy today. The rates come once a day from [Frankfurter](https://frankfurter.dev/), as in commonwealth, so Ration needs egress to it. Phones keep the last rate they synced and use it offline.
+- A view shows one currency. A store view shows every price, its total and the cheapest-store hint in the store's currency, the hint converted ("Migros € 1.91"). The "All" view uses the household currency.
+- A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Ration compares that store's prices without VAT, while the list keeps showing the shelf price with VAT. The store view shows both totals and how much is missing to the minimum.
+- Ration doesn't model Swiss import duties. Over the duty-free allowance, Swiss VAT is due on the way home, and the comparison without German VAT is too optimistic.
+
 ## Receipts (phase 2)
 
 The Migros and Coop apps provide digital receipts as PDF. Ration imports these instead of photos, because parsing a PDF is reliable where OCR on a crumpled receipt is not. Receipt lines such as "M-BUDGET HACKFL." are matched against the items checked off on that day's trip at that store, which narrows the candidates to a handful. An LLM proposes the matches over an OpenAI-compatible API (LiteLLM in the homelab), a member confirms them, and Ration remembers each match per store. Without an LLM configured, members match lines by hand, and the remembered matches still apply.
