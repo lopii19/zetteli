@@ -26,6 +26,14 @@ export function planRecipe(recipe) {
   change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { recipe_id: recipe.id, state: 'idea', portions: recipe.portions } });
 }
 
+// planAgain puts what was cooked into the plan again: its recipe, or its name as a note when the recipe is gone.
+function planAgain(cooked) {
+  const recipe = state.data.recipes.find((r) => r.id === cooked.recipe_id);
+  if (recipe) planRecipe(recipe);
+  else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text: cooked.name, state: 'idea' } });
+  toast(t('plan.planned_again', { name: cooked.name }));
+}
+
 export function cook(entry) {
   const recipe = state.data.recipes.find((r) => r.id === entry.recipe_id);
   change(
@@ -131,7 +139,14 @@ export function planScreen() {
     suggestions,
     history.length > 0 && h('section', {},
       h('h2', {}, t('plan.history')),
-      h('ul', { class: 'card rows history-list' }, history.map((c) => h('li', { class: 'row-field' }, h('span', { class: 'grow' }, c.name), h('span', { class: 'meta' }, day(c.date)))))));
+      h('ul', { class: 'card rows history-list' }, history.map((c) => h('li', { class: 'row-field' },
+        h('span', { class: 'grow' }, c.name),
+        h('span', { class: 'meta' }, day(c.date)),
+        h('button', { class: 'icon', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, icon('plus', 18)),
+        h('button', {
+          class: 'icon', 'aria-label': t('plan.remove_cooked', { name: c.name }),
+          onclick: () => change({ entity: 'cooked', entity_id: c.id, delete: true }),
+        }, icon('trash', 18)))))));
   return screen;
 }
 

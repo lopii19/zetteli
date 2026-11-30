@@ -136,3 +136,25 @@ test.describe(() => {
     await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toHaveCount(0);
   });
 });
+
+test('a cooked meal is planned again or taken out of the history', async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('button', { name: 'Wieder planen: Kartoffelgratin' }).click();
+  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Kartoffelgratin' })).toBeVisible();
+  await page.getByRole('button', { name: 'Aus dem Verlauf entfernen: Beef Stroganoff' }).click();
+  await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
+});
+
+test('an own recipe in the plan opens its editor', async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('button', { name: 'Neues Rezept oder neue Liste' }).click();
+  await page.getByRole('textbox', { name: 'Neues Rezept oder neue Liste' }).fill('Ofengemüse');
+  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Planen' }).click();
+  await page.goto('/#/plan');
+  await page.getByRole('link', { name: /^Ofengemüse/ }).click();
+  await page.getByRole('link', { name: 'Bearbeiten' }).click();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
+});
