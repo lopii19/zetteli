@@ -1,0 +1,481 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+var (
+	errFetch          = errors.New("the page could not be fetched")
+	errFetchForbidden = errors.New("the address is inside the server's network")
+	errNoRecipe       = errors.New("no schema.org Recipe on the page")
+	errNotRecipeBook  = errors.New("no books.json")
+)
+
+// fetchClient fetches pages that members name. It refuses to connect inside the server's network, on every redirect
+// too: link-local addresses, such as a cloud's metadata, always; loopback and private addresses unless
+// RATION_FETCH_PRIVATE allows them, for a recipe site in the same home network.
+func (a *app) fetchClient() *http.Client {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() ||
+			(!a.fetchPrivate && (ip.IsLoopback() || ip.IsPrivate())) {
+			return errFetchForbidden
+		}
+		return nil
+	}}
+	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext}}
+}
+
+// fetch returns the body of the page at u, at most 5 MB of it.
+func (a *app) fetch(ctx context.Context, u string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, errNoMatch
+	}
+	req.Header.Set("User-Agent", "ration")
+	resp, err := a.fetchClient().Do(req)
+	if errors.Is(err, errFetchForbidden) {
+		return nil, errFetchForbidden
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errFetch, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%w: %s", errFetch, resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 5<<20))
+}
+
+// webURL is the address a member gave, if it is one on the web.
+func webURL(s string) (*url.URL, error) {
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return nil, errNoMatch
+	}
+	return u, nil
+}
+
+// recipe is what Ration keeps of a page's schema.org Recipe.
+type recipe struct {
+	Name, Description, Yield, Image, Language string
+	Portions                                  *float64
+	Minutes                                   *int
+	Nutrition                                 map[string]float64
+	Ingredients                               []string
+}
+
+var (
+	ldJSON   = regexp.MustCompile(`(?is)<script[^>]*type\s*=\s*["']?application/ld\+json["']?[^>]*>(.*?)</script>`)
+	baseHref = regexp.MustCompile(`(?is)<base[^>]*href\s*=\s*["']([^"']+)["']`)
+	number   = regexp.MustCompile(`\d+(?:[.,]\d+)?`)
+	duration = regexp.MustCompile(`^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?`)
+)
+
+// parseRecipe reads the first schema.org Recipe in the JSON-LD of a page, with its image's address made whole
+// against the page's, or its <base>.
+func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
+	base := pageURL
+	if m := baseHref.FindSubmatch(page); m != nil {
+		if b, err := pageURL.Parse(html.UnescapeString(string(m[1]))); err == nil {
+			base = b
+		}
+	}
+	for _, m := range ldJSON.FindAllSubmatch(page, -1) {
+		var v any
+		if json.Unmarshal(m[1], &v) != nil {
+			continue
+		}
+		if node := findRecipe(v); node != nil {
+			return readRecipe(node, base), nil
+		}
+	}
+	return nil, errNoRecipe
+}
+
+// findRecipe is the node of type Recipe in a JSON-LD document: itself, in a list, or in its @graph.
+func findRecipe(v any) map[string]any {
+	switch v := v.(type) {
+	case []any:
+		for _, x := range v {
+			if r := findRecipe(x); r != nil {
+				return r
+			}
+		}
+	case map[string]any:
+		switch t := v["@type"].(type) {
+		case string:
+			if t == "Recipe" {
+				return v
+			}
+		case []any:
+			for _, x := range t {
+				if x == "Recipe" {
+					return v
+				}
+			}
+		}
+		return findRecipe(v["@graph"])
+	}
+	return nil
+}
+
+func readRecipe(node map[string]any, base *url.URL) *recipe {
+	text := func(v any) string {
+		s, _ := v.(string)
+		return strings.TrimSpace(html.UnescapeString(s))
+	}
+	r := &recipe{Name: text(node["name"]), Description: text(node["description"]), Language: text(node["inLanguage"])}
+
+	// The yield as words, "4 Portionen", and the number in it, which amounts scale by.
+	var yields []string
+	switch y := node["recipeYield"].(type) {
+	case []any:
+		for _, x := range y {
+			yields = append(yields, fmt.Sprint(x))
+		}
+	case nil:
+	default:
+		yields = append(yields, fmt.Sprint(y))
+	}
+	for _, y := range yields {
+		if r.Yield == "" || strings.IndexFunc(r.Yield, isLetter) < 0 && strings.IndexFunc(y, isLetter) >= 0 {
+			r.Yield = strings.TrimSpace(y)
+		}
+		if n := firstNumber(y); r.Portions == nil && n != nil && *n > 0 {
+			r.Portions = n
+		}
+	}
+
+	if m := minutes(text(node["totalTime"])); m != nil {
+		r.Minutes = m
+	} else if prep, cook := minutes(text(node["prepTime"])), minutes(text(node["cookTime"])); prep != nil || cook != nil {
+		total := 0
+		for _, x := range []*int{prep, cook} {
+			if x != nil {
+				total += *x
+			}
+		}
+		r.Minutes = &total
+	}
+
+	if n, ok := node["nutrition"].(map[string]any); ok {
+		r.Nutrition = map[string]float64{}
+		for key, field := range map[string]string{"kcal": "calories", "carbs": "carbohydrateContent", "protein": "proteinContent", "fat": "fatContent"} {
+			if v := firstNumber(text(n[field])); v != nil {
+				r.Nutrition[key] = *v
+			}
+		}
+	}
+
+	ingredients, _ := node["recipeIngredient"].([]any)
+	for _, x := range ingredients {
+		if s := text(x); s != "" {
+			r.Ingredients = append(r.Ingredients, s)
+		}
+	}
+
+	image := node["image"]
+	if list, ok := image.([]any); ok && len(list) > 0 {
+		image = list[0]
+	}
+	if obj, ok := image.(map[string]any); ok {
+		image = obj["url"]
+	}
+	if s := text(image); s != "" {
+		if u, err := base.Parse(s); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
+			r.Image = u.String()
+		}
+	}
+	return r
+}
+
+func isLetter(r rune) bool { return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r > 127 }
+
+func firstNumber(s string) *float64 {
+	m := number.FindString(s)
+	if m == "" {
+		return nil
+	}
+	n, err := strconv.ParseFloat(strings.Replace(m, ",", ".", 1), 64)
+	if err != nil {
+		return nil
+	}
+	return &n
+}
+
+// minutes reads an ISO 8601 duration such as PT1H5M.
+func minutes(iso string) *int {
+	m := duration.FindStringSubmatch(iso)
+	if m == nil || m[0] == "P" || m[0] == "PT" {
+		return nil
+	}
+	total := 0
+	for i, per := range []int{24 * 60, 60, 1} {
+		if n, err := strconv.Atoi(m[i+1]); err == nil {
+			total += n * per
+		}
+	}
+	return &total
+}
+
+// write runs change in a transaction on the household of ctx, as an operation of a phone does: under the lock on the
+// household's row, with every change logged and the phones told.
+func (a *app) write(ctx context.Context, change func(s *syncTx) error) error {
+	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT FROM households WHERE id = current_household() FOR UPDATE"); err != nil {
+			return err
+		}
+		s := &syncTx{ctx: ctx, tx: tx}
+		if err := change(s); err != nil {
+			return err
+		}
+		if s.changed {
+			_, err := tx.Exec(ctx, "SELECT pg_notify('ration', current_household()::text)")
+			return err
+		}
+		return nil
+	})
+}
+
+// importRecipe fetches the recipe at u and keeps a copy of it, a new one or the one the household has from that address.
+func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book *string) (string, error) {
+	page, err := a.fetch(ctx, u.String())
+	if err != nil {
+		return "", err
+	}
+	r, err := parseRecipe(page, u)
+	if err != nil {
+		return "", err
+	}
+	if r.Name == "" {
+		return "", errNoRecipe
+	}
+	var nutrition any
+	if len(r.Nutrition) > 0 {
+		nutrition = r.Nutrition
+	}
+	if r.Ingredients == nil {
+		r.Ingredients = []string{}
+	}
+	var id string
+	err = a.write(ctx, func(s *syncTx) error {
+		err := s.tx.QueryRow(ctx, `
+			INSERT INTO recipes (source_id, url, book, name, description, yield, portions, minutes, nutrition, ingredients, image, language, fetched_at)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), now())
+			ON CONFLICT (household_id, url) DO UPDATE SET
+			    source_id = coalesce(EXCLUDED.source_id, recipes.source_id), book = coalesce(EXCLUDED.book, recipes.book),
+			    name = EXCLUDED.name, description = EXCLUDED.description, yield = EXCLUDED.yield, portions = EXCLUDED.portions,
+			    minutes = EXCLUDED.minutes, nutrition = EXCLUDED.nutrition, ingredients = EXCLUDED.ingredients, image = EXCLUDED.image,
+			    language = EXCLUDED.language, fetched_at = now()
+			RETURNING id::text`,
+			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language).Scan(&id)
+		if err != nil {
+			return err
+		}
+		return s.touch(s.tx, "recipes", id, false)
+	})
+	return id, err
+}
+
+// importSource reads the recipes of a recipe-book: the books in its books.json, and the recipes in each book's
+// listing, which nginx serves as JSON. A recipe that fails is left out and logged; the others are kept.
+func (a *app) importSource(ctx context.Context, id string, site *url.URL) error {
+	page, err := a.fetch(ctx, site.JoinPath("books.json").String())
+	if err != nil {
+		if errors.Is(err, errFetchForbidden) {
+			return err
+		}
+		return errNotRecipeBook
+	}
+	var books map[string]struct{ Title string }
+	if json.Unmarshal(page, &books) != nil {
+		return errNotRecipeBook
+	}
+	for slug, book := range books {
+		page, err := a.fetch(ctx, site.JoinPath("recipes", slug).String()+"/")
+		var files []struct{ Name, Type string }
+		if err == nil {
+			err = json.Unmarshal(page, &files)
+		}
+		if err != nil {
+			log.Printf("listing the recipes of %s at %s: %v", slug, site, err)
+			continue
+		}
+		for _, f := range files {
+			stem, isRecipe := strings.CutSuffix(f.Name, ".md")
+			if f.Type != "file" || !isRecipe || strings.HasPrefix(stem, "_") {
+				continue
+			}
+			title := book.Title
+			if _, err := a.importRecipe(ctx, site.JoinPath("r", slug, stem), &id, &title); err != nil {
+				log.Printf("importing %s/%s from %s: %v", slug, stem, site, err)
+			}
+		}
+	}
+	return a.write(ctx, func(s *syncTx) error {
+		if _, err := s.tx.Exec(ctx, "UPDATE recipe_sources SET fetched_at = now() WHERE id = $1", id); err != nil {
+			return err
+		}
+		return s.touch(s.tx, "sources", id, false)
+	})
+}
+
+// addRecipe imports a recipe by its address, for any member.
+func (a *app) addRecipe(w http.ResponseWriter, r *http.Request, m *member) {
+	var in struct{ URL string }
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	u, err := webURL(in.URL)
+	var id string
+	if err == nil {
+		id, err = a.importRecipe(r.Context(), u, nil, nil)
+	}
+	fetchAnswer(w, err, id)
+}
+
+// addSource adds a recipe-book and imports its recipes, for the household's admins.
+func (a *app) addSource(w http.ResponseWriter, r *http.Request, m *member) {
+	var in struct{ URL string }
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	site, err := webURL(in.URL)
+	if err != nil {
+		fetchAnswer(w, err, "")
+		return
+	}
+	// The site's root, as recipe-book's index links: "https://recipes.example/".
+	site.Path = strings.TrimSuffix(site.Path, "/")
+	var id string
+	err = a.write(r.Context(), func(s *syncTx) error {
+		if err := s.tx.QueryRow(r.Context(), `
+			INSERT INTO recipe_sources (url) VALUES ($1) ON CONFLICT (household_id, url) DO UPDATE SET url = EXCLUDED.url RETURNING id::text`,
+			site.String()+"/").Scan(&id); err != nil {
+			return err
+		}
+		return s.touch(s.tx, "sources", id, false)
+	})
+	if err == nil {
+		if err = a.importSource(r.Context(), id, site); err != nil {
+			a.deleteSourceRow(r.Context(), id)
+		}
+	}
+	fetchAnswer(w, err, id)
+}
+
+func (a *app) deleteSource(w http.ResponseWriter, r *http.Request, m *member) {
+	answer(w, a.deleteSourceRow(r.Context(), r.PathValue("id")), func() { w.WriteHeader(http.StatusNoContent) })
+}
+
+// deleteSourceRow removes a source. Its recipes stay, refreshed by their own addresses.
+func (a *app) deleteSourceRow(ctx context.Context, id string) error {
+	return a.write(ctx, func(s *syncTx) error {
+		rows, _ := s.tx.Query(ctx, "UPDATE recipes SET source_id = NULL WHERE source_id::text = $1 RETURNING id::text", id)
+		recipes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, r := range recipes {
+			if err := s.touch(s.tx, "recipes", r, false); err != nil {
+				return err
+			}
+		}
+		if err := oneRow(s.tx.Exec(ctx, "DELETE FROM recipe_sources WHERE id::text = $1", id)); err != nil {
+			return err
+		}
+		return s.touch(s.tx, "sources", id, true)
+	})
+}
+
+func fetchAnswer(w http.ResponseWriter, err error, id string) {
+	for e, key := range map[error]string{errNoMatch: "error.invalid", errFetchForbidden: "error.fetch_forbidden", errFetch: "error.fetch",
+		errNoRecipe: "error.no_recipe", errNotRecipeBook: "error.not_recipe_book"} {
+		if errors.Is(err, e) {
+			writeError(w, http.StatusUnprocessableEntity, key)
+			return
+		}
+	}
+	answer(w, err, func() { writeJSON(w, http.StatusCreated, map[string]string{"id": id}) })
+}
+
+// refreshRecipes reads again the sources and recipes read more than a day ago, so the copies follow their sites.
+func (a *app) refreshRecipes(ctx context.Context) error {
+	type stale struct {
+		Household      int64
+		Kind, ID, URL  string
+		SourceID, Book *string
+	}
+	rows, _ := a.db.Query(allHouseholds(ctx), `
+		SELECT household_id, 'sources', id::text, url, NULL, NULL FROM recipe_sources WHERE coalesce(fetched_at, '-infinity') < now() - interval '1 day'
+		UNION ALL
+		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE fetched_at < now() - interval '1 day'`)
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stale])
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, s := range all {
+		hctx := withHousehold(ctx, strconv.FormatInt(s.Household, 10))
+		u, err := url.Parse(s.URL)
+		if err == nil {
+			if s.Kind == "sources" {
+				err = a.importSource(hctx, s.ID, u)
+			} else {
+				_, err = a.importRecipe(hctx, u, s.SourceID, s.Book)
+			}
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", s.URL, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *app) refreshRecipesEvery(ctx context.Context) {
+	for {
+		if err := a.refreshRecipes(ctx); err != nil {
+			log.Printf("refreshing recipes: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
+}
+
+// answer calls ok after a change that worked, and otherwise tells the app why it didn't.
+func answer(w http.ResponseWriter, err error, ok func()) {
+	switch key, isInput := inputError(err); {
+	case err == nil:
+		ok()
+	case errors.Is(err, pgx.ErrNoRows):
+		writeError(w, http.StatusNotFound, "error.not_found")
+	case isInput:
+		writeError(w, http.StatusUnprocessableEntity, key)
+	default:
+		serverError(w, err)
+	}
+}

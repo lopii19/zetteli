@@ -4,9 +4,12 @@ export const languages = { de: 'Deutsch', en: 'English' };
 
 let strings = {};
 export let lang = 'de';
+// locale formats numbers and money: the browser's, where it speaks the app's language, as de-CH writes CHF 1'234.50.
+export let locale = 'de-CH';
 
 export async function loadStrings(language) {
   lang = language;
+  locale = navigator.languages.find((l) => l.slice(0, 2) === lang) ?? (lang === 'de' ? 'de-CH' : lang);
   document.documentElement.lang = lang;
   strings = await (await fetch(`/static/i18n/${lang}.json`)).json();
 }
@@ -65,6 +68,13 @@ const paths = {
   down: '<path d="M6 9l6 6 6-6"/>',
   grip: '<path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"/>',
   chevron: '<path d="M9 5l7 7-7 7"/>',
+  arrowdown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  arrowright: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 
 export function icon(name, size = 24) {
@@ -79,8 +89,23 @@ export function icon(name, size = 24) {
 
 export function formatAmount(amount, unit) {
   if (amount == null) return '';
-  const n = new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }).format(amount);
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(amount);
   return unit ? `${n} ${t(`unit.${unit}`)}` : n;
+}
+
+export function money(amount, currency) {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(amount);
+}
+
+// perUnit is a unit price, such as 4.40/kg, in a currency the screen names elsewhere.
+export function perUnit(amount, per) {
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}/${t(`unit.${per}`)}`;
+}
+
+// parseNumber reads a number as typed, with a decimal comma or point, or null for nothing or no number.
+export function parseNumber(s) {
+  const n = Number(String(s).trim().replace(',', '.'));
+  return String(s).trim() === '' || !Number.isFinite(n) ? null : n;
 }
 
 // ask shows a dialog with a text field and resolves to {action, value}: "ok", "delete" or "cancel".
@@ -153,4 +178,26 @@ export function sortable(list, onEnd) {
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
   });
+}
+
+// nav is the bar on top of the list and the plan: the household's settings, and a switch between the two.
+export function nav(current) {
+  const tab = (name, href, label, glyph) => h('a', { href, 'aria-label': label, 'aria-current': current === name ? 'page' : null }, icon(glyph));
+  return h('div', { class: 'topbar' },
+    h('a', { class: 'round', href: '#/settings', 'aria-label': t('settings.title') }, icon('home')),
+    h('nav', { class: 'tabs', 'aria-label': t('nav.sections') },
+      tab('list', '#/', t('list.title'), 'list'),
+      tab('plan', '#/plan', t('plan.title'), 'calendar'),
+      tab('receipts', '#/receipts', t('receipts.title'), 'receipt')));
+}
+
+// day is a date as the plan shows it, "Fr 4. Dez.".
+export function day(iso) {
+  return new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+// today is the date on the phone, as ISO.
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

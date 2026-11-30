@@ -75,17 +75,25 @@ function reached(ok, e) {
   if (was[0] !== state.online || was[1] !== state.signedOut) render();
 }
 
-let syncing = false;
-let again = false;
+let running = null;
+let queued = null;
 let retry;
 
 // sync sends the queued changes, then gets what changed on the server. Without a connection it tries again later.
-export async function sync() {
-  if (syncing) {
-    again = true;
-    return;
+// While one runs, a call waits for the next one, so that what is awaited includes everything up to the call.
+export function sync() {
+  if (running) {
+    queued ??= running.then(() => {
+      queued = null;
+      return sync();
+    });
+    return queued;
   }
-  syncing = true;
+  running = run().finally(() => { running = null; });
+  return running;
+}
+
+async function run() {
   clearTimeout(retry);
   try {
     if (state.queue.length) {
@@ -104,12 +112,6 @@ export async function sync() {
   } catch (e) {
     reached(false, e);
     if (!state.signedOut) retry = setTimeout(sync, 10_000);
-  } finally {
-    syncing = false;
-    if (again) {
-      again = false;
-      sync();
-    }
   }
 }
 

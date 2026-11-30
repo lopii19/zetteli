@@ -29,5 +29,8 @@ make reset # an empty development database
 | `RATION_URL` | The app's public URL, such as `https://shopping.example.com`. With `https://`, cookies are secure only |
 | `RATION_ADDR` | The address to listen on, `:8080` unless set |
 | `RATION_DEV_SEED` | An SQL file loaded into a database without households, for development |
+| `RATION_NO_FETCH` | Set, no exchange rates are fetched from [Frankfurter](https://frankfurter.dev/) and no recipes refreshed; otherwise Ration needs HTTPS egress to `api.frankfurter.dev` and to the recipe sites |
+| `RATION_FETCH_PRIVATE` | Set, recipes may come from loopback and private addresses, such as a recipe site in the same home network. Link-local addresses are always refused |
+| `RATION_LLM_URL`, `RATION_LLM_MODEL`, `RATION_LLM_KEY` | An OpenAI-compatible API, such as LiteLLM's `https://litellm.example/v1`, the model to ask and its key, to match the receipt lines nothing else matches. Without it, members match those by hand |
 | `OIDC_ISSUER` | Sign in through this OpenID Connect provider instead of local users. Members of the group `ration-users` may sign in, `ration-admins` are the instance's admins |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The app's client at the provider, with the redirect URL `<RATION_URL>/auth/callback` |

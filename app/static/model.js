@@ -114,24 +114,41 @@ export function suggestions(products, text, limit = 8) {
 export const isChecked = (item) => item.checked_at != null;
 
 const defaults = {
-  stores: { position: 0, category_order: [] },
-  categories: { position: 0 },
-  products: { store_ids: [], added: 0 },
-  items: { amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null },
+  stores: { position: 0, category_order: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null },
+  categories: { position: 0, vat_rate: 'reduced' },
+  products: { store_ids: [], added: 0, package_amount: null, package_unit: '', vat_rate: null, staple: false },
+  items: { amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null, plan: [] },
+  prices: { created_by: null },
+  trips: { by: null, items: [] },
+  sources: {},
+  recipes: { ingredients: [] },
+  plan_entries: { recipe_id: null, url: null, text: null, state: 'idea', date: null, portions: null, added: 0 },
+  cooked: { recipe_id: null },
+  ingredient_mappings: { product_id: null },
+  receipts: { lines: [], state: 'review', store_id: null },
+  receipt_matches: { product_id: null },
 };
 
 const byPosition = (a, b) => a.position - b.position || a.name.localeCompare(b.name);
 
 function copy(data) {
-  return Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]]));
+  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {} };
 }
 
 // remove takes an entity off the list with what goes with it, as the server does: a product's item, a store on
 // products and on the items checked off there.
 function remove(d, entity, id) {
   d[entity] = d[entity].filter((x) => x.id !== id);
-  if (entity === 'products') d.items = d.items.filter((i) => i.product_id !== id);
+  if (entity === 'products') {
+    d.items = d.items.filter((i) => i.product_id !== id);
+    d.prices = d.prices.filter((p) => p.product_id !== id);
+    d.ingredient_mappings = d.ingredient_mappings.filter((m) => m.product_id !== id);
+    d.receipt_matches = d.receipt_matches.filter((m) => m.product_id !== id);
+  }
   if (entity === 'stores') {
+    d.prices = d.prices.filter((p) => p.store_id !== id);
+    d.trips = d.trips.map((t) => (t.store_id === id ? { ...t, store_id: null } : t));
+    d.receipts = d.receipts.map((r) => (r.store_id === id ? { ...r, store_id: null } : r));
     d.products = d.products.map((p) => (p.store_ids.includes(id) ? { ...p, store_ids: p.store_ids.filter((s) => s !== id) } : p));
     d.items = d.items.map((i) => (i.checked_store_id === id ? { ...i, checked_store_id: null } : i));
   }
@@ -167,7 +184,7 @@ export function merge(data, pulled) {
   if (pulled.full) return apply(pulled, []);
   const d = copy(data);
   for (const entity of Object.keys(defaults)) {
-    for (const row of pulled[entity]) {
+    for (const row of pulled[entity] ?? []) {
       const i = d[entity].findIndex((x) => x.id === row.id);
       if (i >= 0) d[entity][i] = row;
       else d[entity].push(row);
@@ -176,31 +193,219 @@ export function merge(data, pulled) {
   for (const { entity, id } of pulled.deleted) {
     if (d[entity]) d[entity] = d[entity].filter((x) => x.id !== id);
   }
+  d.rates = pulled.rates ?? d.rates;
   d.stores.sort(byPosition);
   d.categories.sort(byPosition);
   return d;
 }
 
-// addToList is the change that puts a product on the list. One already there gets the amount added when the units
-// match, and the new amount when they don't; one checked off is wanted again, so it is unchecked with the new amount.
-export function addToList(data, product, { amount = null, unit = '', note = '' }) {
+// addToList is the change that puts a product on the list, for a plan entry if link names one ({entry_id, amount,
+// unit}). One already there gets the amount added when the units are of one dimension, and keeps both amounts when they
+// aren't, "500 g + 2"; one checked off is wanted again, so it is unchecked with the new amount.
+export function addToList(data, product, { amount = null, unit = '', note = '' }, link = null) {
   const item = data.items.find((i) => i.product_id === product.id);
   if (!item) {
-    return { entity: 'items', entity_id: crypto.randomUUID(), fields: { product_id: product.id, amount, unit, note, checked_at: null, checked_store_id: null } };
+    return { entity: 'items', entity_id: crypto.randomUUID(),
+      fields: { product_id: product.id, amount, unit, note, checked_at: null, checked_store_id: null, ...(link && { plan: [link] }) } };
   }
   const fields = { note: note || item.note, checked_at: null, checked_store_id: null };
-  if (isChecked(item) || (amount != null && (item.amount == null || item.unit !== unit))) {
+  if (link) fields.plan = [...(item.plan ?? []).filter((l) => l.entry_id !== link.entry_id), link];
+  if (isChecked(item) || (amount != null && item.amount == null)) {
     Object.assign(fields, { amount, unit });
-  } else if (amount != null) {
+  } else if (amount != null && item.unit === unit) {
     fields.amount = item.amount + amount;
+  } else if (amount != null && unit && item.unit && base[unit][0] === base[item.unit][0]) {
+    fields.amount = item.amount + (amount * base[unit][1]) / base[item.unit][1];
+  } else if (amount != null) {
+    const more = unit ? `${amount} ${unit === 'pc' ? '' : unit}`.trim() : String(amount);
+    fields.note = [item.note, `+ ${more}`].filter(Boolean).join(' ');
   }
   return { entity: 'items', entity_id: item.id, fields };
 }
 
-// doneShopping is the change that ends a trip: the checked items the view of store shows leave the list.
-export function doneShopping(data, store) {
-  return groups(data, store)
-    .flatMap((g) => g.entries)
-    .filter((e) => isChecked(e.item))
-    .map((e) => ({ entity: 'items', entity_id: e.item.id, delete: true }));
+// Units of one dimension compare with each other: in kilograms, litres or pieces.
+const base = { g: ['kg', 0.001], kg: ['kg', 1], ml: ['l', 0.001], l: ['l', 1], pc: ['pc', 1] };
+
+// prices reckons with a household's prices: in the currency of a store, or of the household for the "All" view, at
+// today's rates, and for a store with a VAT refund without VAT. See docs/domain-model.md §Prices.
+export function prices(data, householdCurrency) {
+  const stores = new Map(data.stores.map((s) => [s.id, s]));
+  const categories = new Map(data.categories.map((c) => [c.id, c]));
+  const latest = new Map();
+  for (const p of data.prices ?? []) {
+    const k = `${p.product_id} ${p.store_id}`;
+    if (!latest.has(k) || latest.get(k).at < p.at) latest.set(k, p);
+  }
+  const currencyOf = (store) => store?.currency ?? householdCurrency;
+  // rate is so many of the household's currency for one of currency, or undefined before the first fetch.
+  const rate = (currency) => (currency === householdCurrency ? 1 : data.rates?.[currency]);
+  const convert = (amount, from, to) => {
+    const r = rate(from) / rate(to);
+    return Number.isFinite(r) ? amount * r : null;
+  };
+  const vatOf = (product, store) => {
+    const which = product.vat_rate ?? categories.get(product.category_id)?.vat_rate ?? 'reduced';
+    return (which === 'standard' ? store.vat_standard : store.vat_reduced) ?? 0;
+  };
+  const net = (row, product) => {
+    const store = stores.get(row.store_id);
+    return store.vat_refund ? row.price / (1 + vatOf(product, store) / 100) : row.price;
+  };
+  // perUnit is a price for a package per kilogram, litre or piece.
+  const perUnit = (amount, row) => amount / (row.package_amount * base[row.package_unit][1]);
+  // comparable is the unit price that makes stores comparable: in the household's currency, without VAT where refunded.
+  const comparable = (row, product) => {
+    const inHousehold = convert(net(row, product), currencyOf(stores.get(row.store_id)), householdCurrency);
+    return inHousehold == null ? null : perUnit(inHousehold, row);
+  };
+  const at = (product, store) => latest.get(`${product.id} ${store.id}`) ?? null;
+
+  // cheapest is the latest price, of all stores, with the lowest comparable unit price, in the dimension of near if
+  // given: kilograms compare with grams, not with pieces.
+  const cheapest = (product, near) => {
+    let best = null;
+    for (const store of data.stores) {
+      const row = at(product, store);
+      if (!row || (near && base[row.package_unit][0] !== base[near.package_unit][0])) continue;
+      const c = comparable(row, product);
+      if (c != null && (!best || c < best.unit)) best = { row, store, unit: c };
+    }
+    return best;
+  };
+
+  // packages is how many packages an item asks for: its amount in the package's unit, rounded up, or its amount when
+  // it has no unit, or one.
+  const packages = (item, row) => {
+    if (item.amount == null) return 1;
+    if (!item.unit) return Math.max(1, Math.ceil(item.amount));
+    if (base[item.unit][0] !== base[row.package_unit][0]) return 1;
+    return Math.max(1, Math.ceil((item.amount * base[item.unit][1]) / (row.package_amount * base[row.package_unit][1]) - 1e-9));
+  };
+
+  return {
+    currencyOf, rate, at, cheapest, packages, comparable, net,
+
+    // shown is what an item shows in the view of store: the price there, else the cheapest price elsewhere,
+    // converted, with where it is from; its unit price; and a hint when another store is cheaper by unit price.
+    shown(item, product, store) {
+      const currency = currencyOf(store);
+      const here = store && at(product, store);
+      if (here) {
+        const best = cheapest(product, here);
+        const hereUnit = comparable(here, product);
+        const hint = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
+          ? { store: best.store, price: convert(best.row.price, currencyOf(best.store), currency) }
+          : null;
+        return { price: here.price, currency, row: here, unit: perUnit(here.price, here), per: base[here.package_unit][0], from: null, hint, packages: packages(item, here) };
+      }
+      const best = cheapest(product);
+      if (!best) return null;
+      const price = convert(best.row.price, currencyOf(best.store), currency);
+      if (price == null) return null;
+      return { price, currency, row: best.row, unit: perUnit(price, best.row), per: base[best.row.package_unit][0], from: best.store, hint: null, packages: packages(item, best.row) };
+    },
+
+    // total is the estimated total of the entries a view shows, in its currency; for a store with a VAT refund also
+    // without VAT and what is missing to the minimum.
+    total(entries, store) {
+      let total = 0;
+      let withoutVAT = 0;
+      for (const { item, product } of entries) {
+        const s = this.shown(item, product, store);
+        if (!s) continue;
+        total += s.price * s.packages;
+        withoutVAT += (s.from ? s.price : net(s.row, product)) * s.packages;
+      }
+      const refund = store?.vat_refund ? { withoutVAT, missing: Math.max(0, (store.vat_minimum ?? 0) - total) } : null;
+      return { total, currency: currencyOf(store), refund };
+    },
+  };
+}
+
+// doneShopping is the change that ends a trip: the checked items the view of store shows leave the list, each store
+// they were checked off in gets a trip with the prices shown, and those prices are recorded again for that store.
+export function doneShopping(data, store, householdCurrency, at = new Date().toISOString()) {
+  const p = prices(data, householdCurrency);
+  const taken = groups(data, store).flatMap((g) => g.entries).filter((e) => isChecked(e.item));
+  const changes = [];
+  const trips = new Map();
+  for (const { item, product } of taken) {
+    const where = data.stores.find((s) => s.id === item.checked_store_id) ?? null;
+    const row = where && p.at(product, where);
+    if (row) {
+      changes.push({ entity: 'prices', entity_id: crypto.randomUUID(),
+        fields: { product_id: product.id, store_id: where.id, price: row.price, package_amount: row.package_amount, package_unit: row.package_unit, source: 'trip', at } });
+    }
+    if (!trips.has(where?.id ?? null)) trips.set(where?.id ?? null, []);
+    trips.get(where?.id ?? null).push({ product_id: product.id, amount: item.amount, unit: item.unit, price: row?.price ?? null, currency: p.currencyOf(where) });
+  }
+  for (const [storeID, items] of trips) {
+    changes.push({ entity: 'trips', entity_id: crypto.randomUUID(), fields: { store_id: storeID, at, items } });
+  }
+  for (const { item } of taken) changes.push({ entity: 'items', entity_id: item.id, delete: true });
+  // A planned entry whose last item is bought is ready.
+  const gone = new Set(taken.map((e) => e.item.id));
+  const entries = new Set(taken.flatMap((e) => (e.item.plan ?? []).map((l) => l.entry_id)));
+  for (const entry of data.plan_entries ?? []) {
+    if (entries.has(entry.id) && entry.state === 'planned'
+      && !data.items.some((i) => !gone.has(i.id) && (i.plan ?? []).some((l) => l.entry_id === entry.id))) {
+      changes.push({ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'ready' } });
+    }
+  }
+  return changes;
+}
+
+const spoons = /^(el|tl|essl\.?|teel\.?|tbsp|tsp|prisen?|msp\.?|pinch(es)?|etwas|wenig|some|n\. ?b\.?)$/i;
+const pieces = /^(dosen?|packungen?|pck\.?|pkg\.?|bund|bünde|stk\.?|stück|stücke|scheiben?|cans?|packs?|bunch(es)?|pieces?|cloves?|slices?)$/i;
+const metric = { g: 'g', gr: 'g', gramm: 'g', kg: 'kg', ml: 'ml', cl: 'cl', dl: 'dl', l: 'l', liter: 'l' };
+
+// ingredient reads an ingredient as a recipe writes it: "400g Crème fraîche", "2 Dosen Champignons (optional)",
+// "1 EL Olivenöl". Spoons and pinches are no amount to buy; cans and bunches are pieces.
+export function ingredient(text) {
+  let rest = text.trim();
+  const optional = /\boptional\b/i.test(rest);
+  // A comma and a space end the name, "Mozzarella, gerieben"; a decimal comma, "1,5 l", doesn't.
+  rest = rest.replace(/\([^)]*\)/g, ' ').replace(/,\s.*$/, '').trim();
+  let amount = null;
+  let unit = '';
+  const m = rest.match(/^(\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?|½|¼|¾|\d+\/\d+)\s*/);
+  if (m) {
+    amount = m[1].includes('/') ? m[1].split('/').reduce((a, b) => a / b) : fractions[m[1]] ?? Number(m[1].split(/[-–]/).pop().trim().replace(',', '.'));
+    rest = rest.slice(m[0].length);
+  }
+  const word = rest.match(/^([^\s\d]+)\s*/);
+  if (word && metric[word[1].toLowerCase()] && amount != null) {
+    unit = metric[word[1].toLowerCase()];
+    rest = rest.slice(word[0].length);
+    // Centilitres and decilitres are millilitres to buy.
+    if (unit === 'cl' || unit === 'dl') [amount, unit] = [amount * (unit === 'cl' ? 10 : 100), 'ml'];
+  } else if (word && spoons.test(word[1])) {
+    amount = null;
+    rest = rest.slice(word[0].length);
+  } else if (word && pieces.test(word[1]) && amount != null) {
+    unit = 'pc';
+    rest = rest.slice(word[0].length);
+  }
+  return { amount, unit, name: rest.replace(/\s+/g, ' ').trim() || text.trim(), optional };
+}
+
+// scale is an amount for portions instead of the recipe's yield, rounded as one would buy it.
+export function scale(amount, from, to) {
+  if (amount == null || !from || !to) return amount;
+  const v = (amount * to) / from;
+  return v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+}
+
+// productFor is the product an ingredient means: the one remembered for its name, never (null, for water), or one
+// with its name, also in the plural; undefined when nothing fits and someone has to choose.
+export function productFor(data, name) {
+  const mapping = data.ingredient_mappings.find((m) => normalize(m.name) === normalize(name));
+  if (mapping) return mapping.product_id ? data.products.find((p) => p.id === mapping.product_id) ?? undefined : null;
+  return data.products.find((p) => sameWords(p.name, name)) ?? undefined;
+}
+
+// bought is how far an entry's shopping is: of the products its ingredients put on the list, how many are no longer on it.
+export function bought(data, entry) {
+  const left = data.items.filter((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id)).length;
+  return { of: entry.added, bought: Math.max(0, entry.added - left) };
 }

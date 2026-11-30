@@ -25,9 +25,14 @@ var defaultCategories = map[string][]string{
 	"en": {"Fruit & vegetables", "Bread & bakery", "Dairy & eggs", "Meat & fish", "Pantry", "Frozen", "Drinks", "Sweets & snacks", "Toiletries", "Household"},
 }
 
+// standardVAT are the default categories whose goods carry the standard VAT rate; food carries the reduced one.
+var standardVAT = []string{"Drogerie", "Haushalt", "Toiletries", "Household"}
+
 func addDefaultCategories(ctx context.Context, tx pgx.Tx, household int64, lang string) error {
-	_, err := tx.Exec(ctx, "INSERT INTO categories (household_id, name, position) SELECT $1, name, ord FROM unnest($2::text[]) WITH ORDINALITY AS c(name, ord)",
-		household, defaultCategories[lang])
+	_, err := tx.Exec(ctx, `
+		INSERT INTO categories (household_id, name, position, vat_rate)
+		SELECT $1, name, ord, CASE WHEN name = ANY($3) THEN 'standard' ELSE 'reduced' END FROM unnest($2::text[]) WITH ORDINALITY AS c(name, ord)`,
+		household, defaultCategories[lang], standardVAT)
 	return err
 }
 
@@ -39,6 +44,10 @@ type entity struct {
 	key    string
 	fields map[string]string
 	refs   map[string]string
+	// actor is the field that names who made the change: the server's to set, not the phone's.
+	actor string
+	// readOnly entities are the server's: it writes them from what it fetches.
+	readOnly bool
 	// json lists the row as phones see it.
 	json string
 }
@@ -46,29 +55,91 @@ type entity struct {
 var entities = map[string]entity{
 	"stores": {
 		table: "stores", admin: true, key: "name",
-		fields: map[string]string{"name": "text", "position": "int", "category_order": "uuid[]"},
-		refs:   map[string]string{"category_order": "categories"},
-		json:   "json_build_object('id', id, 'name', name, 'position', position, 'category_order', category_order)",
+		fields: map[string]string{"name": "text", "position": "int", "category_order": "uuid[]", "currency": "text",
+			"vat_refund": "boolean", "vat_reduced": "numeric", "vat_standard": "numeric", "vat_minimum": "numeric"},
+		refs: map[string]string{"category_order": "categories"},
+		json: "json_build_object('id', id, 'name', name, 'position', position, 'category_order', category_order, 'currency', currency, " +
+			"'vat_refund', vat_refund, 'vat_reduced', vat_reduced, 'vat_standard', vat_standard, 'vat_minimum', vat_minimum)",
 	},
 	"categories": {
 		table: "categories", admin: true, key: "name",
-		fields: map[string]string{"name": "text", "position": "int"},
-		json:   "json_build_object('id', id, 'name', name, 'position', position)",
+		fields: map[string]string{"name": "text", "position": "int", "vat_rate": "text"},
+		json:   "json_build_object('id', id, 'name', name, 'position', position, 'vat_rate', vat_rate)",
 	},
 	"products": {
 		table: "products", key: "name",
-		fields: map[string]string{"name": "text", "category_id": "uuid", "store_ids": "uuid[]"},
-		refs:   map[string]string{"category_id": "categories", "store_ids": "stores"},
-		json:   "json_build_object('id', id, 'name', name, 'category_id', category_id, 'store_ids', store_ids, 'added', added)",
+		fields: map[string]string{"name": "text", "category_id": "uuid", "store_ids": "uuid[]", "package_amount": "numeric", "package_unit": "text",
+			"vat_rate": "text", "staple": "boolean"},
+		refs: map[string]string{"category_id": "categories", "store_ids": "stores"},
+		json: "json_build_object('id', id, 'name', name, 'category_id', category_id, 'store_ids', store_ids, 'added', added, " +
+			"'package_amount', package_amount, 'package_unit', package_unit, 'vat_rate', vat_rate, 'staple', staple)",
 	},
 	"items": {
 		table: "list_items", key: "product_id",
 		// checked_by is not the phone's to say: it is whoever sent checked_at.
 		fields: map[string]string{"product_id": "uuid", "amount": "numeric", "unit": "text", "note": "text", "checked_at": "timestamptz",
-			"checked_by": "bigint", "checked_store_id": "uuid"},
-		refs: map[string]string{"product_id": "products", "checked_store_id": "stores"},
+			"checked_by": "bigint", "checked_store_id": "uuid", "plan": "jsonb"},
+		refs:  map[string]string{"product_id": "products", "checked_store_id": "stores"},
+		actor: "checked_by",
 		json: "json_build_object('id', id, 'product_id', product_id, 'amount', amount, 'unit', unit, 'note', note, " +
-			"'checked_at', checked_at, 'checked_by', checked_by, 'checked_store_id', checked_store_id)",
+			"'checked_at', checked_at, 'checked_by', checked_by, 'checked_store_id', checked_store_id, 'plan', plan)",
+	},
+	"prices": {
+		table: "prices",
+		fields: map[string]string{"product_id": "uuid", "store_id": "uuid", "price": "numeric", "package_amount": "numeric", "package_unit": "text",
+			"source": "text", "at": "timestamptz", "created_by": "bigint"},
+		refs:  map[string]string{"product_id": "products", "store_id": "stores"},
+		actor: "created_by",
+		json: "json_build_object('id', id, 'product_id', product_id, 'store_id', store_id, 'price', price, 'package_amount', package_amount, " +
+			"'package_unit', package_unit, 'source', source, 'at', at, 'created_by', created_by)",
+	},
+	"trips": {
+		table:  "trips",
+		fields: map[string]string{"store_id": "uuid", "at": "timestamptz", "by": "bigint", "items": "jsonb"},
+		refs:   map[string]string{"store_id": "stores"},
+		actor:  "by",
+		json:   "json_build_object('id', id, 'store_id', store_id, 'at', at, 'by', by, 'items', items)",
+	},
+	"sources": {
+		table: "recipe_sources", readOnly: true,
+		json: "json_build_object('id', id, 'url', url, 'fetched_at', fetched_at)",
+	},
+	"recipes": {
+		table: "recipes", readOnly: true,
+		json: "json_build_object('id', id, 'source_id', source_id, 'url', url, 'book', book, 'name', name, 'description', description, " +
+			"'yield', yield, 'portions', portions, 'minutes', minutes, 'nutrition', nutrition, 'ingredients', ingredients, 'image', image, 'language', language)",
+	},
+	"plan_entries": {
+		table:  "plan_entries",
+		fields: map[string]string{"recipe_id": "uuid", "url": "text", "text": "text", "state": "text", "date": "date", "portions": "numeric", "added": "int"},
+		refs:   map[string]string{"recipe_id": "recipes"},
+		json: "json_build_object('id', id, 'recipe_id', recipe_id, 'url', url, 'text', text, 'state', state, 'date', date, " +
+			"'portions', portions, 'added', added, 'created_at', created_at)",
+	},
+	"cooked": {
+		table:  "cooked",
+		fields: map[string]string{"recipe_id": "uuid", "name": "text", "date": "date"},
+		refs:   map[string]string{"recipe_id": "recipes"},
+		json:   "json_build_object('id', id, 'recipe_id', recipe_id, 'name', name, 'date', date)",
+	},
+	"receipts": {
+		table:  "receipts",
+		fields: map[string]string{"store_id": "uuid", "lines": "jsonb", "state": "text"},
+		refs:   map[string]string{"store_id": "stores"},
+		json: "json_build_object('id', id, 'store_id', store_id, 'chain', chain, 'at', at, 'total', total, 'currency', currency, " +
+			"'lines', lines, 'state', state, 'created_by', created_by)",
+	},
+	"receipt_matches": {
+		table: "receipt_matches", key: "text",
+		fields: map[string]string{"text": "text", "product_id": "uuid"},
+		refs:   map[string]string{"product_id": "products"},
+		json:   "json_build_object('id', id, 'text', text, 'product_id', product_id)",
+	},
+	"ingredient_mappings": {
+		table: "ingredient_mappings", key: "name",
+		fields: map[string]string{"name": "text", "product_id": "uuid"},
+		refs:   map[string]string{"product_id": "products"},
+		json:   "json_build_object('id', id, 'name', name, 'product_id', product_id)",
 	},
 }
 
@@ -217,6 +288,9 @@ func (s *syncTx) apply(tx pgx.Tx, o operation) error {
 	if !ok {
 		return errNoMatch
 	}
+	if e.readOnly {
+		return errNoMatch
+	}
 	if e.admin && s.member.Role != "admin" {
 		return errAdminsOnly
 	}
@@ -275,7 +349,7 @@ func (s *syncTx) fields(e entity, o operation) (map[string]json.RawMessage, erro
 		if _, ok := e.fields[name]; !ok {
 			return nil, errNoMatch
 		}
-		if name == "checked_by" {
+		if name == e.actor {
 			continue
 		}
 		if target, ok := e.refs[name]; ok {
@@ -286,11 +360,12 @@ func (s *syncTx) fields(e entity, o operation) (map[string]json.RawMessage, erro
 		}
 		fields[name] = value
 	}
-	if checked, ok := fields["checked_at"]; ok {
+	me := json.RawMessage(strconv.FormatInt(s.member.ID, 10))
+	switch checked, ok := fields["checked_at"]; {
+	case e.actor == "checked_by" && ok && string(checked) == "null":
 		fields["checked_by"] = json.RawMessage("null")
-		if string(checked) != "null" {
-			fields["checked_by"] = json.RawMessage(strconv.FormatInt(s.member.ID, 10))
-		}
+	case e.actor == "checked_by" && ok, e.actor != "" && e.actor != "checked_by":
+		fields[e.actor] = me
 	}
 	return fields, nil
 }
@@ -323,8 +398,11 @@ func (s *syncTx) resolveJSON(entity string, value json.RawMessage) (json.RawMess
 
 // cast is the SQL that turns parameter n, a JSON value, into a column of type typ.
 func cast(n int, typ string) string {
-	if typ == "uuid[]" {
+	switch typ {
+	case "uuid[]":
 		return fmt.Sprintf("ARRAY(SELECT jsonb_array_elements_text($%d::jsonb))::uuid[]", n)
+	case "jsonb":
+		return fmt.Sprintf("$%d::jsonb", n)
 	}
 	return fmt.Sprintf("($%d::jsonb #>> '{}')::%s", n, typ)
 }
@@ -397,7 +475,8 @@ func (s *syncTx) update(tx pgx.Tx, e entity, id string, fields map[string]json.R
 	return err
 }
 
-// delete deletes the row and logs what goes with it: a product's item, a store on products and checked items.
+// delete deletes the row and logs what goes with it: a product's item and prices, a store's prices, and a store on
+// products, checked items and trips.
 func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 	touchAll := func(entity string, deleted bool, sql string) error {
 		rows, _ := tx.Query(s.ctx, sql, id)
@@ -417,7 +496,25 @@ func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 		if err := touchAll("items", true, "DELETE FROM list_items WHERE product_id = $1 RETURNING id::text"); err != nil {
 			return err
 		}
+		if err := touchAll("prices", true, "DELETE FROM prices WHERE product_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
+		if err := touchAll("ingredient_mappings", true, "DELETE FROM ingredient_mappings WHERE product_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
+		if err := touchAll("receipt_matches", true, "DELETE FROM receipt_matches WHERE product_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
 	case "stores":
+		if err := touchAll("prices", true, "DELETE FROM prices WHERE store_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
+		if err := touchAll("trips", false, "UPDATE trips SET store_id = NULL WHERE store_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
+		if err := touchAll("receipts", false, "UPDATE receipts SET store_id = NULL WHERE store_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
 		if err := touchAll("products", false, "UPDATE products SET store_ids = array_remove(store_ids, $1) WHERE $1 = ANY(store_ids) RETURNING id::text"); err != nil {
 			return err
 		}
@@ -513,6 +610,16 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 			out[name] = list
 		}
 		out["deleted"] = deleted
+		// The rates change without the household: a phone gets them with every answer.
+		rows, _ := tx.Query(ctx, `
+			SELECT r.currency, r.rate::text FROM exchange_rates r JOIN households h ON h.currency = r.quote
+			WHERE h.id = current_household() AND r.currency IN (SELECT currency FROM stores)`)
+		var currency, rate string
+		rates := map[string]json.Number{}
+		if _, err := pgx.ForEachRow(rows, []any{&currency, &rate}, func() error { rates[currency] = json.Number(rate); return nil }); err != nil {
+			return err
+		}
+		out["rates"] = rates
 		return nil
 	})
 	if err != nil {
@@ -522,8 +629,8 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// cleanup takes the items still checked off at the last 04:00 in each household's time zone off its list, and logs
-// it like a phone's deletion.
+// cleanup ends the trips nobody ended: it takes the items still checked off at the last 04:00 in each household's time
+// zone off its list and records them as trips, as a phone does for "Done shopping".
 func (a *app) cleanup(ctx context.Context, now time.Time) error {
 	rows, _ := a.db.Query(allHouseholds(ctx), `
 		SELECT DISTINCT h.id FROM list_items i JOIN households h ON h.id = i.household_id
@@ -538,18 +645,51 @@ func (a *app) cleanup(ctx context.Context, now time.Time) error {
 			if _, err := tx.Exec(hctx, "SELECT FROM households WHERE id = current_household() FOR UPDATE"); err != nil {
 				return err
 			}
+			// Each store's items make a trip, with the price shown: the latest at that store. That price is
+			// recorded again, as when a phone ends the trip.
 			rows, _ := tx.Query(hctx, `
-				DELETE FROM list_items i USING households h
-				WHERE h.id = current_household()
-				  AND i.checked_at < (date_trunc('day', ($1::timestamptz AT TIME ZONE h.time_zone) - interval '4 hours') + interval '4 hours') AT TIME ZONE h.time_zone
-				RETURNING i.id::text`, now)
-			ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+				WITH gone AS (
+				    DELETE FROM list_items i USING households h
+				    WHERE h.id = current_household()
+				      AND i.checked_at < (date_trunc('day', ($1::timestamptz AT TIME ZONE h.time_zone) - interval '4 hours') + interval '4 hours') AT TIME ZONE h.time_zone
+				    RETURNING i.id, i.product_id, i.amount, i.unit, i.checked_store_id AS store_id, i.checked_at, i.checked_by, i.plan),
+				shown AS (
+				    SELECT g.*, p.price, p.package_amount, p.package_unit,
+				           coalesce(s.currency, (SELECT currency FROM households WHERE id = current_household())) AS currency
+				    FROM gone g LEFT JOIN stores s ON s.id = g.store_id
+				    LEFT JOIN LATERAL (SELECT price, package_amount, package_unit FROM prices p
+				                       WHERE p.product_id = g.product_id AND p.store_id = g.store_id ORDER BY p.at DESC LIMIT 1) p ON true),
+				new_trips AS (
+				    INSERT INTO trips (store_id, at, by, items)
+				    SELECT store_id, max(checked_at), (array_agg(checked_by))[1],
+				           jsonb_agg(jsonb_build_object('product_id', product_id, 'amount', amount, 'unit', unit, 'price', price, 'currency', currency))
+				    FROM shown GROUP BY store_id RETURNING id),
+				new_prices AS (
+				    INSERT INTO prices (product_id, store_id, price, package_amount, package_unit, source, at, created_by)
+				    SELECT product_id, store_id, price, package_amount, package_unit, 'trip', checked_at, checked_by FROM shown WHERE price IS NOT NULL
+				    RETURNING id),
+				-- A planned entry whose last item was bought is ready. The statement sees the items before the delete.
+				ready AS (
+				    UPDATE plan_entries e SET state = 'ready', versions = versions || jsonb_build_object('state', (extract(epoch FROM now()) * 1000)::bigint)
+				    WHERE e.state = 'planned' AND e.id IN (SELECT (jsonb_array_elements(g.plan)->>'entry_id')::uuid FROM gone g)
+				      AND NOT EXISTS (SELECT FROM list_items i WHERE i.plan @> jsonb_build_array(jsonb_build_object('entry_id', e.id::text))
+				                                                AND i.id NOT IN (SELECT id FROM gone))
+				    RETURNING e.id)
+				SELECT 'items', id::text, true FROM gone
+				UNION ALL SELECT 'trips', id::text, false FROM new_trips
+				UNION ALL SELECT 'prices', id::text, false FROM new_prices
+				UNION ALL SELECT 'plan_entries', id::text, false FROM ready`, now)
+			type change struct {
+				Entity, ID string
+				Deleted    bool
+			}
+			changes, err := pgx.CollectRows(rows, pgx.RowToStructByPos[change])
 			if err != nil {
 				return err
 			}
 			s := &syncTx{ctx: hctx, tx: tx}
-			for _, id := range ids {
-				if err := s.touch(tx, "items", id, true); err != nil {
+			for _, c := range changes {
+				if err := s.touch(tx, c.Entity, c.ID, c.Deleted); err != nil {
 					return err
 				}
 			}

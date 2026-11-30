@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, apply, categoryOrder, doneShopping, groups, merge, quantity, quickAdd, shows, suggestions } from '../static/model.js';
+import { addToList, apply, bought, categoryOrder, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, scale, shows, suggestions } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -98,7 +98,7 @@ test('the queue applies on top of what the server sent, deletions with what goes
     { entity: 'categories', entity_id: 'drinks', fields: { position: -1 } },
   ]);
   assert.equal(d.items.find((i) => i.id === 'i1').note, 'bio');
-  assert.deepEqual(d.items.find((i) => i.id === 'new'), { id: 'new', amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null, product_id: 'p5' });
+  assert.deepEqual(d.items.find((i) => i.id === 'new'), { id: 'new', amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null, plan: [], product_id: 'p5' });
   assert.equal(d.products.find((p) => p.id === 'p5').added, 2);
   assert.deepEqual(d.products.find((p) => p.id === 'p2').store_ids, []);
   assert.equal(d.items.find((i) => i.id === 'i2').checked_store_id, null);
@@ -117,7 +117,8 @@ test('a pull replaces changed rows and drops those gone, or replaces all', () =>
 test('adding a product on the list adds to its amount, and unchecks one checked off', () => {
   const d = household();
   assert.deepEqual(addToList(d, products[0], { amount: 3, unit: 'pc' }).fields, { note: 'Nostrami', checked_at: null, checked_store_id: null, amount: 5 });
-  assert.deepEqual(addToList(d, products[0], { amount: 1, unit: 'kg' }).fields, { note: 'Nostrami', checked_at: null, checked_store_id: null, amount: 1, unit: 'kg' });
+  // Pieces and kilograms don't add up: both are kept.
+  assert.deepEqual(addToList(d, products[0], { amount: 1, unit: 'kg' }).fields, { note: 'Nostrami + 1 kg', checked_at: null, checked_store_id: null });
   assert.deepEqual(addToList(d, products[0], { note: 'bio' }).fields, { note: 'bio', checked_at: null, checked_store_id: null });
   assert.deepEqual(addToList(d, products[1], { amount: 2, unit: 'l' }).fields, { note: '', checked_at: null, checked_store_id: null, amount: 2, unit: 'l' });
   const created = addToList(d, products[4], { amount: 6, unit: '' });
@@ -125,9 +126,159 @@ test('adding a product on the list adds to its amount, and unchecks one checked 
   assert.deepEqual(created.fields, { product_id: 'p5', amount: 6, unit: '', note: '', checked_at: null, checked_store_id: null });
 });
 
-test('done shopping takes the checked items the view shows', () => {
-  const ids = (ops) => ops.map((o) => o.entity_id).sort();
-  assert.deepEqual(ids(doneShopping(household(), migros)), ['i3']);
-  assert.deepEqual(ids(doneShopping(household(), coop)), ['i2', 'i3']);
-  assert.deepEqual(ids(doneShopping(household(), null)), ['i2', 'i3']);
+test('done shopping takes the checked items the view shows, as trips with the prices shown', () => {
+  const deleted = (ops) => ops.filter((o) => o.delete).map((o) => o.entity_id).sort();
+  assert.deepEqual(deleted(doneShopping(household(), migros, 'CHF')), ['i3']);
+  assert.deepEqual(deleted(doneShopping(household(), coop, 'CHF')), ['i2', 'i3']);
+  assert.deepEqual(deleted(doneShopping(household(), null, 'CHF')), ['i2', 'i3']);
+
+  const d = { ...household(), prices: [{ id: 'x', product_id: 'p2', store_id: 'coop', price: 2.25, package_amount: 1, package_unit: 'l', source: 'entered', at: '2026-11-01' }], trips: [], rates: {} };
+  const ops = doneShopping(d, coop, 'CHF', '2026-12-01T10:00:00Z');
+  const trips = ops.filter((o) => o.entity === 'trips').map((o) => o.fields);
+  assert.deepEqual(trips, [
+    { store_id: 'coop', at: '2026-12-01T10:00:00Z', items: [{ product_id: 'p2', amount: 1, unit: 'l', price: 2.25, currency: 'CHF' }] },
+    { store_id: null, at: '2026-12-01T10:00:00Z', items: [{ product_id: 'p3', amount: null, unit: '', price: null, currency: 'CHF' }] },
+  ]);
+  const recorded = ops.filter((o) => o.entity === 'prices').map((o) => o.fields);
+  assert.deepEqual(recorded, [{ product_id: 'p2', store_id: 'coop', price: 2.25, package_amount: 1, package_unit: 'l', source: 'trip', at: '2026-12-01T10:00:00Z' }]);
+});
+
+// Migros and Coop in CHF, Kaufland in EUR with a VAT refund of 7 % on food; 1 EUR is 0.94 CHF.
+const shop = () => {
+  const kaufland = { id: 'kaufland', name: 'Kaufland', position: 3, category_order: [], currency: 'EUR', vat_refund: true, vat_reduced: 7, vat_standard: 19, vat_minimum: 50.01 };
+  const row = (product, store, price, amount, unit, at = '2026-11-20') => ({ id: `${product}-${store}-${at}`, product_id: product, store_id: store, price, package_amount: amount, package_unit: unit, source: 'entered', at });
+  return {
+    stores: [coop, migros, kaufland].map((s) => ({ vat_refund: false, currency: null, ...s })),
+    categories: [{ ...fruit, vat_rate: 'reduced' }, { ...dairy, vat_rate: 'reduced' }, { ...drinks, vat_rate: 'reduced' }],
+    products: products.map((p) => ({ ...p, vat_rate: null })),
+    items: [
+      { id: 'i1', product_id: 'p3', amount: 400, unit: 'g', note: '', checked_at: null },
+      { id: 'i2', product_id: 'p1', amount: 2, unit: '', note: '', checked_at: null },
+      { id: 'i3', product_id: 'p5', amount: null, unit: '', note: '', checked_at: null },
+    ],
+    prices: [
+      row('p3', 'migros', 2.95, 200, 'g', '2026-11-01'), row('p3', 'migros', 3.1, 200, 'g', '2026-11-28'),
+      row('p3', 'coop', 2.6, 200, 'g'), row('p3', 'kaufland', 2.35, 150, 'g'),
+      row('p1', 'migros', 1.1, 1, 'pc'),
+      row('p5', 'coop', 0.9, 1, 'kg'), row('p5', 'migros', 0.6, 1, 'pc'),
+    ],
+    trips: [],
+    rates: { EUR: 0.94 },
+  };
+};
+
+test('a store shows its latest price, and a hint where it is cheaper by unit price', () => {
+  const d = shop();
+  const p = prices(d, 'CHF');
+  const migrosView = d.stores.find((s) => s.id === 'migros');
+  const creme = p.shown(d.items[0], d.products.find((x) => x.id === 'p3'), migrosView);
+  assert.equal(creme.price, 3.1);
+  assert.equal(creme.unit.toFixed(2), '15.50');
+  assert.equal(creme.per, 'kg');
+  assert.equal(creme.packages, 2);
+  // Kaufland: 2.35 EUR / 1.07 * 0.94 = 2.06 CHF for 150 g, 13.76 CHF/kg, cheaper than Coop's 13.00? No: Coop wins.
+  assert.equal(creme.hint.store.name, 'Coop');
+  assert.equal(creme.hint.price, 2.6);
+  // Kaufland's view shows euros, and Coop's price in them.
+  const kaufland = d.stores.find((s) => s.id === 'kaufland');
+  const there = p.shown(d.items[0], d.products.find((x) => x.id === 'p3'), kaufland);
+  assert.equal(there.currency, 'EUR');
+  assert.equal(there.price, 2.35);
+  assert.equal(there.hint.store.name, 'Coop');
+  assert.equal(there.hint.price.toFixed(2), (2.6 / 0.94).toFixed(2));
+});
+
+test('without a price there, an item shows the cheapest elsewhere; kilograms and pieces do not compare', () => {
+  const d = shop();
+  const p = prices(d, 'CHF');
+  const coopView = d.stores.find((s) => s.id === 'coop');
+  const gurke = p.shown(d.items[1], d.products.find((x) => x.id === 'p1'), coopView);
+  assert.equal(gurke.price, 1.1);
+  assert.equal(gurke.from.name, 'Migros');
+  assert.equal(gurke.packages, 2);
+  // Apples: per kilogram at Coop, per piece at Migros. At Coop no hint, since pieces don't compare with kilograms.
+  const apfel = p.shown(d.items[2], d.products.find((x) => x.id === 'p5'), coopView);
+  assert.equal(apfel.price, 0.9);
+  assert.equal(apfel.hint, null);
+  assert.equal(p.shown(d.items[0], d.products.find((x) => x.id === 'p2'), null), null);
+});
+
+test('the total adds what each item costs in the view, and for a VAT refund without VAT and what is missing', () => {
+  const d = shop();
+  const p = prices(d, 'CHF');
+  const all = groups(d, null).flatMap((g) => g.entries);
+  const kaufland = d.stores.find((s) => s.id === 'kaufland');
+  // In Kaufland's view: Crème fraîche there (2.35 × 3 packages of 150 g for 400 g), Gurke from Migros, apples from Migros.
+  const t = p.total(groups(d, kaufland).flatMap((g) => g.entries), kaufland);
+  const gurke = (1.1 / 0.94) * 2;
+  const apples = 0.6 / 0.94;
+  assert.equal(t.currency, 'EUR');
+  assert.equal(t.total.toFixed(2), (2.35 * 3 + gurke + apples).toFixed(2));
+  assert.equal(t.refund.withoutVAT.toFixed(2), ((2.35 / 1.07) * 3 + gurke + apples).toFixed(2));
+  assert.equal(t.refund.missing.toFixed(2), (50.01 - t.total).toFixed(2));
+  assert.equal(p.total(all, null).refund, null);
+});
+
+
+test('ingredients are read as recipes write them', () => {
+  assert.deepEqual(ingredient('400g Crème fraîche'), { amount: 400, unit: 'g', name: 'Crème fraîche', optional: false });
+  assert.deepEqual(ingredient('4 Zwiebeln rot'), { amount: 4, unit: '', name: 'Zwiebeln rot', optional: false });
+  assert.deepEqual(ingredient('2 Dosen Champignons (optional)'), { amount: 2, unit: 'pc', name: 'Champignons', optional: true });
+  assert.deepEqual(ingredient('4EL Olivenöl'), { amount: null, unit: '', name: 'Olivenöl', optional: false });
+  assert.deepEqual(ingredient('1 Prise Salz'), { amount: null, unit: '', name: 'Salz', optional: false });
+  assert.deepEqual(ingredient('etwas Thymian oder Petersilie'), { amount: null, unit: '', name: 'Thymian oder Petersilie', optional: false });
+  assert.deepEqual(ingredient('200 g Mozzarella, gerieben'), { amount: 200, unit: 'g', name: 'Mozzarella', optional: false });
+  assert.deepEqual(ingredient('1,5 l Milch'), { amount: 1.5, unit: 'l', name: 'Milch', optional: false });
+  assert.deepEqual(ingredient('2 dl Rahm'), { amount: 200, unit: 'ml', name: 'Rahm', optional: false });
+  assert.deepEqual(ingredient('½ Zitrone'), { amount: 0.5, unit: '', name: 'Zitrone', optional: false });
+  assert.deepEqual(ingredient('Butter'), { amount: null, unit: '', name: 'Butter', optional: false });
+  assert.deepEqual(ingredient('2-3 Karotten'), { amount: 3, unit: '', name: 'Karotten', optional: false });
+});
+
+test('amounts scale to the portions planned, rounded as one buys', () => {
+  assert.equal(scale(400, 4, 6), 600);
+  assert.equal(scale(4, 4, 6), 6);
+  assert.equal(scale(1, 4, 6), 1.5);
+  assert.equal(scale(250, 4, 3), 188);
+  assert.equal(scale(null, 4, 6), null);
+  assert.equal(scale(3, null, 6), 3);
+});
+
+test('an ingredient means the product remembered for it, or one of its name', () => {
+  const d = { ...household(), ingredient_mappings: [{ id: 'm1', name: 'Gurken', product_id: 'p1' }, { id: 'm2', name: 'wasser', product_id: null }] };
+  assert.equal(productFor(d, 'gurken').id, 'p1');
+  assert.equal(productFor(d, 'Wasser'), null);
+  assert.equal(productFor(d, 'Crème fraîche').id, 'p3');
+  assert.equal(productFor(d, 'Äpfel').id, 'p5');
+  assert.equal(productFor(d, 'Zitronen'), undefined);
+});
+
+test('adding for a plan entry links the item; amounts of other units are kept beside', () => {
+  const d = household();
+  const link = { entry_id: 'e1', amount: 1, unit: 'kg' };
+  const op = addToList(d, products[0], { amount: 500, unit: 'g' }, link);
+  assert.deepEqual(op.fields.plan, [link]);
+  assert.equal(op.fields.note, 'Nostrami + 500 g');
+  assert.equal(op.fields.amount, undefined);
+  const kilos = { ...d, items: [{ ...d.items[0], amount: 1, unit: 'kg' }] };
+  assert.equal(addToList(kilos, products[0], { amount: 500, unit: 'g' }).fields.amount, 1.5);
+  const created = addToList(d, products[4], { amount: 2, unit: '' }, link);
+  assert.deepEqual(created.fields.plan, [link]);
+});
+
+test('done shopping makes a planned entry ready once its last item is bought', () => {
+  const d = {
+    ...household(),
+    plan_entries: [{ id: 'e1', state: 'planned', added: 2 }, { id: 'e2', state: 'planned', added: 2 }],
+    items: [
+      { id: 'i1', product_id: 'p1', amount: null, unit: '', note: '', checked_at: '2026-12-01T10:00:00Z', checked_store_id: null, plan: [{ entry_id: 'e1' }, { entry_id: 'e2' }] },
+      { id: 'i2', product_id: 'p3', amount: null, unit: '', note: '', checked_at: '2026-12-01T10:00:00Z', checked_store_id: null, plan: [{ entry_id: 'e1' }] },
+      { id: 'i3', product_id: 'p5', amount: null, unit: '', note: '', checked_at: null, checked_store_id: null, plan: [{ entry_id: 'e2' }] },
+    ],
+    prices: [],
+  };
+  const ready = doneShopping(d, null, 'CHF').filter((o) => o.entity === 'plan_entries');
+  assert.deepEqual(ready, [{ entity: 'plan_entries', entity_id: 'e1', fields: { state: 'ready' } }]);
+  assert.deepEqual(bought(d, d.plan_entries[1]), { of: 2, bought: 0 });
+  assert.deepEqual(bought({ ...d, items: [d.items[2]] }, d.plan_entries[1]), { of: 2, bought: 1 });
 });

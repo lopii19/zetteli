@@ -65,7 +65,7 @@ Each item shows:
 
 The footer shows the number of items and an estimated total, as in Grocery.
 
-A price is entered by tapping it while shopping, or comes from a receipt later. Money is Postgres `numeric` with arithmetic in SQL, as in commonwealth.
+A price is entered by tapping it while shopping, or comes from a receipt later. Money is stored as Postgres `numeric`, as in commonwealth. Unit prices, the hint and the total are reckoned on the phone, because the list has to show them offline: they are estimates for display, rounded to the cent, and nothing reckoned there is stored.
 
 ## Stores abroad: currency and VAT refund
 
@@ -76,18 +76,28 @@ We shop at Kaufland in Germany, where prices are in EUR and the VAT can be claim
 - A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Ration compares that store's prices without VAT, while the list keeps showing the shelf price with VAT. The store view shows both totals and how much is missing to the minimum.
 - Ration doesn't model Swiss import duties. Over the duty-free allowance, Swiss VAT is due on the way home, and the comparison without German VAT is too optimistic.
 
-## Receipts (phase 2)
+## Receipts
 
-The Migros and Coop apps provide digital receipts as PDF. Ration imports these instead of photos, because parsing a PDF is reliable where OCR on a crumpled receipt is not. Receipt lines such as "M-BUDGET HACKFL." are matched against the items checked off on that day's trip at that store, which narrows the candidates to a handful. An LLM proposes the matches over an OpenAI-compatible API (LiteLLM in the homelab), a member confirms them, and Ration remembers each match per store. Without an LLM configured, members match lines by hand, and the remembered matches still apply.
+The Migros, Coop and Kaufland apps provide digital receipts as PDF. Ration imports these instead of photos, because each chain's app writes one fixed layout that a plain parser reads reliably, where OCR on a crumpled receipt is not; no language model is needed to read them. The PDF itself is not kept.
+
+Matching a line such as "MBud Hackfl. Rind 500g" to a product goes in steps, against the products checked off on that day's trip at that store, or all products when there is none:
+
+1. A line a member has confirmed before is remembered. Each chain writes a product the same way on every receipt, so from the second receipt on most lines match this way.
+2. Names: every word of the product's name in the line, also in the plural, at the end of a compound ("Rispentomaten" is Tomaten) or abbreviated where the receipt abbreviates ("Hackfl."). When two products fit, or another product's name ends the same way, the line stays open: a wrong product is worse than none. On twelve real receipts, with product names as a household writes them, this matched 73 % of the lines, one of 64 wrongly.
+3. What is left is mostly synonyms and brands ("Peterli" is Petersilie, a brand name is mineral water). If `RATION_LLM_URL` points at an OpenAI-compatible API (LiteLLM in the homelab), a language model proposes products for these lines. It gets only the open lines and the candidates' names, about a thousand tokens a receipt: with Claude Haiku 5.5 at list prices ($0.10 per million input tokens, $0.50 output) well under a cent a month for a household. Without one, members match these lines by hand.
+
+A member confirms or changes each match, and then the prices go into the store's prices, as the receipt says them, and every confirmed line is remembered for the next receipt.
 
 ## Recipes and the meal plan
 
-- Ration reads recipes and never edits them. A household adds a recipe by its URL: Ration fetches the page and reads its [schema.org Recipe](https://schema.org/Recipe) JSON-LD, which recipe-book serves at `r/<book>/<recipe>` and many recipe sites serve too. A household can also add a whole recipe-book site as a source, and Ration lists all its recipes from the site's book listing.
+- Ration reads recipes and never edits them. A recipe-book source is read through its `books.json` and nginx's JSON listing of `recipes/<book>/`; each recipe from its page at `r/<book>/<recipe>`. A household adds a recipe by its URL: Ration fetches the page and reads its [schema.org Recipe](https://schema.org/Recipe) JSON-LD, which recipe-book serves at `r/<book>/<recipe>` and many recipe sites serve too. A household can also add a whole recipe-book site as a source, and Ration lists all its recipes from the site's book listing.
 - Ration keeps a copy of each recipe so it works offline, and refreshes the copy from the source daily.
 - It shows the metadata the source provides: portions, cooking time and nutrition.
 - A plan entry is a recipe, a link without recipe data, or free text ("the curry from that video"). Its state is idea, planned (with an optional date, there is no week calendar) or ready.
 - Ready means the groceries are bought. It is set automatically once all list items from that entry are bought, and a member can override it.
 - Cooking logs the date in the history and takes the entry out of the plan. The recipe shows when it was last cooked and how often. The history records the date only: no rating, no note and no cook.
+
+Ration fetches the pages members name from the server, so it refuses addresses inside the server's network: link-local ones, such as a cloud's metadata, always; loopback and private ones unless `RATION_FETCH_PRIVATE` is set for a recipe site in the home network.
 
 ## Adding a recipe to the list
 

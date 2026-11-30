@@ -1,0 +1,243 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// planned is what /changes answers about recipes and the plan.
+type planned struct {
+	Seq     int64 `json:"seq"`
+	Sources []struct {
+		ID  string `json:"id"`
+		URL string `json:"url"`
+	} `json:"sources"`
+	Recipes []struct {
+		ID          string   `json:"id"`
+		SourceID    *string  `json:"source_id"`
+		URL         string   `json:"url"`
+		Book        *string  `json:"book"`
+		Name        string   `json:"name"`
+		Yield       *string  `json:"yield"`
+		Portions    *float64 `json:"portions"`
+		Minutes     *int     `json:"minutes"`
+		Ingredients []string `json:"ingredients"`
+		Image       *string  `json:"image"`
+		Nutrition   *struct {
+			Kcal    *float64 `json:"kcal"`
+			Carbs   *float64 `json:"carbs"`
+			Protein *float64 `json:"protein"`
+			Fat     *float64 `json:"fat"`
+		} `json:"nutrition"`
+	} `json:"recipes"`
+	PlanEntries []struct {
+		ID       string  `json:"id"`
+		RecipeID *string `json:"recipe_id"`
+		State    string  `json:"state"`
+		Added    int     `json:"added"`
+	} `json:"plan_entries"`
+	Cooked []struct {
+		RecipeID *string `json:"recipe_id"`
+		Name     string  `json:"name"`
+		Date     string  `json:"date"`
+	} `json:"cooked"`
+	IngredientMappings []struct {
+		Name      string  `json:"name"`
+		ProductID *string `json:"product_id"`
+	} `json:"ingredient_mappings"`
+	Items []struct {
+		ID   string          `json:"id"`
+		Plan json.RawMessage `json:"plan"`
+	} `json:"items"`
+	Deleted []struct{ Entity, ID string } `json:"deleted"`
+}
+
+func (p phone) plan(since int64) planned {
+	p.t.Helper()
+	path := fmt.Sprintf("/api/households/%d/changes", p.household)
+	if since >= 0 {
+		path += fmt.Sprintf("?since=%d", since)
+	}
+	return decode[planned](p.t, requestJSON(p.t, p.h, "GET", path, "", p.cookie))
+}
+
+// recipeSite serves a recipe-book: books.json, a JSON listing of each book's recipes as nginx writes it, and a page
+// with schema.org Recipe JSON-LD for each recipe.
+func recipeSite(t *testing.T) *httptest.Server {
+	pages := map[string]string{
+		// As recipe-book writes it: relative to the site, through <base>.
+		"/r/anna/Flammkuchen": `<html><head><base href="../../"><script type="application/ld+json">
+			{"@context": "https://schema.org", "@type": "Recipe", "name": "Flammkuchen", "recipeYield": "4 Flammkuchen",
+			 "recipeIngredient": ["400g Crème fraîche", "4 Zwiebeln rot", "1 Prise Salz"], "image": "recipes/anna/Flammkuchen.jpg",
+			 "nutrition": {"@type": "NutritionInformation", "calories": "790 kcal"}}</script></head></html>`,
+		"/r/anna/Pizza": `<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "Pizza", "recipeYield": "2 Bleche", "recipeIngredient": ["500g Mehl"]}</script></head></html>`,
+		// Another site, with the recipe in a graph and the time and nutrition schema.org knows.
+		"/elsewhere/curry": `<html><head><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
+			{"@type": "WebPage", "name": "Curry"},
+			{"@type": ["Recipe"], "name": "Grünes Curry", "recipeYield": ["4", "4 Portionen"], "totalTime": "PT1H5M",
+			 "recipeIngredient": ["2 EL Currypaste", "400 ml Kokosmilch"], "image": {"@type": "ImageObject", "url": "https://img.example/curry.jpg"},
+			 "nutrition": {"calories": "520 kcal", "carbohydrateContent": "30 g", "proteinContent": "18 g", "fatContent": "36 g"}}]}
+			</script></head></html>`,
+		"/elsewhere/no-recipe": `<html><head><title>A blog</title></head></html>`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/books.json":
+			fmt.Fprint(w, `{"anna": {"title": "Annas Rezepte", "lang": "de"}, "empty": {"title": "Leer", "lang": "en"}}`)
+		case "/recipes/anna/":
+			fmt.Fprint(w, `[{"name": "Flammkuchen.md", "type": "file"}, {"name": "Pizza.md", "type": "file"}, {"name": "Flammkuchen.jpg", "type": "file"}, {"name": "_template.md", "type": "file"}]`)
+		case "/recipes/empty/":
+			fmt.Fprint(w, `[]`)
+		default:
+			page, ok := pages[r.URL.Path]
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			fmt.Fprint(w, page)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestRecipes(t *testing.T) {
+	a := newTestApp(t)
+	a.fetchPrivate = true // The test's recipe site is on this machine.
+	h := a.routes()
+	anna := loginAs(t, a, "Anna", true)
+	muster := newHousehold(t, h, anna, "Muster", "Anna")
+	annas := phone{t, h, muster, anna}
+	site := recipeSite(t)
+	post := func(path, body string, status int, text string) response {
+		t.Helper()
+		resp := requestJSON(t, h, "POST", fmt.Sprintf("/api/households/%d%s", muster, path), body, anna)
+		expect(t, resp, status, text)
+		return resp
+	}
+
+	// A recipe-book as a source: all its books' recipes, the image's address made whole.
+	post("/sources", fmt.Sprintf(`{"url": %q}`, site.URL+"/"), http.StatusCreated, `"id"`)
+	d := annas.plan(-1)
+	if len(d.Sources) != 1 || len(d.Recipes) != 2 {
+		t.Fatalf("after adding the source: %+v", d)
+	}
+	var flammkuchen string
+	for _, r := range d.Recipes {
+		if r.Name != "Flammkuchen" {
+			continue
+		}
+		flammkuchen = r.ID
+		if r.URL != site.URL+"/r/anna/Flammkuchen" || *r.Book != "Annas Rezepte" || *r.Portions != 4 || *r.Yield != "4 Flammkuchen" ||
+			*r.Image != site.URL+"/recipes/anna/Flammkuchen.jpg" || *r.Nutrition.Kcal != 790 || r.Nutrition.Fat != nil ||
+			!slices.Equal(r.Ingredients, []string{"400g Crème fraîche", "4 Zwiebeln rot", "1 Prise Salz"}) || r.Minutes != nil {
+			t.Errorf("Flammkuchen: %+v", r)
+		}
+	}
+	post("/sources", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusUnprocessableEntity, `"error.not_recipe_book"`)
+
+	// One recipe by its address, from any site with JSON-LD; the same address again is the same recipe.
+	curry := decode[struct{ ID string }](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)).ID
+	if again := decode[struct{ ID string }](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)).ID; again != curry {
+		t.Errorf("the same recipe imported twice: %s and %s", curry, again)
+	}
+	for _, r := range annas.plan(-1).Recipes {
+		if r.ID == curry && (r.Name != "Grünes Curry" || *r.Minutes != 65 || *r.Portions != 4 || *r.Image != "https://img.example/curry.jpg" ||
+			*r.Nutrition.Carbs != 30 || *r.Nutrition.Protein != 18 || *r.Nutrition.Fat != 36 || r.SourceID != nil) {
+			t.Errorf("curry: %+v", r)
+		}
+	}
+	post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/no-recipe"), http.StatusUnprocessableEntity, `"error.no_recipe"`)
+	post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/missing"), http.StatusUnprocessableEntity, `"error.fetch"`)
+	post("/recipes", `{"url": "file:///etc/passwd"}`, http.StatusUnprocessableEntity, `"error.invalid"`)
+
+	// Phones read recipes; they don't write them.
+	if r := annas.send(set("recipes", flammkuchen, 1, map[string]any{"name": "x"})); !slices.Equal(refusals(r), []string{"error.invalid"}) {
+		t.Errorf("a phone writing a recipe: %+v", r)
+	}
+
+	// The plan: an entry for the recipe, its ingredients on the list with the entry they are for, and a mapping
+	// remembered for the next time. Water is never bought.
+	cat := annas.pull(-1).Categories[0].ID
+	entry, creme, item := newUUID(), newUUID(), newUUID()
+	if r := annas.send(
+		set("plan_entries", entry, 1, map[string]any{"recipe_id": flammkuchen, "state": "planned", "portions": 4, "added": 1}),
+		set("products", creme, 1, map[string]any{"name": "Crème fraîche", "category_id": cat, "store_ids": []string{}, "staple": false}),
+		set("ingredient_mappings", newUUID(), 1, map[string]any{"name": "crème fraîche", "product_id": creme}),
+		set("ingredient_mappings", newUUID(), 1, map[string]any{"name": "wasser", "product_id": nil}),
+		set("items", item, 1, map[string]any{"product_id": creme, "amount": 400, "unit": "g", "note": "", "checked_at": nil, "checked_store_id": nil,
+			"plan": []map[string]any{{"entry_id": entry, "amount": 400, "unit": "g"}}}),
+	); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	d = annas.plan(-1)
+	if len(d.PlanEntries) != 1 || d.PlanEntries[0].State != "planned" || len(d.IngredientMappings) != 2 || !strings.Contains(string(d.Items[0].Plan), entry) {
+		t.Errorf("the plan: %+v", d)
+	}
+
+	// The morning cleanup buys the last item of the entry: the entry is ready.
+	annas.send(set("items", item, 2, map[string]any{"checked_at": "2026-11-30T09:00:00Z"}))
+	if err := a.cleanup(context.Background(), mustTime(t, "2026-12-01T06:00:00Z")); err != nil {
+		t.Fatal(err)
+	}
+	if e := annas.plan(-1).PlanEntries; e[0].State != "ready" {
+		t.Errorf("after the morning cleanup: %+v", e)
+	}
+
+	// Cooked: in the history, out of the plan.
+	annas.send(set("cooked", newUUID(), 3, map[string]any{"recipe_id": flammkuchen, "name": "Flammkuchen", "date": "2026-12-04"}), del("plan_entries", entry, 3))
+	d = annas.plan(-1)
+	if len(d.PlanEntries) != 0 || len(d.Cooked) != 1 || *d.Cooked[0].RecipeID != flammkuchen || d.Cooked[0].Date != "2026-12-04" {
+		t.Errorf("after cooking: %+v %+v", d.PlanEntries, d.Cooked)
+	}
+
+	// A product's mappings go with it.
+	seq := annas.plan(-1).Seq
+	annas.send(del("products", creme, 4))
+	if gone := annas.plan(seq).Deleted; len(gone) != 2 {
+		t.Errorf("after deleting the product: %+v", gone)
+	}
+
+	// The daily refresh reads each recipe again.
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET name = 'stale', fetched_at = now() - interval '2 days'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.refreshRecipes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range annas.plan(-1).Recipes {
+		if r.Name == "stale" {
+			t.Errorf("not refreshed: %+v", r)
+		}
+	}
+}
+
+// A recipe is fetched from wherever a member says, so the server refuses addresses inside its own network: link-local
+// addresses such as cloud metadata always, loopback and private ones unless RATION_FETCH_PRIVATE allows them.
+func TestRecipeFetchStaysOutside(t *testing.T) {
+	a := newTestApp(t)
+	h := a.routes()
+	anna := loginAs(t, a, "Anna", true)
+	muster := newHousehold(t, h, anna, "Muster", "Anna")
+	site := recipeSite(t)
+	for _, u := range []string{site.URL + "/r/anna/Pizza", "http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/", "http://localhost:5432/"} {
+		resp := requestJSON(t, h, "POST", fmt.Sprintf("/api/households/%d/recipes", muster), fmt.Sprintf(`{"url": %q}`, u), anna)
+		expect(t, resp, http.StatusUnprocessableEntity, `"error.fetch_forbidden"`)
+	}
+}
+
+func mustTime(t *testing.T, s string) time.Time {
+	t.Helper()
+	v, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}

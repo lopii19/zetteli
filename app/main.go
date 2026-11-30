@@ -17,10 +17,15 @@ import (
 )
 
 type app struct {
-	db     *pgxpool.Pool
-	oidc   *oidcLogin
-	secure bool
-	broker broker
+	db             *pgxpool.Pool
+	oidc           *oidcLogin
+	secure         bool
+	broker         broker
+	frankfurterURL string
+	// fetchPrivate lets recipes come from addresses in the server's own network.
+	fetchPrivate bool
+	// llm matches receipt lines to products, if one is set up.
+	llm *llm
 }
 
 func main() {
@@ -48,12 +53,15 @@ func run(ctx context.Context) error {
 	}
 
 	baseURL := os.Getenv("RATION_URL")
-	a := &app{db: db, secure: strings.HasPrefix(baseURL, "https://")}
+	a := &app{db: db, secure: strings.HasPrefix(baseURL, "https://"), frankfurterURL: frankfurterURL, fetchPrivate: os.Getenv("RATION_FETCH_PRIVATE") != ""}
 	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
 		a.oidc, err = newOIDCLogin(ctx, issuer, os.Getenv("OIDC_CLIENT_ID"), os.Getenv("OIDC_CLIENT_SECRET"), baseURL+"/auth/callback")
 		if err != nil {
 			return err
 		}
+	}
+	if u := os.Getenv("RATION_LLM_URL"); u != "" {
+		a.llm = &llm{url: u, key: os.Getenv("RATION_LLM_KEY"), model: os.Getenv("RATION_LLM_MODEL")}
 	}
 	if err := a.newSetupCode(ctx); err != nil {
 		return err
@@ -61,6 +69,11 @@ func run(ctx context.Context) error {
 
 	go a.cleanupEvery(ctx, 5*time.Minute)
 	go a.listen(ctx)
+	// The development seed's stores need no rates from the network.
+	if os.Getenv("RATION_NO_FETCH") == "" {
+		go a.fetchRatesEvery(ctx)
+		go a.refreshRecipesEvery(ctx)
+	}
 
 	addr := cmp.Or(os.Getenv("RATION_ADDR"), ":8080")
 	srv := &http.Server{Addr: addr, Handler: a.routes(),
@@ -118,6 +131,10 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("POST /ops", householdUser(a.ops))
 	household.HandleFunc("GET /changes", householdUser(a.changes))
 	household.HandleFunc("GET /events", householdUser(a.events))
+	household.HandleFunc("POST /recipes", householdUser(a.addRecipe))
+	household.HandleFunc("POST /receipts", householdUser(a.addReceipt))
+	household.HandleFunc("POST /sources", requireAdmin(a.addSource))
+	household.HandleFunc("DELETE /sources/{id}", requireAdmin(a.deleteSource))
 
 	// Browsers apply form-action to the redirects a form submission follows, so signing out needs the provider allowed.
 	formAction := "'self'"

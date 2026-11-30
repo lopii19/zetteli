@@ -281,8 +281,8 @@ func (a *app) createHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	a.householdResult(w, r, u, err)
 }
 
-// updateHousehold renames a household, changes its currency and time zone, and makes the login named, if any, one
-// of its admins.
+// updateHousehold renames a household, changes its time zone and, while it has no price, its currency, and makes the
+// login named, if any, one of its admins.
 func (a *app) updateHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -292,7 +292,9 @@ func (a *app) updateHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	ctx := r.Context()
 	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		if err := oneRow(tx.Exec(ctx, `
-			UPDATE households SET name = $2, currency = upper($3), time_zone = (SELECT name FROM pg_timezone_names WHERE name = $4)
+			UPDATE households SET name = $2, time_zone = (SELECT name FROM pg_timezone_names WHERE name = $4),
+			    -- Prices are compared in the household's currency, so it stays once a price is recorded.
+			    currency = CASE WHEN EXISTS (SELECT FROM prices WHERE household_id = $1) THEN currency ELSE upper($3) END
 			WHERE id = $1`, id, strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("currency")),
 			strings.TrimSpace(r.PostFormValue("time_zone")))); err != nil {
 			return err

@@ -4,6 +4,8 @@ export DATABASE_URL = postgres://ration_app:ration@localhost:5433/ration
 PSQL = docker compose exec db psql -U ration -d postgres
 # Made-up data, loaded into an empty database: sign in as anna or ben, with the name as password.
 export RATION_DEV_SEED = dev/seed.sql
+# The seed's exchange rate is made up; `make dev RATION_NO_FETCH=` fetches Frankfurter's.
+export RATION_NO_FETCH = 1
 WATCH = watchexec --exts go,html,json,sql,css,js
 
 .PHONY: dev test e2e watch-test db reset

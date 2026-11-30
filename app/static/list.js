@@ -1,7 +1,7 @@
 // The list in the view of a store, or of all stores: checking off, and "Done shopping".
 
-import { doneShopping, groups, isChecked } from './model.js';
-import { formatAmount, h, icon, t, tn, toast } from './ui.js';
+import { doneShopping, groups, isChecked, prices } from './model.js';
+import { formatAmount, h, icon, money, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, render, setView, state, store } from './state.js';
 
 export function listScreen() {
@@ -9,10 +9,11 @@ export function listScreen() {
   const gs = groups(state.data, view);
   const visible = gs.flatMap((g) => g.entries);
   const checked = visible.filter((e) => isChecked(e.item));
+  const pricing = prices(state.data, state.household.currency);
+  const sum = pricing.total(visible, view);
 
   return h('div', { class: 'screen list' },
-    h('div', { class: 'topbar' },
-      h('a', { class: 'round', href: '#/settings', 'aria-label': t('settings.title') }, icon('home'))),
+    nav('list'),
     h('header', {},
       h('h1', {}, view?.name ?? t('list.title')),
       status(),
@@ -28,8 +29,14 @@ export function listScreen() {
         h('p', { class: 'hint' }, t('list.empty_hint')))
       : gs.map((g) => h('section', { class: 'group' },
         h('h2', {}, g.category.name),
-        h('ul', { class: 'items' }, g.entries.map(row)))),
-    visible.length > 0 && h('p', { class: 'count' }, tn('list.count', visible.length)),
+        h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view))))),
+    visible.length > 0 && h('div', { class: 'totals' },
+      h('p', { class: 'count' }, h('span', {}, tn('list.count', visible.length)),
+        sum.total > 0 && h('span', {}, t('list.total', { amount: money(sum.total, sum.currency) }))),
+      sum.refund && h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
+      sum.refund && h('p', { class: 'vat-note' }, sum.refund.missing > 0
+        ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
+        : t('list.vat_ok'))),
     h('div', { class: 'bottombar' },
       h('a', {
         class: 'fab', href: '#/add', 'aria-label': t('add.title'),
@@ -57,7 +64,7 @@ function status() {
     state.signedOut && [' · ', h('a', { href: '/login' }, t('nav.login'))]);
 }
 
-function row({ item, product }) {
+function row({ item, product }, pricing, view) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
   return h('li', { class: checked ? 'checked' : '' },
@@ -72,11 +79,23 @@ function row({ item, product }) {
       }),
     }, h('span', { class: 'circle' })),
     h('a', { class: 'label', href: `#/item/${item.id}` },
-      h('span', { class: 'name' }, product.name),
-      sub && h('span', { class: 'sub' }, sub)));
+      h('span', { class: 'text' },
+        h('span', { class: 'name' }, product.name),
+        sub && h('span', { class: 'sub' }, sub)),
+      price(pricing.shown(item, product, view))));
+}
+
+// price is what an item costs in the view, its unit price, where it is from when not from the store of the view, and
+// a hint where it is cheaper.
+function price(s) {
+  if (!s) return null;
+  return h('span', { class: 'price' },
+    h('span', { class: 'amount' }, money(s.price, s.currency)),
+    h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)),
+    s.hint && h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.price, s.currency)}`));
 }
 
 function done(view, n) {
-  change(...doneShopping(state.data, view));
+  change(...doneShopping(state.data, view, state.household.currency));
   toast(tn('list.bought', n));
 }

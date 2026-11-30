@@ -8,20 +8,20 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 | --- | --- |
 | Household | What everything below belongs to: a name, a currency, a time zone and members. An instance keeps several, each apart from the others. |
 | User | A login (OIDC subject or local user) with a language, a member of zero or more households with a role in each (admin or member). |
-| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories and a currency. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
-| Category | An aisle or area, such as fruit and vegetables. Belongs to the household, with a default order for the "All" view. A new household starts with a default set it can edit. |
+| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories and a currency, by default the household's. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
+| Category | An aisle or area, such as fruit and vegetables. Belongs to the household, with a default order for the "All" view. A new household starts with a default set it can edit. Has a VAT rate, reduced or standard. |
 | Product | Something the household buys: a name, a category, zero or more stores (none means any store), how often it was put on the list, a usual package (amount and unit, such as 500 g), a staple flag and a VAT rate (reduced or standard, by default from its category). |
 | Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
 | List item | A product on the list, once at most: amount and unit (g, kg, ml, l or pieces), a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
-| Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source (entered or receipt). |
+| Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source: entered, recorded with a trip, or from a receipt. |
 | Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used. |
-| Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought with the price shown at the time. |
+| Trip | One shopping trip, created by "Done shopping" or the morning cleanup, one for each store its items were checked off in (none for the "All" view): store, date, who, and the items bought with the price shown at the time, which is recorded again as the store's price. |
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
 | Plan entry | A recipe, a link or free text the household intends to cook, with a state (idea, planned, ready), an optional date and a number of portions. |
 | Cooked | A plan entry that was cooked: the recipe or text, and the date. |
-| Receipt (phase 2) | An imported PDF receipt: store, date, lines, and for each line the product it was matched to. |
-| Receipt match (phase 2) | A receipt line text at a store ("M-BUDGET HACKFL." at Migros) and the product it means, remembered for the next receipt. |
+| Receipt | An imported PDF receipt: store, chain, date and time, total, and its lines: the text, the quantity or weight, the total paid, and the product each line was matched to, how (remembered, by name, by the language model, by a member) or that it is ignored. In review until a member confirms it. |
+| Receipt match | A receipt line's text ("MBud Hackfl. Rind 500g") and the product it means, or none for a line to ignore, remembered for the next receipt. |
 
 ## Store views
 

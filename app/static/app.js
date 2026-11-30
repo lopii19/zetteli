@@ -2,15 +2,19 @@
 // address names.
 
 import { addScreen } from './add.js';
+import { entryScreen, ingredientsScreen } from './entry.js';
 import * as db from './db.js';
 import { itemScreen } from './item.js';
 import { listScreen } from './list.js';
+import { planScreen } from './plan.js';
+import { receiptScreen, receiptsScreen } from './receipts.js';
 import { settingsScreen } from './settings.js';
 import { api, APIError, h, languages, loadStrings, t } from './ui.js';
 import { chooseHousehold, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
-const screens = { '': listScreen, add: addScreen, item: itemScreen, settings: settingsScreen };
+const screens = { '': listScreen, add: addScreen, item: itemScreen, settings: settingsScreen, plan: planScreen, entry: entryScreen, ingredients: ingredientsScreen,
+  receipts: receiptsScreen, receipt: receiptScreen };
 
 navigator.serviceWorker?.register('/sw.js');
 
@@ -62,7 +66,10 @@ onRender(async () => {
   // A row of store buttons wider than the screen shows the chosen one.
   for (const row of root.querySelectorAll('.chips:not(.wrap)')) {
     const chosen = row.querySelector('[aria-pressed="true"]');
-    if (chosen) row.scrollLeft += chosen.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chosen.offsetWidth) / 2;
+    if (!chosen) continue;
+    const [c, r] = [chosen.getBoundingClientRect(), row.getBoundingClientRect()];
+    if (c.right > r.right) row.scrollLeft += c.right - r.right + 20;
+    if (c.left < r.left) row.scrollLeft -= r.left - c.left + 20;
   }
   // A new screen starts at the top; the same one shown again after a change keeps its place.
   if (fresh) window.scrollTo(0, 0);

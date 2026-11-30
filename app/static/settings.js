@@ -1,8 +1,8 @@
 // The household: its stores and the order of their aisles, its categories and members, and the user's own settings.
 
 import { categoryOrder } from './model.js';
-import { api, ask, fail, h, icon, languages, sortable, t, toast } from './ui.js';
-import { change, chooseHousehold, path, render, setView, state } from './state.js';
+import { api, ask, fail, h, icon, languages, money, parseNumber, sortable, t, tn, toast } from './ui.js';
+import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -23,6 +23,7 @@ export async function settingsScreen(arg, { fresh }) {
       }, state.me.households.map((x) => h('option', { value: x.id, selected: x.id === state.household.id }, x.name)))),
     h('h1', {}, state.household.name),
     stores(admin),
+    admin && sources(),
     membersSection(admin),
     account());
 }
@@ -80,6 +81,7 @@ function stores(admin) {
         if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: crypto.randomUUID(), fields: { name: r.value, position } });
       },
     }, icon('plus', 18), t('settings.add_category')),
+    admin && store && storeSettings(store),
     admin && store && h('div', { class: 'buttons' },
       h('button', {
         class: 'pill',
@@ -92,6 +94,76 @@ function stores(admin) {
           }
         },
       }, t('settings.rename_store'))));
+}
+
+// storeSettings are a store's currency and VAT refund: a store abroad has its own currency, and where the VAT can be
+// claimed back, prices compare without it.
+function storeSettings(store) {
+  const save = (fields) => change({ entity: 'stores', entity_id: store.id, fields });
+  const household = state.household.currency;
+  const currency = store.currency ?? household;
+  const rate = state.data.rates?.[currency];
+  const number = (id, label, field, suffix) => h('div', { class: 'row-field' }, h('label', { for: id }, label),
+    h('span', { class: 'inputs' },
+      h('input', { id, type: 'text', inputmode: 'decimal', class: 'amount', value: store[field] ?? '', placeholder: '–',
+        onchange: (e) => save({ [field]: parseNumber(e.target.value) }) }),
+      h('span', { class: 'suffix' }, suffix)));
+  return h('section', {},
+    h('h2', {}, t('settings.currency_vat')),
+    h('div', { class: 'card rows' },
+      h('div', { class: 'row-field' }, h('label', { for: 'currency' }, t('field.currency')),
+        h('input', { id: 'currency', class: 'amount', maxlength: 3, autocapitalize: 'characters', value: store.currency ?? '', placeholder: household,
+          onchange: (e) => {
+            const value = e.target.value.trim().toUpperCase();
+            save({ currency: value && value !== household ? value : null });
+          } })),
+      currency !== household && h('div', { class: 'row-field' }, h('span', {}, t('settings.rate')),
+        h('span', { class: 'meta' }, rate ? `1 ${currency} = ${money(rate, household)}` : t('settings.rate_missing'))),
+      h('label', { class: 'row-field switch' }, h('span', {}, t('settings.vat_refund')),
+        h('input', { type: 'checkbox', role: 'switch', checked: store.vat_refund, onchange: (e) => save({ vat_refund: e.target.checked }) })),
+      store.vat_refund && [
+        number('vat-reduced', t('settings.vat_reduced'), 'vat_reduced', '%'),
+        number('vat-standard', t('settings.vat_standard'), 'vat_standard', '%'),
+        number('vat-minimum', t('settings.vat_minimum'), 'vat_minimum', currency),
+      ]),
+    h('p', { class: 'hint' }, t(store.vat_refund ? 'settings.vat_hint_on' : 'settings.vat_hint_off')));
+}
+
+// sources are the recipe-books whose recipes the household sees.
+function sources() {
+  const count = (source) => state.data.recipes.filter((r) => r.source_id === source.id).length;
+  return h('section', {},
+    h('h2', {}, t('settings.sources')),
+    state.data.sources.length > 0 && h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
+      h('span', { class: 'grow source' }, s.url.replace(/^https?:\/\//, '').replace(/\/$/, '')),
+      h('span', { class: 'meta' }, tn('settings.source_recipes', count(s))),
+      h('button', {
+        class: 'icon danger', 'aria-label': t('settings.delete_source'),
+        onclick: async () => {
+          try {
+            await api('DELETE', path(`/sources/${s.id}`));
+            await sync();
+          } catch (e) {
+            fail(e);
+          }
+        },
+      }, icon('trash', 18))))),
+    h('button', {
+      class: 'pill',
+      onclick: async () => {
+        const r = await ask({ title: t('settings.add_source'), placeholder: 'https://', ok: t('action.add') });
+        if (r.action !== 'ok' || !r.value) return;
+        toast(t('settings.source_loading'));
+        try {
+          const { id } = await api('POST', path('/sources'), { url: r.value });
+          await sync();
+          toast(tn('settings.source_added', count({ id })));
+        } catch (e) {
+          fail(e);
+        }
+      },
+    }, icon('plus', 18), t('settings.add_source')),
+    h('p', { class: 'hint' }, t('settings.sources_hint')));
 }
 
 async function editCategory(c) {

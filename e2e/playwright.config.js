@@ -19,6 +19,7 @@ export default defineConfig({
     env: {
       RATION_ADDR: `:${port}`,
       RATION_DEV_SEED: 'dev/seed.sql',
+      RATION_NO_FETCH: '1',
       DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgres://ration_app:ration@localhost:5433/ration_e2e',
     },
   },
