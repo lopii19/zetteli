@@ -1,7 +1,7 @@
 // The household: its stores and the order of their aisles, its categories and members, and the user's own settings.
 
 import { categoryOrder } from './model.js';
-import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, t, tn, toast } from './ui.js';
+import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
 import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
@@ -80,7 +80,7 @@ function stores(admin) {
         onclick: async () => {
           const r = await ask({ title: t('settings.rename_store'), value: store.name, del: t('action.delete') });
           if (r.action === 'ok' && r.value) change({ entity: 'stores', entity_id: store.id, fields: { name: r.value } });
-          if (r.action === 'delete' && confirm(t('settings.delete_store', { name: store.name }))) {
+          if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${store.name}`, detail: t('settings.delete_store') })) {
             setView('');
             change({ entity: 'stores', entity_id: store.id, delete: true });
           }
@@ -139,7 +139,7 @@ function sources() {
   return h('section', {},
     h('h2', {}, t('settings.sources')),
     state.data.sources.length > 0 && h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow source' }, s.url.replace(/^https?:\/\//, '').replace(/\/$/, '')),
+      h('span', { class: 'grow source' }, sourceName(s)),
       h('span', { class: 'meta' }, tn('settings.source_recipes', count(s))),
       h('button', {
         class: 'icon', 'aria-label': t('settings.refresh_source'),
@@ -157,7 +157,7 @@ function sources() {
       h('button', {
         class: 'icon danger', 'aria-label': t('settings.delete_source'),
         onclick: async () => {
-          if (!confirm(tn('settings.delete_source_confirm', count(s)))) return;
+          if (!await sure({ title: `${t('settings.delete_source')}: ${sourceName(s)}`, detail: tn('settings.delete_source_confirm', count(s)) })) return;
           try {
             await api('DELETE', path(`/sources/${s.id}`));
             await sync();
@@ -183,6 +183,9 @@ function sources() {
     }, icon('plus', 18), t('settings.add_source')),
     h('p', { class: 'hint' }, t('settings.sources_hint')));
 }
+
+// sourceName is a recipe source's address without its scheme and trailing slash.
+const sourceName = (s) => s.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 async function editCategory(c) {
   const r = await ask({ title: t('settings.rename_category'), value: c.name, del: t('action.delete') });
@@ -215,7 +218,7 @@ function membersSection(admin) {
         ? [roleSelect({ 'aria-label': `${t('field.role')}: ${m.name}`, onchange: (e) => save('PUT', `/members/${m.id}`, { role: e.target.value }) }, m.role),
           h('button', {
             class: 'icon danger', 'aria-label': `${t('members.remove')}: ${m.name}`,
-            onclick: () => confirm(`${t('members.remove')}: ${m.name}?`) && save('DELETE', `/members/${m.id}`),
+            onclick: async () => await sure({ title: `${t('members.remove')}: ${m.name}`, ok: t('members.remove') }) && save('DELETE', `/members/${m.id}`),
           }, icon('trash', 18))]
         : h('span', { class: 'meta' }, t(`role.${m.role}`))))),
     admin && h('form', {
@@ -265,7 +268,7 @@ function account() {
 // not sent yet would be lost: that takes a yes.
 async function forget(e) {
   e.preventDefault();
-  if (state.queue.length && !confirm(t('settings.logout_unsent', { n: state.queue.length }))) return;
+  if (state.queue.length && !await sure({ title: t('nav.logout'), detail: tn('settings.logout_unsent', state.queue.length), ok: t('nav.logout') })) return;
   await new Promise((resolve) => {
     const r = indexedDB.deleteDatabase('ration');
     r.onsuccess = r.onerror = r.onblocked = resolve;

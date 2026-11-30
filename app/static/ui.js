@@ -111,6 +111,27 @@ export function parseNumber(s) {
   return String(s).trim() === '' || !Number.isFinite(n) ? null : n;
 }
 
+// sure asks before something is lost: a title such as "Löschen: Pasta", what follows from it, and the red button,
+// which resolves it to true.
+export function sure({ title, detail, ok = t('action.delete') }) {
+  return new Promise((resolve) => {
+    const dialog = h('dialog', { class: 'sheet' },
+      h('form', { method: 'dialog' },
+        h('h2', {}, title),
+        detail && h('p', { class: 'hint' }, detail),
+        h('div', { class: 'buttons' },
+          h('span', { class: 'grow' }),
+          h('button', { value: 'cancel' }, t('action.cancel')),
+          h('button', { value: 'ok', class: 'danger' }, ok))));
+    dialog.addEventListener('close', () => {
+      resolve(dialog.returnValue === 'ok');
+      dialog.remove();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 // ask shows a dialog with a text field and resolves to {action, value}: "ok", "delete" or "cancel".
 export function ask({ title, value = '', placeholder = '', ok = t('action.save'), del }) {
   return new Promise((resolve) => {

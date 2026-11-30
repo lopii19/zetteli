@@ -168,3 +168,19 @@ test('an own recipe in the plan opens its editor', async ({ page }) => {
   await page.getByRole('link', { name: 'Bearbeiten' }).click();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
 });
+
+test('deleting asks first, in a sheet that cancels or deletes', async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('button', { name: 'Neues Rezept oder neue Liste' }).click();
+  await page.getByRole('textbox', { name: 'Neues Rezept oder neue Liste' }).fill('Resteessen');
+  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('Löschen: Resteessen');
+  await expect(sheet).toContainText('Plan und Verlauf behalten den Namen.');
+  await sheet.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Resteessen');
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await sheet.getByRole('button', { name: 'Löschen' }).click();
+  await expect(page.getByText('Resteessen')).toHaveCount(0);
+});

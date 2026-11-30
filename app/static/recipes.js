@@ -1,7 +1,7 @@
 // The household's own recipes and lists, its notes on recipes, and its staples to restock.
 
 import { addToList, isChecked, isStaple } from './model.js';
-import { h, icon, t, toast, tn } from './ui.js';
+import { h, icon, sure, t, toast, tn } from './ui.js';
 import { change, render, state } from './state.js';
 import { planRecipe } from './plan.js';
 
@@ -84,8 +84,8 @@ export function ownScreen(id) {
     noteField(recipe),
     h('button', {
       class: 'link danger',
-      onclick: () => {
-        if (!confirm(t('own.delete_confirm', { name: find().name }))) return;
+      onclick: async () => {
+        if (!await sure({ title: `${t('own.delete')}: ${find().name}`, detail: t('own.delete_confirm') })) return;
         location.hash = '#/recipes';
         change({ entity: 'recipes', entity_id: id, delete: true });
       },
