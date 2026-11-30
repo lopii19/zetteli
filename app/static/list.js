@@ -85,14 +85,15 @@ function row({ item, product }, pricing, view) {
     }, h('span', { class: 'circle' })));
 }
 
-// price is what an item costs in the view, its unit price, where it is from when not from the store of the view, and
-// a hint where it is cheaper.
+// price is what an item costs in the view, and below it where it is cheaper, or else its unit price and where it is
+// from when not from the store of the view: two lines, as many as the item's name and amount take.
 function price(s) {
   if (!s) return null;
   return h('span', { class: 'price' },
     h('span', { class: 'amount' }, money(s.cost, s.currency)),
-    h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)),
-    s.hint && h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.cost, s.currency)}`));
+    s.hint
+      ? h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.cost, s.currency)}`)
+      : h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)));
 }
 
 function done(view, n) {
