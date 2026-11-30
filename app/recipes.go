@@ -300,12 +300,14 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 }
 
 // importSource reads the recipes of a recipe-book: the books in its books.json, and the recipes in each book's
-// listing, which nginx serves as JSON. A recipe that fails is left out and logged; the others are kept.
+// listing, which nginx serves as JSON. A recipe that fails is left out and logged; the others are kept. When every
+// book could be listed, the source's recipes the site no longer lists go.
 func (a *app) importSource(ctx context.Context, id string, site *url.URL) error {
 	books, err := a.recipeBooks(ctx, site)
 	if err != nil {
 		return err
 	}
+	listed, complete := []string{}, true
 	for slug, book := range books {
 		page, err := a.fetch(ctx, site.JoinPath("recipes", slug).String()+"/")
 		var files []struct{ Name, Type string }
@@ -314,6 +316,7 @@ func (a *app) importSource(ctx context.Context, id string, site *url.URL) error 
 		}
 		if err != nil {
 			log.Printf("listing the recipes of %s at %s: %v", slug, site, err)
+			complete = false
 			continue
 		}
 		for _, f := range files {
@@ -322,17 +325,59 @@ func (a *app) importSource(ctx context.Context, id string, site *url.URL) error 
 				continue
 			}
 			title := book.Title
-			if _, err := a.importRecipe(ctx, site.JoinPath("r", slug, stem), &id, &title); err != nil {
+			u := site.JoinPath("r", slug, stem)
+			listed = append(listed, u.String())
+			if _, err := a.importRecipe(ctx, u, &id, &title); err != nil {
 				log.Printf("importing %s/%s from %s: %v", slug, stem, site, err)
 			}
 		}
 	}
 	return a.write(ctx, func(s *syncTx) error {
+		if complete {
+			if err := s.removeRecipes(ctx, "source_id::text = $1 AND NOT url = ANY($2)", id, listed); err != nil {
+				return err
+			}
+		}
 		if _, err := s.tx.Exec(ctx, "UPDATE recipe_sources SET fetched_at = now() WHERE id = $1", id); err != nil {
 			return err
 		}
 		return s.touch(s.tx, "sources", id, false)
 	})
+}
+
+// removeRecipes deletes the recipes the condition picks. Their plan entries stay as notes with their names, and the
+// history keeps what was cooked under its name.
+func (s *syncTx) removeRecipes(ctx context.Context, where string, args ...any) error {
+	rows, _ := s.tx.Query(ctx, "SELECT id FROM recipes WHERE "+where, args...)
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, q := range []struct{ entity, sql string }{
+		{"plan_entries", `UPDATE plan_entries p SET recipe_id = NULL, text = coalesce(p.text, r.name)
+			FROM recipes r WHERE r.id = ANY($1::uuid[]) AND p.recipe_id = r.id RETURNING p.id::text`},
+		{"cooked", "UPDATE cooked SET recipe_id = NULL WHERE recipe_id = ANY($1::uuid[]) RETURNING id::text"},
+	} {
+		rows, _ := s.tx.Query(ctx, q.sql, ids)
+		changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, c := range changed {
+			if err := s.touch(s.tx, q.entity, c, false); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := s.tx.Exec(ctx, "DELETE FROM recipes WHERE id = ANY($1::uuid[])", ids); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := s.touch(s.tx, "recipes", id, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // recipeBooks reads a recipe-book's books.json: each book's title by its folder.
@@ -416,6 +461,20 @@ func (a *app) addSource(w http.ResponseWriter, r *http.Request, m *member) {
 	fetchAnswer(w, err, id)
 }
 
+// refreshSource reads a recipe-book again now, for an admin who doesn't want to wait for the daily refresh.
+func (a *app) refreshSource(w http.ResponseWriter, r *http.Request, m *member) {
+	var site string
+	if err := a.db.QueryRow(r.Context(), "SELECT url FROM recipe_sources WHERE id::text = $1", r.PathValue("id")).Scan(&site); err != nil {
+		answer(w, err, nil)
+		return
+	}
+	u, err := url.Parse(strings.TrimSuffix(site, "/"))
+	if err == nil {
+		err = a.importSource(r.Context(), r.PathValue("id"), u)
+	}
+	fetchAnswer(w, err, r.PathValue("id"))
+}
+
 func (a *app) deleteSource(w http.ResponseWriter, r *http.Request, m *member) {
 	answer(w, a.deleteSourceRow(r.Context(), r.PathValue("id")), func() { w.WriteHeader(http.StatusNoContent) })
 }
@@ -423,15 +482,8 @@ func (a *app) deleteSource(w http.ResponseWriter, r *http.Request, m *member) {
 // deleteSourceRow removes a source. Its recipes stay, refreshed by their own addresses.
 func (a *app) deleteSourceRow(ctx context.Context, id string) error {
 	return a.write(ctx, func(s *syncTx) error {
-		rows, _ := s.tx.Query(ctx, "UPDATE recipes SET source_id = NULL WHERE source_id::text = $1 RETURNING id::text", id)
-		recipes, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
+		if err := s.removeRecipes(ctx, "source_id::text = $1", id); err != nil {
 			return err
-		}
-		for _, r := range recipes {
-			if err := s.touch(s.tx, "recipes", r, false); err != nil {
-				return err
-			}
 		}
 		if err := oneRow(s.tx.Exec(ctx, "DELETE FROM recipe_sources WHERE id::text = $1", id)); err != nil {
 			return err

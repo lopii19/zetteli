@@ -135,6 +135,7 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("POST /receipts", householdUser(a.addReceipt))
 	household.HandleFunc("GET /sources/books", householdUser(a.sourceBooks))
 	household.HandleFunc("POST /sources", requireAdmin(a.addSource))
+	household.HandleFunc("POST /sources/{id}/refresh", requireAdmin(a.refreshSource))
 	household.HandleFunc("DELETE /sources/{id}", requireAdmin(a.deleteSource))
 
 	// Browsers apply form-action to the redirects a form submission follows, so signing out needs the provider allowed.

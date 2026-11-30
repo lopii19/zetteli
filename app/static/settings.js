@@ -142,8 +142,22 @@ function sources() {
       h('span', { class: 'grow source' }, s.url.replace(/^https?:\/\//, '').replace(/\/$/, '')),
       h('span', { class: 'meta' }, tn('settings.source_recipes', count(s))),
       h('button', {
+        class: 'icon', 'aria-label': t('settings.refresh_source'),
+        onclick: async () => {
+          toast(t('settings.source_loading'));
+          try {
+            await api('POST', path(`/sources/${s.id}/refresh`));
+            await sync();
+            toast(tn('settings.source_added', count(s)));
+          } catch (e) {
+            fail(e);
+          }
+        },
+      }, icon('refresh', 18)),
+      h('button', {
         class: 'icon danger', 'aria-label': t('settings.delete_source'),
         onclick: async () => {
+          if (!confirm(tn('settings.delete_source_confirm', count(s)))) return;
           try {
             await api('DELETE', path(`/sources/${s.id}`));
             await sync();

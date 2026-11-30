@@ -290,3 +290,64 @@ func mustTime(t *testing.T, s string) time.Time {
 	}
 	return v
 }
+
+// A source follows its site: a refresh drops the recipes the site no longer lists, and deleting the source takes its
+// recipes along. Plans keep the names as notes.
+func TestSourceFollowsItsSite(t *testing.T) {
+	a := newTestApp(t)
+	a.fetchPrivate = true
+	h := a.routes()
+	anna := loginAs(t, a, "Anna", true)
+	muster := newHousehold(t, h, anna, "Muster", "Anna")
+	annas := phone{t, h, muster, anna}
+	withPizza := true
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/books.json":
+			fmt.Fprint(w, `{"anna": {"title": "Annas Rezepte"}}`)
+		case "/recipes/anna/":
+			if withPizza {
+				fmt.Fprint(w, `[{"name": "Flammkuchen.md", "type": "file"}, {"name": "Pizza.md", "type": "file"}]`)
+			} else {
+				fmt.Fprint(w, `[{"name": "Flammkuchen.md", "type": "file"}]`)
+			}
+		default:
+			name := strings.TrimPrefix(r.URL.Path, "/r/anna/")
+			fmt.Fprintf(w, `<script type="application/ld+json">{"@type": "Recipe", "name": %q}</script>`, name)
+		}
+	}))
+	t.Cleanup(site.Close)
+	path := func(p string) string { return fmt.Sprintf("/api/households/%d%s", muster, p) }
+
+	source := decode[struct{ ID string }](t, requestJSON(t, h, "POST", path("/sources"), fmt.Sprintf(`{"url": %q}`, site.URL), anna)).ID
+	ids := map[string]string{}
+	for _, r := range annas.plan(-1).Recipes {
+		ids[r.Name] = r.ID
+	}
+	if len(ids) != 2 {
+		t.Fatalf("recipes: %v", ids)
+	}
+	entry := newUUID()
+	annas.send(set("plan_entries", entry, 1, map[string]any{"recipe_id": ids["Pizza"], "state": "idea"}))
+
+	// The site drops Pizza; refreshing now drops it here too, and its plan entry keeps the name.
+	withPizza = false
+	expect(t, requestJSON(t, h, "POST", path("/sources/"+source+"/refresh"), "", anna), http.StatusCreated, source)
+	d := annas.plan(-1)
+	if len(d.Recipes) != 1 || d.Recipes[0].Name != "Flammkuchen" || d.PlanEntries[0].RecipeID != nil || *d.PlanEntries[0].Text != "Pizza" {
+		t.Errorf("after the refresh: %+v %+v", d.Recipes, d.PlanEntries)
+	}
+
+	// Only admins refresh; deleting the source takes its recipes along.
+	ben := loginAs(t, a, "Ben", false)
+	requestJSON(t, h, "POST", path("/members"), `{"name": "Ben", "role": "member"}`, anna)
+	if resp := requestJSON(t, h, "POST", path("/sources/"+source+"/refresh"), "", ben); resp.StatusCode == http.StatusCreated {
+		t.Errorf("a member refreshed a source")
+	}
+	if resp := requestJSON(t, h, "DELETE", path("/sources/"+source), "", anna); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", resp.StatusCode, resp.body)
+	}
+	if d := annas.plan(-1); len(d.Recipes) != 0 || len(d.Sources) != 0 || len(d.PlanEntries) != 1 {
+		t.Errorf("after deleting the source: %+v", d)
+	}
+}
