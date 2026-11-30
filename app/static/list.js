@@ -90,9 +90,9 @@ function row({ item, product }, pricing, view) {
 function price(s) {
   if (!s) return null;
   return h('span', { class: 'price' },
-    h('span', { class: 'amount' }, money(s.price, s.currency)),
+    h('span', { class: 'amount' }, money(s.cost, s.currency)),
     h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)),
-    s.hint && h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.price, s.currency)}`));
+    s.hint && h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.cost, s.currency)}`));
 }
 
 function done(view, n) {

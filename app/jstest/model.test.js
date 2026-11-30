@@ -176,16 +176,18 @@ test('a store shows its latest price, and a hint where it is cheaper by unit pri
   assert.equal(creme.unit.toFixed(2), '15.50');
   assert.equal(creme.per, 'kg');
   assert.equal(creme.packages, 2);
+  // 400 g are two packages of 200 g: the item costs twice the price, here and at the cheaper store.
+  assert.equal(creme.cost, 6.2);
   // Kaufland: 2.35 EUR / 1.07 * 0.94 = 2.06 CHF for 150 g, 13.76 CHF/kg, cheaper than Coop's 13.00? No: Coop wins.
   assert.equal(creme.hint.store.name, 'Coop');
-  assert.equal(creme.hint.price, 2.6);
+  assert.equal(creme.hint.cost, 5.2);
   // Kaufland's view shows euros, and Coop's price in them.
   const kaufland = d.stores.find((s) => s.id === 'kaufland');
   const there = p.shown(d.items[0], d.products.find((x) => x.id === 'p3'), kaufland);
   assert.equal(there.currency, 'EUR');
   assert.equal(there.price, 2.35);
   assert.equal(there.hint.store.name, 'Coop');
-  assert.equal(there.hint.price.toFixed(2), (2.6 / 0.94).toFixed(2));
+  assert.equal(there.hint.cost.toFixed(2), ((2.6 / 0.94) * 2).toFixed(2));
 });
 
 test('without a price there, an item shows the cheapest elsewhere; kilograms and pieces do not compare', () => {
@@ -196,6 +198,7 @@ test('without a price there, an item shows the cheapest elsewhere; kilograms and
   assert.equal(gurke.price, 1.1);
   assert.equal(gurke.from.name, 'Migros');
   assert.equal(gurke.packages, 2);
+  assert.equal(gurke.cost, 2.2);
   // Apples: per kilogram at Coop, per piece at Migros. At Coop no hint, since pieces don't compare with kilograms.
   const apfel = p.shown(d.items[2], d.products.find((x) => x.id === 'p5'), coopView);
   assert.equal(apfel.price, 0.9);

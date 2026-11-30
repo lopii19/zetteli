@@ -286,7 +286,8 @@ export function prices(data, householdCurrency) {
     currencyOf, rate, at, cheapest, packages, comparable, net,
 
     // shown is what an item shows in the view of store: the price there, else the cheapest price elsewhere,
-    // converted, with where it is from; its unit price; and a hint when another store is cheaper by unit price.
+    // converted, with where it is from; its unit price; what the item costs, the price for its packages; and a hint
+    // when another store is cheaper by unit price, with what the item costs there.
     shown(item, product, store) {
       const currency = currencyOf(store);
       const here = store && at(product, store);
@@ -294,15 +295,17 @@ export function prices(data, householdCurrency) {
         const best = cheapest(product, here);
         const hereUnit = comparable(here, product);
         const hint = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
-          ? { store: best.store, price: convert(best.row.price, currencyOf(best.store), currency) }
+          ? { store: best.store, cost: convert(best.row.price, currencyOf(best.store), currency) * packages(item, best.row) }
           : null;
-        return { price: here.price, currency, row: here, unit: perUnit(here.price, here), per: base[here.package_unit][0], from: null, hint, packages: packages(item, here) };
+        const n = packages(item, here);
+        return { price: here.price, cost: here.price * n, currency, row: here, unit: perUnit(here.price, here), per: base[here.package_unit][0], from: null, hint, packages: n };
       }
       const best = cheapest(product);
       if (!best) return null;
       const price = convert(best.row.price, currencyOf(best.store), currency);
       if (price == null) return null;
-      return { price, currency, row: best.row, unit: perUnit(price, best.row), per: base[best.row.package_unit][0], from: best.store, hint: null, packages: packages(item, best.row) };
+      const n = packages(item, best.row);
+      return { price, cost: price * n, currency, row: best.row, unit: perUnit(price, best.row), per: base[best.row.package_unit][0], from: best.store, hint: null, packages: n };
     },
 
     // total is the estimated total of the entries a view shows, in its currency; for a store with a VAT refund also
@@ -313,7 +316,7 @@ export function prices(data, householdCurrency) {
       for (const { item, product } of entries) {
         const s = this.shown(item, product, store);
         if (!s) continue;
-        total += s.price * s.packages;
+        total += s.cost;
         withoutVAT += (s.from ? s.price : net(s.row, product)) * s.packages;
       }
       const refund = store?.vat_refund ? { withoutVAT, missing: Math.max(0, (store.vat_minimum ?? 0) - total) } : null;
