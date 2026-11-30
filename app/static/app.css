@@ -174,9 +174,11 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .group { display: flex; flex-direction: column; }
 .group h2 { margin-top: 4px; }
 
-.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+/* A row pushed to the left shows its Remove button, which waits just past its right edge, where the list clips it. */
+.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; overflow-x: clip; }
 
 .items li {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -184,8 +186,13 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   border-radius: var(--radius);
   padding: 6px 6px 6px 16px;
   min-height: 60px;
-  transition: opacity 0.15s;
+  touch-action: pan-y;
+  transition: opacity 0.15s, transform 0.2s ease-out;
 }
+.items li.sliding { transition: none; }
+.items li a { -webkit-user-drag: none; }
+.items li.open { transform: translateX(-96px); }
+.items .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
 .items li.checked { opacity: 0.45; }
 .items li.checked .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 

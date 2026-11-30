@@ -103,6 +103,28 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Migros');
 });
 
+test('a row pushed to the left shows Remove, and a tap on the row puts it back', async ({ page }) => {
+  const row = item(page, 'Abwaschmittel');
+  const swipe = async () => {
+    await row.scrollIntoViewIfNeeded();
+    const box = await row.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 10 });
+    await page.mouse.up();
+  };
+  await swipe();
+  await expect(row).toHaveClass(/open/);
+  await row.getByRole('link').click();
+  await expect(row).not.toHaveClass(/open/);
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Abwaschmittel');
+  await swipe();
+  await page.getByRole('button', { name: 'Entfernen: Abwaschmittel' }).click();
+  await expect(row).toHaveCount(0);
+  await page.reload();
+  await expect(row).toHaveCount(0);
+});
+
 test('an instance admin in no household finds the instance page', async ({ page }) => {
   await page.goto('/instance');
   await page.getByRole('link', { name: 'Benutzer', exact: true }).click();

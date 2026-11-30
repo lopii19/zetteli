@@ -2,7 +2,7 @@
 
 import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, scale } from './model.js';
 import { productPicker } from './picker.js';
-import { formatAmount, h, icon, t, tn, toast } from './ui.js';
+import { formatAmount, h, icon, sure, t, tn, toast } from './ui.js';
 import { change, render, state } from './state.js';
 import { cook, cookedLine, entryName } from './plan.js';
 import { noteField } from './recipes.js';
@@ -64,7 +64,11 @@ export function entryScreen(id) {
       h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); toast(t('entry.cooked_done')); } }, t('plan.cooked'))),
     h('button', {
       class: 'link danger',
-      onclick: () => { location.hash = '#/plan'; change({ entity: 'plan_entries', entity_id: entry.id, delete: true }); },
+      onclick: async () => {
+        if (!await sure({ title: `${t('entry.delete')}: ${entryName(entry, recipe)}` })) return;
+        location.hash = '#/plan';
+        change({ entity: 'plan_entries', entity_id: entry.id, delete: true });
+      },
     }, t('entry.delete')));
 }
 

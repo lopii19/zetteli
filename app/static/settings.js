@@ -192,7 +192,7 @@ async function editCategory(c) {
   if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: c.id, fields: { name: r.value } });
   // The server refuses a category with products, so the phone says so before.
   if (r.action === 'delete' && state.data.products.some((p) => p.category_id === c.id)) toast(t('error.in_use'), 'error');
-  else if (r.action === 'delete') change({ entity: 'categories', entity_id: c.id, delete: true });
+  else if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${c.name}` })) change({ entity: 'categories', entity_id: c.id, delete: true });
 }
 
 function membersSection(admin) {

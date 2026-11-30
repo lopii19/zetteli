@@ -72,6 +72,7 @@
   "error.signed_out": "You are signed out.",
   "error.server": "The server reported an error.",
   "list.title": "Shopping list",
+  "list.remove": "Remove",
   "list.view": "View",
   "list.all": "All",
   "list.empty": "The list is empty.",

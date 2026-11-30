@@ -152,6 +152,7 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
   await page.getByRole('button', { name: 'Wieder planen: Kartoffelgratin' }).click();
   await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Kartoffelgratin' })).toBeVisible();
   await page.getByRole('button', { name: 'Aus dem Verlauf entfernen: Beef Stroganoff' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);

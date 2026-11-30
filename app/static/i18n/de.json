@@ -72,6 +72,7 @@
   "error.signed_out": "Du bist nicht mehr angemeldet.",
   "error.server": "Der Server hat einen Fehler gemeldet.",
   "list.title": "Einkaufsliste",
+  "list.remove": "Entfernen",
   "list.view": "Ansicht",
   "list.all": "Alle",
   "list.empty": "Die Liste ist leer.",

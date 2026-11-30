@@ -78,7 +78,7 @@ function status() {
 function row({ item, product }, pricing, view) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
-  return h('li', { class: checked ? 'checked' : '' },
+  const li = h('li', { class: checked ? 'checked' : '' },
     h('a', { class: 'label', href: `#/item/${item.id}` },
       h('span', { class: 'text' },
         h('span', { class: 'name' }, product.name),
@@ -93,7 +93,67 @@ function row({ item, product }, pricing, view) {
         entity_id: item.id,
         fields: checked ? { checked_at: null, checked_store_id: null } : { checked_at: new Date().toISOString(), checked_store_id: state.view || null },
       }),
-    }, h('span', { class: 'circle' })));
+    }, h('span', { class: 'circle' })),
+    h('button', {
+      class: 'remove', 'aria-label': `${t('list.remove')}: ${product.name}`,
+      onfocus: () => swiped(li, true),
+      onclick: () => change({ entity: 'items', entity_id: item.id, delete: true }),
+    }, t('list.remove')));
+  swipe(li);
+  return li;
+}
+
+// The row whose Remove button is out: one at a time, as on iOS.
+let open = null;
+
+// swiped slides a row to show its Remove button, or back.
+function swiped(li, out) {
+  if (out && open !== li) swiped(open, false);
+  li?.classList.toggle('open', out);
+  if (li) li.style.transform = '';
+  open = out ? li : open === li ? null : open;
+}
+
+// swipe lets a row be pushed to the left to bring out its Remove button. A tap on the row while it is out puts it
+// back instead of opening the item. Vertical moves scroll the list, which the row's touch-action leaves to the browser.
+function swipe(li) {
+  const width = 96;
+  let start = null;
+  let dx = 0;
+  let sliding = false;
+  li.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.remove')) return;
+    start = { x: e.clientX, y: e.clientY, base: open === li ? -width : 0 };
+    sliding = false;
+  });
+  li.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    dx = e.clientX - start.x;
+    if (!sliding && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - start.y)) {
+      sliding = true;
+      li.setPointerCapture(e.pointerId);
+      li.classList.add('sliding');
+    }
+    if (sliding) li.style.transform = `translateX(${Math.min(0, Math.max(-width - 24, start.base + dx))}px)`;
+  });
+  const end = () => {
+    if (sliding) {
+      li.classList.remove('sliding');
+      swiped(li, start.base + dx < -width / 2);
+    }
+    start = null;
+  };
+  li.addEventListener('pointerup', end);
+  li.addEventListener('pointercancel', end);
+  // The click that ends a swipe, or taps a row that is out, does nothing else.
+  li.addEventListener('click', (e) => {
+    if (e.target.closest('.remove')) return;
+    if (!sliding && open !== li) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!sliding) swiped(li, false);
+    sliding = false;
+  }, true);
 }
 
 // price is what an item costs in the view, and below it where it is cheaper, or else its unit price and where it is
