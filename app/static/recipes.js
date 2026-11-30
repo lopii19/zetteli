@@ -32,7 +32,19 @@ export function ownScreen(id) {
   });
   const portionsRow = h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')), portions));
   const heading = h('h2');
-  const lines = h('ul', { class: 'card rows' });
+  // The row to add a line is made once and stays in place: moving its field on a redraw would take its focus, and an
+  // Enter pressed just then would add nothing.
+  const addRow = h('li', { class: 'row-field' }, h('form', {
+    class: 'grow add-line',
+    onsubmit: (e) => {
+      e.preventDefault();
+      const text = line.value.trim();
+      if (!text) return;
+      line.value = '';
+      save({ ingredients: [...find().ingredients, text] });
+    },
+  }, icon('plus', 18), line));
+  const lines = h('ul', { class: 'card rows' }, addRow);
 
   function draw() {
     const recipe = find();
@@ -49,23 +61,13 @@ export function ownScreen(id) {
     }, t(`own.kind_${k}`))));
     portionsRow.hidden = list;
     heading.textContent = t(list ? 'own.items' : 'own.ingredients');
-    lines.replaceChildren(
-      ...recipe.ingredients.map((text, i) => h('li', { class: 'row-field' },
-        h('span', { class: 'grow' }, text),
-        h('button', {
-          class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
-          onclick: () => save({ ingredients: recipe.ingredients.filter((_, j) => j !== i) }),
-        }, icon('close', 18)))),
-      h('li', { class: 'row-field' }, h('form', {
-        class: 'grow add-line',
-        onsubmit: (e) => {
-          e.preventDefault();
-          const text = line.value.trim();
-          if (!text) return;
-          line.value = '';
-          save({ ingredients: [...find().ingredients, text] });
-        },
-      }, icon('plus', 18), line)));
+    for (const row of [...lines.children]) if (row !== addRow) row.remove();
+    addRow.before(...recipe.ingredients.map((text, i) => h('li', { class: 'row-field' },
+      h('span', { class: 'grow' }, text),
+      h('button', {
+        class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
+        onclick: () => save({ ingredients: recipe.ingredients.filter((_, j) => j !== i) }),
+      }, icon('close', 18)))));
   }
   draw();
 
