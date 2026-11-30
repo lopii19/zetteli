@@ -133,6 +133,7 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("GET /events", householdUser(a.events))
 	household.HandleFunc("POST /recipes", householdUser(a.addRecipe))
 	household.HandleFunc("POST /receipts", householdUser(a.addReceipt))
+	household.HandleFunc("GET /sources/books", householdUser(a.sourceBooks))
 	household.HandleFunc("POST /sources", requireAdmin(a.addSource))
 	household.HandleFunc("DELETE /sources/{id}", requireAdmin(a.deleteSource))
 

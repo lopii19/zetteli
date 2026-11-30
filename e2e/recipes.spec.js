@@ -49,3 +49,42 @@ test('an idea is text, or a recipe found by its name', async ({ page }) => {
   await page.getByRole('button', { name: 'In den Plan: Pizza' }).click();
   await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Pizza' })).toContainText('Annas Rezepte');
 });
+
+test('the recipes screen finds a recipe by an ingredient and plans it', async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Rezepte oder Zutaten suchen' }).fill('blätterteig');
+  await expect(page.locator('.count')).toHaveText('1 Rezept');
+  await page.getByRole('button', { name: 'In den Plan: Hacktäschli' }).click();
+  await expect(page.locator('.result', { hasText: 'Hacktäschli' })).toContainText('Geplant');
+
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Hacktäschli' })).toBeVisible();
+});
+
+test.describe(() => {
+  // Requests through the service worker can't be answered by the test.
+  test.use({ serviceWorkers: 'block' });
+
+  test("a recipe site's address offers all its recipes instead of a link", async ({ page }) => {
+    // The server reads recipe sites, which this test has none of: it answers for one.
+    await page.route('**/api/households/*/recipes', (r) => r.fulfill({ status: 422, json: { error: 'error.no_recipe' } }));
+    await page.route((u) => u.pathname.endsWith('/sources/books'), (r) => r.fulfill({ json: { books: ['Claras Rezepte', 'Davids Rezepte'] } }));
+    let added;
+    await page.route('**/api/households/*/sources', (r) => {
+      added = r.request().postDataJSON().url;
+      return r.fulfill({ status: 201, json: { id: 'new' } });
+    });
+
+    await page.getByRole('link', { name: 'Plan' }).click();
+    await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('https://recipes.example.org/');
+    await page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
+    await expect(page.locator('.site-card')).toContainText('recipes.example.org hat 2 Bücher: Claras Rezepte, Davids Rezepte.');
+    await page.getByRole('button', { name: 'Alle Rezepte hinzufügen' }).click();
+    await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
+    expect(added).toBe('https://recipes.example.org/');
+    await page.getByRole('link', { name: 'Plan' }).click();
+    await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toHaveCount(0);
+  });
+});

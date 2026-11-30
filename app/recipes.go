@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -301,16 +302,9 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 // importSource reads the recipes of a recipe-book: the books in its books.json, and the recipes in each book's
 // listing, which nginx serves as JSON. A recipe that fails is left out and logged; the others are kept.
 func (a *app) importSource(ctx context.Context, id string, site *url.URL) error {
-	page, err := a.fetch(ctx, site.JoinPath("books.json").String())
+	books, err := a.recipeBooks(ctx, site)
 	if err != nil {
-		if errors.Is(err, errFetchForbidden) {
-			return err
-		}
-		return errNotRecipeBook
-	}
-	var books map[string]struct{ Title string }
-	if json.Unmarshal(page, &books) != nil {
-		return errNotRecipeBook
+		return err
 	}
 	for slug, book := range books {
 		page, err := a.fetch(ctx, site.JoinPath("recipes", slug).String()+"/")
@@ -339,6 +333,43 @@ func (a *app) importSource(ctx context.Context, id string, site *url.URL) error 
 		}
 		return s.touch(s.tx, "sources", id, false)
 	})
+}
+
+// recipeBooks reads a recipe-book's books.json: each book's title by its folder.
+func (a *app) recipeBooks(ctx context.Context, site *url.URL) (map[string]struct{ Title string }, error) {
+	page, err := a.fetch(ctx, site.JoinPath("books.json").String())
+	if err != nil {
+		if errors.Is(err, errFetchForbidden) {
+			return nil, err
+		}
+		return nil, errNotRecipeBook
+	}
+	var books map[string]struct{ Title string }
+	if json.Unmarshal(page, &books) != nil || len(books) == 0 {
+		return nil, errNotRecipeBook
+	}
+	return books, nil
+}
+
+// sourceBooks says which books the recipe-book at an address has, so that a member who pastes its address into the
+// plan is offered all its recipes instead of a link.
+func (a *app) sourceBooks(w http.ResponseWriter, r *http.Request, m *member) {
+	site, err := webURL(r.URL.Query().Get("url"))
+	var books map[string]struct{ Title string }
+	if err == nil {
+		site.Path, site.RawQuery, site.Fragment = strings.TrimSuffix(site.Path, "/"), "", ""
+		books, err = a.recipeBooks(r.Context(), site)
+	}
+	titles := []string{}
+	for _, b := range books {
+		titles = append(titles, b.Title)
+	}
+	slices.Sort(titles)
+	if err != nil {
+		fetchAnswer(w, err, "")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string][]string{"books": titles})
 }
 
 // addRecipe imports a recipe by its address, for any member.

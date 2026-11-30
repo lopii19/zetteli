@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -122,6 +123,14 @@ func TestRecipes(t *testing.T) {
 		expect(t, resp, status, text)
 		return resp
 	}
+
+	// A recipe-book's address pasted into the plan: its books, so the plan offers them; another page is no recipe-book.
+	books := func(u string, status int, text string) {
+		t.Helper()
+		expect(t, requestJSON(t, h, "GET", fmt.Sprintf("/api/households/%d/sources/books?url=%s", muster, url.QueryEscape(u)), "", anna), status, text)
+	}
+	books(site.URL, http.StatusOK, `{"books":["Annas Rezepte","Leer"]}`)
+	books(site.URL+"/elsewhere/no-recipe", http.StatusUnprocessableEntity, "error.not_recipe_book")
 
 	// A recipe-book as a source: all its books' recipes, the image's address made whole.
 	post("/sources", fmt.Sprintf(`{"url": %q}`, site.URL+"/"), http.StatusCreated, `"id"`)
