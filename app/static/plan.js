@@ -170,8 +170,8 @@ function row(entry, recipe) {
     // The one next step: an idea goes on the list, a ready entry is cooked. A planned one waits for the shopping.
     h('span', { class: 'actions' },
       entry.state === 'idea' && recipe?.ingredients.length > 0 && h('a', {
-        class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name: entryName(entry, recipe) }),
-      }, t('entry.to_list')),
+        class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.plan_name', { name: entryName(entry, recipe) }),
+      }, t('recipes.plan')),
       entry.state === 'ready' && h('button', {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),

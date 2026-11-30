@@ -567,7 +567,9 @@ func (s *syncTx) touch(tx pgx.Tx, entity, id string, deleted bool) error {
 
 // changes answers a phone with what changed since the number it has: the rows as they are now, and the IDs of those
 // gone. A phone without a copy asks without a number and gets all of it, as does one with a number the household
-// hasn't reached, such as after the database was restored.
+// hasn't reached, such as after the database was restored, and one whose copy is of a household created anew, such as
+// after the database was seeded again: its numbers and IDs are of another household. The household's creation time
+// tells them apart.
 func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 	since, err := strconv.ParseInt(cmp.Or(r.URL.Query().Get("since"), "0"), 10, 64)
 	if err != nil {
@@ -581,12 +583,12 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 	out := map[string]any{}
 	err = pgx.BeginTxFunc(r.Context(), a.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		ctx := r.Context()
-		var seq int64
-		if err := tx.QueryRow(ctx, "SELECT seq FROM households WHERE id = current_household()").Scan(&seq); err != nil {
+		var seq, created int64
+		if err := tx.QueryRow(ctx, "SELECT seq, (extract(epoch FROM created_at) * 1000000)::bigint FROM households WHERE id = current_household()").Scan(&seq, &created); err != nil {
 			return err
 		}
-		full := !r.URL.Query().Has("since") || since > seq
-		out["seq"], out["full"] = seq, full
+		full := !r.URL.Query().Has("since") || since > seq || r.URL.Query().Get("created") != strconv.FormatInt(created, 10)
+		out["seq"], out["full"], out["created"] = seq, full, created
 		changed := map[string][]string{}
 		deleted := []gone{}
 		if !full {

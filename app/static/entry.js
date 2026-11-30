@@ -95,6 +95,9 @@ export function ingredientsScreen(id, { fresh }) {
     return { i, text, ing, product, on, staple: !usual, amount: scale(ing.amount, recipe.portions, sheet.portions) };
   });
   const chosen = rows.filter((r) => r.on);
+  // With nothing to buy, the sheet still moves a plan entry on: to ready, unless some of it is on the list already.
+  const waiting = entry && state.data.items.some((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id));
+  const next = entry && (chosen.length || waiting ? (entry.state === 'idea' ? 'planned' : entry.state) : 'ready');
 
   const add = () => {
     let data = state.data;
@@ -111,11 +114,11 @@ export function ingredientsScreen(id, { fresh }) {
     }
     if (entry) {
       push({ entity: 'plan_entries', entity_id: entry.id,
-        fields: { state: entry.state === 'idea' ? 'planned' : entry.state, portions: sheet.portions, added: entry.added + chosen.length } });
+        fields: { state: next, portions: sheet.portions, added: entry.added + chosen.length } });
     }
-    location.hash = back;
+    location.hash = entry ? '#/plan' : '#/recipes';
     change(...changes);
-    toast(tn('ingredients.added', chosen.length));
+    if (chosen.length) toast(tn('ingredients.added', chosen.length));
   };
 
   const row = (r) => {
@@ -157,7 +160,8 @@ export function ingredientsScreen(id, { fresh }) {
       .map(([title, list]) => h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'card rows' }, list.map(row)))),
     h('p', { class: 'hint' }, t('ingredients.remembered')),
     h('div', { class: 'bottombar wide' },
-      h('button', { class: 'button primary grow', disabled: chosen.length === 0, onclick: add }, tn('ingredients.add', chosen.length))));
+      h('button', { class: 'button primary grow', disabled: !entry && chosen.length === 0, onclick: add },
+        chosen.length || !entry ? tn('ingredients.add', chosen.length) : t(`ingredients.mark_${next}`))));
 }
 
 // picker chooses the product an ingredient means: one of the household's, a new one, or none, as for water.

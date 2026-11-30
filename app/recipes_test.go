@@ -65,11 +65,7 @@ type planned struct {
 
 func (p phone) plan(since int64) planned {
 	p.t.Helper()
-	path := fmt.Sprintf("/api/households/%d/changes", p.household)
-	if since >= 0 {
-		path += fmt.Sprintf("?since=%d", since)
-	}
-	return decode[planned](p.t, requestJSON(p.t, p.h, "GET", path, "", p.cookie))
+	return decode[planned](p.t, requestJSON(p.t, p.h, "GET", p.changesPath(since), "", p.cookie))
 }
 
 // recipeSite serves a recipe-book: books.json, a JSON listing of each book's recipes as nginx writes it, and a page

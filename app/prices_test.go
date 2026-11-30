@@ -61,11 +61,7 @@ type priced struct {
 
 func (p phone) prices(since int64) priced {
 	p.t.Helper()
-	path := fmt.Sprintf("/api/households/%d/changes", p.household)
-	if since >= 0 {
-		path += fmt.Sprintf("?since=%d", since)
-	}
-	return decode[priced](p.t, requestJSON(p.t, p.h, "GET", path, "", p.cookie))
+	return decode[priced](p.t, requestJSON(p.t, p.h, "GET", p.changesPath(since), "", p.cookie))
 }
 
 func TestPrices(t *testing.T) {

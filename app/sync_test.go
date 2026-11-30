@@ -124,11 +124,22 @@ func (p phone) send(ops ...op) opsAnswer {
 // pull gets what changed since the number given, or all of it for a number below zero.
 func (p phone) pull(since int64) pulled {
 	p.t.Helper()
+	return decode[pulled](p.t, requestJSON(p.t, p.h, "GET", p.changesPath(since), "", p.cookie))
+}
+
+// changesPath asks for what changed since the number given, with the household's creation time as a phone has it from
+// its last answer, or for all of it for a number below zero.
+func (p phone) changesPath(since int64) string {
+	p.t.Helper()
 	path := fmt.Sprintf("/api/households/%d/changes", p.household)
-	if since >= 0 {
-		path += fmt.Sprintf("?since=%d", since)
+	if since < 0 {
+		return path
 	}
-	return decode[pulled](p.t, requestJSON(p.t, p.h, "GET", path, "", p.cookie))
+	var created int64
+	if err := testDB.QueryRow(context.Background(), "SELECT (extract(epoch FROM created_at) * 1000000)::bigint FROM households WHERE id = $1", p.household).Scan(&created); err != nil {
+		p.t.Fatal(err)
+	}
+	return path + fmt.Sprintf("?since=%d&created=%d", since, created)
 }
 
 func refusals(a opsAnswer) []string {
@@ -177,6 +188,14 @@ func TestSync(t *testing.T) {
 	}
 	if changes.Products[0].Added != 1 || *changes.Items[0].Amount != 2 {
 		t.Errorf("the new item: %+v %+v", changes.Products[0], changes.Items[0])
+	}
+	// A copy of a household created anew, as after the database was seeded again, is replaced whole though its number
+	// is one the household has reached: its IDs are of the old one.
+	path := fmt.Sprintf("/api/households/%d/changes?since=%d", bens.household, start.Seq)
+	for _, created := range []string{"", "&created=1"} {
+		if anew := decode[pulled](t, requestJSON(t, h, "GET", path+created, "", bens.cookie)); !anew.Full {
+			t.Errorf("changes for a copy from another household (%q): not all of them", created)
+		}
 	}
 	// Sent again, as after a lost answer, the operations change nothing.
 	if again := doras.send(ops...); again.Seq != sent.Seq {

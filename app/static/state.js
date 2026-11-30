@@ -14,6 +14,8 @@ export const state = {
   view: '',
   server: null,
   seq: null,
+  // When the household was created: a copy of one created anew, after the database was seeded again, is replaced whole.
+  created: null,
   queue: [],
   live: false,
   online: true,
@@ -37,7 +39,7 @@ function show() {
   state.data = apply(state.server, state.queue);
 }
 
-const keep = () => db.save(key(), { server: state.server, seq: state.seq, queue: state.queue, synced: state.synced });
+const keep = () => db.save(key(), { server: state.server, seq: state.seq, created: state.created, queue: state.queue, synced: state.synced });
 
 export async function chooseHousehold(household) {
   state.household = household;
@@ -46,7 +48,9 @@ export async function chooseHousehold(household) {
   events?.close();
   if (!household) return;
   const kept = await db.load(key());
-  Object.assign(state, { server: kept?.server ?? null, seq: kept?.seq ?? null, queue: kept?.queue ?? [], synced: kept?.synced ?? null, recent: null });
+  Object.assign(state, {
+    server: kept?.server ?? null, seq: kept?.seq ?? null, created: kept?.created ?? null, queue: kept?.queue ?? [], synced: kept?.synced ?? null, recent: null,
+  });
   show();
   listen();
   sync();
@@ -111,9 +115,10 @@ async function run() {
       if (refused.length) toast(t(refused[0].error), 'error');
       saved = sent.length - refused.length;
     }
-    const pulled = await api('GET', path(state.seq == null ? '/changes' : `/changes?since=${state.seq}`));
+    const pulled = await api('GET', path(state.seq == null ? '/changes' : `/changes?since=${state.seq}&created=${state.created}`));
     state.server = merge(state.server, pulled);
     state.seq = pulled.seq;
+    state.created = pulled.created;
     state.synced = Date.now();
     if (saved || (before != null && pulled.seq !== before)) {
       state.recent = { key: saved ? 'status.saved' : 'status.updated', at: state.synced };
