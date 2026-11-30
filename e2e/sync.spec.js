@@ -1,0 +1,64 @@
+import { expect, test } from '@playwright/test';
+import { item, signIn } from './helpers.js';
+
+// Anna and Ben, each on their own phone.
+async function twoPhones(browser) {
+  const phones = [];
+  for (const name of ['anna', 'ben']) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signIn(page, name);
+    phones.push({ context, page });
+  }
+  return phones;
+}
+
+test('a change on one phone shows on the other at once', async ({ browser }) => {
+  const [anna, ben] = await twoPhones(browser);
+  await anna.page.getByRole('button', { name: 'Abhaken: Schnittlauch' }).click();
+  await expect(item(ben.page, 'Schnittlauch')).toHaveClass(/checked/);
+});
+
+test('changes made offline stay through a reload and reach the other phone once back online', async ({ browser }) => {
+  const [anna, ben] = await twoPhones(browser);
+  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live/);
+
+  await anna.context.setOffline(true);
+  await anna.page.getByRole('button', { name: 'Abhaken: Gurke' }).click();
+  await anna.page.getByRole('link', { name: 'Hinzufügen' }).click();
+  await anna.page.getByRole('searchbox').fill('2 Eier');
+  await anna.page.getByRole('searchbox').press('Enter');
+  await anna.page.getByRole('link', { name: 'Fertig' }).click();
+  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Offline · 2 Änderungen warten/);
+
+  // The app starts without the network, from what the phone keeps.
+  await anna.page.reload();
+  await expect(item(anna.page, 'Gurke')).toHaveClass(/checked/);
+  await expect(item(anna.page, 'Eier')).toContainText('2');
+  await expect(item(ben.page, 'Gurke')).not.toHaveClass(/checked/);
+  await expect(item(ben.page, 'Eier')).toHaveCount(0);
+
+  await anna.context.setOffline(false);
+  await expect(item(ben.page, 'Gurke')).toHaveClass(/checked/);
+  await expect(item(ben.page, 'Eier')).toContainText('2');
+  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live/);
+});
+
+test('with the session gone, changes stay on the phone and go to the server after signing in again', async ({ browser }) => {
+  const [anna, ben] = await twoPhones(browser);
+  await anna.context.clearCookies();
+  await anna.page.getByRole('button', { name: 'Abhaken: Mehl' }).click();
+  const status = anna.page.getByRole('status', { name: 'Verbindung' });
+  await expect(status).toContainText('Abgemeldet');
+  await expect(item(anna.page, 'Mehl')).toHaveClass(/checked/);
+  // The app still starts, from the phone.
+  await anna.page.reload();
+  await expect(item(anna.page, 'Mehl')).toHaveClass(/checked/);
+  await expect(item(ben.page, 'Mehl')).not.toHaveClass(/checked/);
+
+  await status.getByRole('link', { name: 'Anmelden' }).click();
+  await anna.page.getByLabel('Name').fill('anna');
+  await anna.page.getByLabel('Passwort').fill('anna');
+  await anna.page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(item(ben.page, 'Mehl')).toHaveClass(/checked/);
+});

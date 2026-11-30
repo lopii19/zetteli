@@ -1,26 +1,29 @@
 // The household: its stores and the order of their aisles, its categories and members, and the user's own settings.
 
 import { categoryOrder } from './model.js';
-import { api, ask, fail, h, icon, languages, sortable, t } from './ui.js';
-import { change, chooseHousehold, load, path, render, setView, state } from './state.js';
+import { api, ask, fail, h, icon, languages, sortable, t, toast } from './ui.js';
+import { change, chooseHousehold, path, render, setView, state } from './state.js';
 
-export async function settingsScreen() {
+// The members, fetched when settings open: they change seldom and only online.
+let members = null;
+
+export async function settingsScreen(arg, { fresh }) {
   const admin = state.household.role === 'admin';
-  const members = await api('GET', path('/members'));
+  if (fresh || !members) members = await api('GET', path('/members')).catch(() => null);
   return h('div', { class: 'screen settings' },
     h('div', { class: 'topbar' },
       h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title')),
       state.me.households.length > 1 && h('select', {
         class: 'pill', 'aria-label': t('household.switch'),
         onchange: async (e) => {
-          chooseHousehold(state.me.households.find((x) => String(x.id) === e.target.value));
-          await load();
+          await chooseHousehold(state.me.households.find((x) => String(x.id) === e.target.value));
+          members = await api('GET', path('/members')).catch(() => null);
           render();
         },
       }, state.me.households.map((x) => h('option', { value: x.id, selected: x.id === state.household.id }, x.name)))),
     h('h1', {}, state.household.name),
     stores(admin),
-    membersSection(members, admin),
+    membersSection(admin),
     account());
 }
 
@@ -29,7 +32,9 @@ function stores(admin) {
   const store = state.data.stores.find((s) => s.id === state.view) ?? null;
   const byID = new Map(state.data.categories.map((c) => [c.id, c]));
   const order = categoryOrder(state.data.categories, store).map((id) => byID.get(id));
-  const saveOrder = (ids) => change('PUT', store ? `/stores/${store.id}/order` : '/categories/order', { ids }).catch(fail);
+  const saveOrder = (ids) => (store
+    ? change({ entity: 'stores', entity_id: store.id, fields: { category_order: ids } })
+    : change(...ids.map((id, i) => ({ entity: 'categories', entity_id: id, fields: { position: i + 1 } }))));
   const move = (i, d) => {
     const ids = order.map((c) => c.id);
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
@@ -56,13 +61,10 @@ function stores(admin) {
         onclick: async () => {
           const r = await ask({ title: t('settings.add_store'), placeholder: t('settings.store_placeholder'), ok: t('action.add') });
           if (r.action !== 'ok' || !r.value) return;
-          try {
-            const { id } = await change('POST', '/stores', { name: r.value });
-            setView(id);
-            render();
-          } catch (e) {
-            fail(e);
-          }
+          const id = crypto.randomUUID();
+          const position = Math.max(0, ...state.data.stores.map((s) => s.position)) + 1;
+          setView(id);
+          change({ entity: 'stores', entity_id: id, fields: { name: r.value, position, category_order: [] } });
         },
       }, icon('plus', 18))),
     h('div', { class: 'section-head' },
@@ -74,7 +76,8 @@ function stores(admin) {
       class: 'pill',
       onclick: async () => {
         const r = await ask({ title: t('settings.add_category'), ok: t('action.add') });
-        if (r.action === 'ok' && r.value) change('POST', '/categories', { name: r.value }).catch(fail);
+        const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
+        if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: crypto.randomUUID(), fields: { name: r.value, position } });
       },
     }, icon('plus', 18), t('settings.add_category')),
     admin && store && h('div', { class: 'buttons' },
@@ -82,9 +85,10 @@ function stores(admin) {
         class: 'pill',
         onclick: async () => {
           const r = await ask({ title: t('settings.rename_store'), value: store.name, del: t('action.delete') });
-          if (r.action === 'ok' && r.value) change('PUT', `/stores/${store.id}`, { name: r.value }).catch(fail);
+          if (r.action === 'ok' && r.value) change({ entity: 'stores', entity_id: store.id, fields: { name: r.value } });
           if (r.action === 'delete' && confirm(t('settings.delete_store', { name: store.name }))) {
-            change('DELETE', `/stores/${store.id}`).catch(fail);
+            setView('');
+            change({ entity: 'stores', entity_id: store.id, delete: true });
           }
         },
       }, t('settings.rename_store'))));
@@ -92,12 +96,23 @@ function stores(admin) {
 
 async function editCategory(c) {
   const r = await ask({ title: t('settings.rename_category'), value: c.name, del: t('action.delete') });
-  if (r.action === 'ok' && r.value) change('PUT', `/categories/${c.id}`, { name: r.value }).catch(fail);
-  if (r.action === 'delete') change('DELETE', `/categories/${c.id}`).catch(fail);
+  if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: c.id, fields: { name: r.value } });
+  // The server refuses a category with products, so the phone says so before.
+  if (r.action === 'delete' && state.data.products.some((p) => p.category_id === c.id)) toast(t('error.in_use'), 'error');
+  else if (r.action === 'delete') change({ entity: 'categories', entity_id: c.id, delete: true });
 }
 
-function membersSection(members, admin) {
-  const save = (method, url, body) => api(method, path(url), body).then(render, fail);
+function membersSection(admin) {
+  if (!members) return h('section', {}, h('h2', {}, t('members.title')), h('p', { class: 'hint' }, t('members.offline')));
+  const save = async (method, url, body) => {
+    try {
+      await api(method, path(url), body);
+      members = await api('GET', path('/members'));
+      render();
+    } catch (e) {
+      fail(e);
+    }
+  };
   const roleSelect = (attrs, role) => h('select', attrs,
     ['member', 'admin'].map((r) => h('option', { value: r, selected: r === role }, t(`role.${r}`))));
   const login = h('input', { name: 'login', required: true, autocomplete: 'off', placeholder: t('field.login_name'), 'aria-label': t('field.login_name') });
@@ -135,5 +150,18 @@ function account() {
         Object.entries(languages).map(([code, name]) => h('option', { value: code, lang: code, selected: code === state.me.language }, name)))),
       state.me.admin && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/instance' }, t('instance.title')), icon('chevron', 18)),
       state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)),
-      h('li', { class: 'row-field' }, h('form', { class: 'grow', method: 'post', action: '/logout' }, h('button', { class: 'link' }, t('nav.logout'))))));
+      h('li', { class: 'row-field' }, h('form', { class: 'grow', method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'link' }, t('nav.logout'))))));
+}
+
+// forget drops what the phone keeps before signing out, so the next person to sign in on it sees none of it. Changes
+// not sent yet would be lost: that takes a yes.
+async function forget(e) {
+  e.preventDefault();
+  if (state.queue.length && !confirm(t('settings.logout_unsent', { n: state.queue.length }))) return;
+  await new Promise((resolve) => {
+    const r = indexedDB.deleteDatabase('ration');
+    r.onsuccess = r.onerror = r.onblocked = resolve;
+  });
+  localStorage.clear();
+  e.target.submit();
 }

@@ -111,5 +111,17 @@
   "unit.kg": "kg",
   "unit.ml": "ml",
   "unit.l": "l",
-  "unit.pc": "pcs"
+  "unit.pc": "pcs",
+  "app.loading": "Loading …",
+  "status.label": "Connection",
+  "status.live": "Live",
+  "status.connecting": "Connecting …",
+  "status.offline": "Offline",
+  "status.waiting": "{n} changes waiting for the network",
+  "status.waiting_one": "1 change waiting for the network",
+  "status.sending": "Sending {n} changes",
+  "status.sending_one": "Sending 1 change",
+  "status.signed_out": "Signed out: changes stay on the phone",
+  "members.offline": "Members show only with a connection.",
+  "settings.logout_unsent": "{n} changes have not been sent yet and are lost when you sign out. Sign out anyway?"
 }

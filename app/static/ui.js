@@ -23,14 +23,17 @@ export function tn(key, n, vars = {}) {
 
 export class APIError extends Error {}
 
+// api sends a request to the server. A session that ended is error.signed_out, also when a proxy in front of the
+// app sends the request to its sign-in page; no connection is a TypeError.
 export async function api(method, path, body) {
   const res = await fetch(path, {
     method,
+    redirect: 'manual',
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) {
-    location.href = '/login';
+  if (res.status === 401 || res.type === 'opaqueredirect') {
+    throw new APIError('error.signed_out');
   }
   if (!res.ok) {
     throw new APIError((await res.json().catch(() => ({}))).error ?? 'error.server');

@@ -20,6 +20,7 @@ type app struct {
 	db     *pgxpool.Pool
 	oidc   *oidcLogin
 	secure bool
+	broker broker
 }
 
 func main() {
@@ -59,6 +60,7 @@ func run(ctx context.Context) error {
 	}
 
 	go a.cleanupEvery(ctx, 5*time.Minute)
+	go a.listen(ctx)
 
 	addr := cmp.Or(os.Getenv("RATION_ADDR"), ":8080")
 	srv := &http.Server{Addr: addr, Handler: a.routes(),
@@ -79,6 +81,11 @@ func run(ctx context.Context) error {
 func (a *app) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.FileServerFS(assets))
+	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(serviceWorker)
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /login", a.login)
 	mux.HandleFunc("POST /login", a.localLogin)
@@ -96,7 +103,7 @@ func (a *app) routes() http.Handler {
 
 	// The app itself is a page that renders in the browser from what it asks of /api.
 	mux.HandleFunc("GET /{$}", a.requireUser(func(w http.ResponseWriter, r *http.Request, u *user) {
-		http.ServeFileFS(w, r, assets, "static/index.html")
+		http.ServeFileFS(w, r, assets, "static/app.html")
 	}))
 	mux.HandleFunc("GET /api/me", a.apiUser(a.me))
 	mux.HandleFunc("PUT /api/me", a.apiUser(a.updateMe))
@@ -108,23 +115,9 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("POST /members", requireAdmin(a.addMember))
 	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))
 	household.HandleFunc("DELETE /members/{id}", requireAdmin(a.deleteMember))
-	household.HandleFunc("GET /data", householdUser(a.listData))
-	household.HandleFunc("POST /stores", requireAdmin(a.createStore))
-	household.HandleFunc("PUT /stores/order", requireAdmin(a.orderStores))
-	household.HandleFunc("PUT /stores/{id}", requireAdmin(a.renameStore))
-	household.HandleFunc("PUT /stores/{id}/order", requireAdmin(a.orderAisles))
-	household.HandleFunc("DELETE /stores/{id}", requireAdmin(a.deleteStore))
-	household.HandleFunc("POST /categories", requireAdmin(a.createCategory))
-	household.HandleFunc("PUT /categories/order", requireAdmin(a.orderCategories))
-	household.HandleFunc("PUT /categories/{id}", requireAdmin(a.renameCategory))
-	household.HandleFunc("DELETE /categories/{id}", requireAdmin(a.deleteCategory))
-	household.HandleFunc("POST /products", householdUser(a.createProduct))
-	household.HandleFunc("PUT /products/{id}", householdUser(a.updateProduct))
-	household.HandleFunc("POST /items", householdUser(a.addItem))
-	household.HandleFunc("PUT /items/{id}", householdUser(a.updateItem))
-	household.HandleFunc("PUT /items/{id}/checked", householdUser(a.checkItem))
-	household.HandleFunc("DELETE /items/{id}", householdUser(a.deleteItem))
-	household.HandleFunc("POST /done", householdUser(a.done))
+	household.HandleFunc("POST /ops", householdUser(a.ops))
+	household.HandleFunc("GET /changes", householdUser(a.changes))
+	household.HandleFunc("GET /events", householdUser(a.events))
 
 	// Browsers apply form-action to the redirects a form submission follows, so signing out needs the provider allowed.
 	formAction := "'self'"

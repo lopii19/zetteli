@@ -35,7 +35,8 @@ Two people check off items in the same store at the same time, and the mobile ne
 - A service worker caches the app's files. The data lives in IndexedDB, the browser's built-in database.
 - Every change is an operation with an id the phone generates. The phone applies it locally at once and queues it until the server confirms it. Sending an operation twice does no harm.
 - The server applies operations in a transaction and appends each change to the household's change log with a sequence number. Server-sent events tell the other phones that something changed, and each phone pulls the changes since the last sequence number it has.
-- Conflicts resolve per field: the change with the later timestamp from the phone's clock wins. Both people checking the same item can't conflict, and one checking an item while the other changes its amount keeps both changes. A deletion wins over an edit. Phone clocks are synced over the network, so ordering by them is good enough. A phone with a wrong clock would win or lose conflicts wrongly.
+- Conflicts resolve per field: the change with the later timestamp from the phone's clock wins. Both people checking the same item can't conflict, and one checking an item while the other changes its amount keeps both changes. A deletion wins over an edit. Phone clocks are synced over the network, so ordering by them is good enough. A phone with a wrong clock would win or lose conflicts wrongly; one ahead of the server's counts as the server's time.
+- The same product put on the list by two phones offline stays one item, with the later amount: adding the two amounts would need the operations to say "add" instead of "set", for a rare case.
 
 A CRDT library such as Yjs would merge offline edits without any code of ours, but then the data would live in an opaque document instead of tables. Prices, receipts and history are relational, and SQL is where commonwealth does all its computing.
 

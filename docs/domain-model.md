@@ -61,8 +61,11 @@ idea ──plan──▶ planned ──all its list items bought──▶ ready 
 ## Sync
 
 ```text
-operation     = id, household, entity, entity id, changed fields, phone timestamp, user
-apply         = per field, the later phone timestamp wins; a deletion wins over an edit
-change log    = household, sequence number, entity, entity id
+operation     = id, household, entity, entity id, changed fields or deletion, phone timestamp, user
+apply         = per field, the later phone timestamp wins, capped at the server's time; a deletion wins over an edit
+change log    = household, sequence number, entity, entity id, deleted; one row per entity, its last change
+phone shows   = the server's copy as last pulled + its queued operations applied
 phone catches up by asking for all changes with a sequence number above the last one it has
 ```
+
+A row two phones create offline is kept once: an item for a product already on the list, or a product, store or category with a name the household has. The second ID becomes an alias of the first, operations that name it apply to the first, and phones learn that the second is deleted. A refused operation logs its entity as changed, so phones get it back as the server has it.

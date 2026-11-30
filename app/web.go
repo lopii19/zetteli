@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"html/template"
+	"io/fs"
 	"net/http"
 
 	"golang.org/x/text/language"
@@ -26,6 +30,27 @@ var (
 		"instance":  parsePage("instance"),
 	}
 )
+
+// serviceWorker is sw.js with the app's version and its files above it: a new version of any file is a new service
+// worker, which the browser installs, so that phones get the new app.
+var serviceWorker = func() []byte {
+	var files []string
+	sum := sha256.New()
+	fs.WalkDir(assets, "static", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if path != "static/sw.js" {
+			files = append(files, "/"+path)
+		}
+		b, _ := assets.ReadFile(path)
+		sum.Write(b)
+		return nil
+	})
+	sw, _ := assets.ReadFile("static/sw.js")
+	list, _ := json.Marshal(files)
+	return fmt.Appendf(nil, "const version = %q;\nconst files = %s;\n\n%s", hex.EncodeToString(sum.Sum(nil))[:12], list, sw)
+}()
 
 func loadTranslations() map[string]map[string]string {
 	all := map[string]map[string]string{}

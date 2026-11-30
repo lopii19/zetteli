@@ -1,15 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-// Every test signs in as Anna from the seed, the household's admin.
-test.beforeEach(async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('Name').fill('anna');
-  await page.getByLabel('Passwort').fill('anna');
-  await page.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
-});
+import { item, signIn } from './helpers.js';
 
-const item = (page, name) => page.locator('.items li', { hasText: name });
+test.beforeEach(({ page }) => signIn(page, 'anna'));
 
 // openSettings waits for the settings, which load the members first: until then the list and its store buttons show.
 async function openSettings(page) {
@@ -27,7 +20,7 @@ test('a store shows its aisles in order and done shopping takes what was checked
   await page.getByRole('button', { name: 'Abhaken: Zwiebeln rot' }).click();
   await expect(item(page, 'Zwiebeln rot')).toHaveClass(/checked/);
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(page.getByRole('status')).toHaveText('2 gekauft');
+  await expect(page.locator('.toast')).toHaveText('2 gekauft');
   await expect(item(page, 'Zwiebeln rot')).toHaveCount(0);
   await expect(item(page, 'Tomaten')).toHaveCount(0);
 
@@ -46,7 +39,7 @@ test('quick add reads the amount and the note, with the field across the screen'
   await field.fill('3 Zitronen gelb');
   await expect(page.locator('.result .name')).toHaveText(['Zitronen']);
   await field.press('Enter');
-  await expect(page.getByRole('status')).toHaveText('Hinzugefügt: Zitronen (3)');
+  await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Zitronen (3)');
   await expect(field).toHaveValue('');
   await expect(page.locator('body')).not.toContainText('false');
 
@@ -59,7 +52,7 @@ test('a new product gets its category and goes on the list', async ({ page }) =>
   await page.getByRole('searchbox').fill('Rüebli');
   await page.getByRole('searchbox').press('Enter');
   await page.getByRole('button', { name: 'Obst & Gemüse' }).click();
-  await expect(page.getByRole('status')).toHaveText('Hinzugefügt: Rüebli');
+  await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Rüebli');
   await page.getByRole('link', { name: 'Fertig' }).click();
   await expect(page.locator('.group', { hasText: 'Obst & Gemüse' }).locator('.items li', { hasText: 'Rüebli' })).toBeVisible();
 });
@@ -99,7 +92,7 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + from.width / 2, from.y + ((to.y + 5 - from.y) * i) / 10);
-  const saved = page.waitForResponse((r) => r.url().endsWith('/order') && r.ok());
+  const saved = page.waitForResponse((r) => r.url().endsWith('/ops') && r.ok());
   await page.mouse.up();
   await saved;
   await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');

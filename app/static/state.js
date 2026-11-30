@@ -1,23 +1,49 @@
-// The household shown and its list, as the server last sent it. Every change asks the server, then reloads.
+// The household on this phone: the copy the server last sent, and the changes it has not confirmed yet. The screens
+// show the copy with the changes applied, so the app works the same without a connection. Changes go to the server
+// as soon as it can be reached; a stream of events says when another phone changed something.
 
-import { api } from './ui.js';
+import * as db from './db.js';
+import { apply, merge } from './model.js';
+import { api, APIError, t, toast } from './ui.js';
 
-export const state = { me: null, household: null, data: null, view: '' };
+export const state = {
+  me: null,
+  household: null,
+  // What the screens show: server with queue applied.
+  data: null,
+  view: '',
+  server: null,
+  seq: null,
+  queue: [],
+  live: false,
+  online: true,
+  signedOut: false,
+};
 
 let renderScreen = () => {};
 export const onRender = (fn) => { renderScreen = fn; };
 export const render = () => renderScreen();
 
 export const path = (p) => `/api/households/${state.household.id}${p}`;
+const key = () => `household:${state.household.id}`;
 
-export async function load() {
-  state.data = await api('GET', path('/data'));
+function show() {
+  state.data = apply(state.server, state.queue);
 }
 
-export function chooseHousehold(household) {
+const keep = () => db.save(key(), { server: state.server, seq: state.seq, queue: state.queue });
+
+export async function chooseHousehold(household) {
   state.household = household;
   localStorage.setItem('household', household?.id ?? '');
   state.view = localStorage.getItem(`view:${household?.id}`) ?? '';
+  events?.close();
+  if (!household) return;
+  const kept = await db.load(key());
+  Object.assign(state, { server: kept?.server ?? null, seq: kept?.seq ?? null, queue: kept?.queue ?? [] });
+  show();
+  listen();
+  sync();
 }
 
 // store is the store of the view shown, or null for "All".
@@ -30,12 +56,86 @@ export function setView(id) {
   localStorage.setItem(`view:${state.household.id}`, id);
 }
 
-export const products = () => new Map(state.data.products.map((p) => [p.id, p]));
-
-// change sends a change to the household, reloads its list and shows it again.
-export async function change(method, p, body) {
-  const result = await api(method, path(p), body);
-  await load();
+// change makes changes on this phone at once and queues them for the server. Each is {entity, entity_id, fields} or
+// {entity, entity_id, delete: true}.
+export function change(...changes) {
+  const at = Date.now();
+  state.queue.push(...changes.map((c) => ({ id: crypto.randomUUID(), at, ...c })));
+  show();
   render();
-  return result;
+  keep();
+  sync();
 }
+
+// reached notes whether the last request reached the server, for the status line.
+function reached(ok, e) {
+  const was = [state.online, state.signedOut];
+  state.online = ok || e instanceof APIError;
+  state.signedOut = e?.message === 'error.signed_out';
+  if (was[0] !== state.online || was[1] !== state.signedOut) render();
+}
+
+let syncing = false;
+let again = false;
+let retry;
+
+// sync sends the queued changes, then gets what changed on the server. Without a connection it tries again later.
+export async function sync() {
+  if (syncing) {
+    again = true;
+    return;
+  }
+  syncing = true;
+  clearTimeout(retry);
+  try {
+    if (state.queue.length) {
+      const sent = state.queue.slice(0, 200);
+      const { refused } = await api('POST', path('/ops'), { ops: sent });
+      state.queue = state.queue.slice(sent.length);
+      if (refused.length) toast(t(refused[0].error), 'error');
+    }
+    const pulled = await api('GET', path(state.seq == null ? '/changes' : `/changes?since=${state.seq}`));
+    state.server = merge(state.server, pulled);
+    state.seq = pulled.seq;
+    show();
+    await keep();
+    reached(true);
+    render();
+  } catch (e) {
+    reached(false, e);
+    if (!state.signedOut) retry = setTimeout(sync, 10_000);
+  } finally {
+    syncing = false;
+    if (again) {
+      again = false;
+      sync();
+    }
+  }
+}
+
+let events;
+
+// listen follows the household's event stream: each event carries its latest number, and a higher one than the
+// phone's means there is something to get.
+function listen() {
+  events = new EventSource(path('/events'));
+  events.onopen = () => { state.live = true; render(); };
+  events.onerror = () => { state.live = false; render(); };
+  events.onmessage = (e) => {
+    if (state.seq == null || Number(e.data) !== state.seq) sync();
+  };
+}
+
+// Back online or in front, the phone catches up at once, without waiting for the event stream's next try: a phone
+// drops the stream of an app in the background.
+function resume() {
+  if (!state.household) return;
+  if (events?.readyState !== EventSource.OPEN) {
+    events?.close();
+    listen();
+  }
+  sync();
+}
+addEventListener('online', resume);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && resume());
+addEventListener('offline', () => reached(false));

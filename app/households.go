@@ -30,7 +30,8 @@ type household struct {
 // member is the user of a request under /api/households/{household}/, with their role there.
 type member struct {
 	*user
-	Role string
+	Role      string
+	household string
 }
 
 type memberKey struct{}
@@ -40,7 +41,7 @@ type memberKey struct{}
 func (a *app) inHousehold(next http.Handler) http.HandlerFunc {
 	return a.apiUser(func(w http.ResponseWriter, r *http.Request, u *user) {
 		id := r.PathValue("household")
-		m := &member{user: u}
+		m := &member{user: u, household: id}
 		err := a.db.QueryRow(allHouseholds(r.Context()), "SELECT role FROM household_members WHERE household_id::text = $1 AND user_id = $2",
 			id, u.ID).Scan(&m.Role)
 		if errors.Is(err, pgx.ErrNoRows) {

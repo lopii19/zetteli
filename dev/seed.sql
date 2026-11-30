@@ -24,8 +24,7 @@ SELECT 1, p.name, c.id, p.added FROM (VALUES
     ('Hackfleisch', 'Fleisch & Fisch', 3), ('Toastbrot', 'Brot & Backwaren', 6), ('Mehl', 'Vorrat', 2), ('Haferdrink', 'Getränke', 5),
     ('Abwaschmittel', 'Haushalt', 1), ('Teelichter', 'Haushalt', 1)) AS p(name, category, added)
 JOIN categories c ON c.name = p.category;
-INSERT INTO product_stores (household_id, product_id, store_id)
-SELECT 1, p.id, s.id FROM products p JOIN stores s ON (p.name, s.name) IN (('Haferdrink', 'Coop'), ('Teelichter', 'Ikea'));
+UPDATE products p SET store_ids = ARRAY[s.id] FROM stores s WHERE (p.name, s.name) IN (('Haferdrink', 'Coop'), ('Teelichter', 'Ikea'));
 
 INSERT INTO list_items (household_id, product_id, amount, unit, note, checked_at)
 SELECT 1, p.id, i.amount, i.unit, i.note, CASE WHEN i.checked THEN now() END FROM (VALUES

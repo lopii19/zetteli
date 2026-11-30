@@ -109,3 +109,98 @@ export function suggestions(products, text, limit = 8) {
     .slice(0, limit)
     .map((x) => x.p);
 }
+
+// isChecked tells whether an item is checked off.
+export const isChecked = (item) => item.checked_at != null;
+
+const defaults = {
+  stores: { position: 0, category_order: [] },
+  categories: { position: 0 },
+  products: { store_ids: [], added: 0 },
+  items: { amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null },
+};
+
+const byPosition = (a, b) => a.position - b.position || a.name.localeCompare(b.name);
+
+function copy(data) {
+  return Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]]));
+}
+
+// remove takes an entity off the list with what goes with it, as the server does: a product's item, a store on
+// products and on the items checked off there.
+function remove(d, entity, id) {
+  d[entity] = d[entity].filter((x) => x.id !== id);
+  if (entity === 'products') d.items = d.items.filter((i) => i.product_id !== id);
+  if (entity === 'stores') {
+    d.products = d.products.map((p) => (p.store_ids.includes(id) ? { ...p, store_ids: p.store_ids.filter((s) => s !== id) } : p));
+    d.items = d.items.map((i) => (i.checked_store_id === id ? { ...i, checked_store_id: null } : i));
+  }
+}
+
+// apply is the household as it will be once the server has the operations a phone has not sent yet.
+export function apply(data, ops) {
+  const d = copy(data);
+  for (const op of ops) {
+    const list = d[op.entity];
+    if (!list) continue;
+    if (op.delete) {
+      remove(d, op.entity, op.entity_id);
+      continue;
+    }
+    const i = list.findIndex((x) => x.id === op.entity_id);
+    if (i >= 0) {
+      list[i] = { ...list[i], ...op.fields };
+    } else {
+      list.push({ id: op.entity_id, ...defaults[op.entity], ...op.fields });
+      if (op.entity === 'items') {
+        d.products = d.products.map((p) => (p.id === op.fields.product_id ? { ...p, added: p.added + 1 } : p));
+      }
+    }
+  }
+  d.stores.sort(byPosition);
+  d.categories.sort(byPosition);
+  return d;
+}
+
+// merge puts what the server sent into the phone's copy: all of it, or the rows that changed and the IDs of those gone.
+export function merge(data, pulled) {
+  if (pulled.full) return apply(pulled, []);
+  const d = copy(data);
+  for (const entity of Object.keys(defaults)) {
+    for (const row of pulled[entity]) {
+      const i = d[entity].findIndex((x) => x.id === row.id);
+      if (i >= 0) d[entity][i] = row;
+      else d[entity].push(row);
+    }
+  }
+  for (const { entity, id } of pulled.deleted) {
+    if (d[entity]) d[entity] = d[entity].filter((x) => x.id !== id);
+  }
+  d.stores.sort(byPosition);
+  d.categories.sort(byPosition);
+  return d;
+}
+
+// addToList is the change that puts a product on the list. One already there gets the amount added when the units
+// match, and the new amount when they don't; one checked off is wanted again, so it is unchecked with the new amount.
+export function addToList(data, product, { amount = null, unit = '', note = '' }) {
+  const item = data.items.find((i) => i.product_id === product.id);
+  if (!item) {
+    return { entity: 'items', entity_id: crypto.randomUUID(), fields: { product_id: product.id, amount, unit, note, checked_at: null, checked_store_id: null } };
+  }
+  const fields = { note: note || item.note, checked_at: null, checked_store_id: null };
+  if (isChecked(item) || (amount != null && (item.amount == null || item.unit !== unit))) {
+    Object.assign(fields, { amount, unit });
+  } else if (amount != null) {
+    fields.amount = item.amount + amount;
+  }
+  return { entity: 'items', entity_id: item.id, fields };
+}
+
+// doneShopping is the change that ends a trip: the checked items the view of store shows leave the list.
+export function doneShopping(data, store) {
+  return groups(data, store)
+    .flatMap((g) => g.entries)
+    .filter((e) => isChecked(e.item))
+    .map((e) => ({ entity: 'items', entity_id: e.item.id, delete: true }));
+}

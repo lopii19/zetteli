@@ -1,8 +1,8 @@
 // One item of the list: its amount and note, and its product's name, category and stores. Changes save at once.
 
 import { units } from './model.js';
-import { api, ask, fail, h, icon, t } from './ui.js';
-import { change, path, state } from './state.js';
+import { ask, h, icon, t } from './ui.js';
+import { change, state } from './state.js';
 
 export function itemScreen(id) {
   const item = state.data.items.find((i) => i.id === id);
@@ -11,9 +11,8 @@ export function itemScreen(id) {
     location.replace('#/');
     return h('div');
   }
-  const save = (body) => change('PUT', `/items/${item.id}`, { amount: item.amount, unit: item.unit, note: item.note, ...body }).catch(fail);
-  const saveProduct = (body) => change('PUT', `/products/${product.id}`,
-    { name: product.name, category_id: product.category_id, store_ids: product.store_ids, ...body }).catch(fail);
+  const save = (fields) => change({ entity: 'items', entity_id: item.id, fields });
+  const saveProduct = (fields) => change({ entity: 'products', entity_id: product.id, fields });
 
   const amount = h('input', {
     id: 'amount', type: 'text', inputmode: 'decimal', value: item.amount ?? '', placeholder: '–', class: 'amount',
@@ -32,13 +31,9 @@ export function itemScreen(id) {
       h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title')),
       h('button', {
         class: 'round danger', 'aria-label': t('item.remove'),
-        onclick: async () => {
-          try {
-            await api('DELETE', path(`/items/${item.id}`));
-            location.hash = '#/';
-          } catch (e) {
-            fail(e);
-          }
+        onclick: () => {
+          location.hash = '#/';
+          change({ entity: 'items', entity_id: item.id, delete: true });
         },
       }, icon('trash', 20))),
     h('header', {},

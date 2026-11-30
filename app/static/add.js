@@ -1,8 +1,8 @@
 // Adding to the list: type a product, with an amount and a note if need be, and pick it or create it.
 
-import { quantity, quickAdd, suggestions } from './model.js';
-import { api, fail, formatAmount, h, icon, t, toast } from './ui.js';
-import { load, path, state } from './state.js';
+import { addToList, isChecked, quantity, quickAdd, suggestions } from './model.js';
+import { formatAmount, h, icon, t, toast } from './ui.js';
+import { change, state } from './state.js';
 
 export function addScreen() {
   const added = new Set();
@@ -14,32 +14,23 @@ export function addScreen() {
   });
   const results = h('div', { class: 'results' });
 
-  const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !i.checked);
+  const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !isChecked(i));
 
-  async function add(product, parsed) {
-    try {
-      await api('POST', path('/items'), { product_id: product.id, amount: parsed.amount, unit: parsed.unit, note: parsed.note ?? '' });
-      await load();
-      added.add(product.id);
-      const amount = formatAmount(parsed.amount, parsed.unit);
-      toast(t('add.added', { name: amount ? `${product.name} (${amount})` : product.name }));
-    } catch (e) {
-      fail(e);
-    }
+  function add(product, parsed) {
+    change(addToList(state.data, product, parsed));
+    added.add(product.id);
+    const amount = formatAmount(parsed.amount, parsed.unit);
+    toast(t('add.added', { name: amount ? `${product.name} (${amount})` : product.name }));
   }
 
-  async function create(name, category, parsed) {
-    try {
-      const { id } = await api('POST', path('/products'), { name, category_id: category.id, store_ids: [] });
-      await load();
-      await add(state.data.products.find((p) => p.id === id), parsed);
-      input.value = '';
-      picking = false;
-      refresh();
-      input.focus();
-    } catch (e) {
-      fail(e);
-    }
+  function create(name, category, parsed) {
+    const id = crypto.randomUUID();
+    change({ entity: 'products', entity_id: id, fields: { name, category_id: category.id, store_ids: [] } });
+    add(state.data.products.find((p) => p.id === id), parsed);
+    input.value = '';
+    picking = false;
+    refresh();
+    input.focus();
   }
 
   function refresh() {
@@ -61,8 +52,8 @@ export function addScreen() {
           h('button', {
             class: done ? 'round small added' : 'round small accent',
             'aria-label': t(done ? 'add.added' : 'add.add', { name: p.name }),
-            onclick: async () => {
-              await add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' });
+            onclick: () => {
+              add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' });
               refresh();
             },
           }, icon(done ? 'check' : 'plus', 20)));
@@ -76,13 +67,13 @@ export function addScreen() {
   }
 
   refresh();
-  return h('div', { class: 'screen add' },
+  const screen = h('div', { class: 'screen add' },
     h('div', { class: 'topbar' },
       h('h1', { class: 'small' }, t('add.title')),
       h('a', { class: 'pill', href: '#/' }, t('action.done'))),
     h('form', {
       class: 'search',
-      onsubmit: async (e) => {
+      onsubmit: (e) => {
         e.preventDefault();
         const q = input.value.trim();
         if (!q) {
@@ -91,7 +82,7 @@ export function addScreen() {
         }
         const parsed = quickAdd(q, state.data.products);
         if (parsed.product) {
-          await add(parsed.product, parsed);
+          add(parsed.product, parsed);
           input.value = '';
         } else {
           picking = true;
@@ -100,4 +91,7 @@ export function addScreen() {
       },
     }, icon('search', 20), input),
     results);
+  // What another phone changed shows in the results, without taking away what is being typed.
+  screen.refresh = refresh;
+  return screen;
 }

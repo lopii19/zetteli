@@ -146,6 +146,13 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .chip.dashed { width: 38px; padding: 0; justify-content: center; background: none; border: 1.5px dashed var(--strong-line); color: var(--accent-ink); }
 
+.status { margin: -4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.status.live .dot { background: var(--ok); }
+.status.busy .dot { background: var(--accent); }
+.status.off .dot { background: #ff9f0a; }
+.status a { color: var(--accent-ink); }
+
 /* The list */
 
 .group { display: flex; flex-direction: column; }

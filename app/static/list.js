@@ -1,20 +1,21 @@
 // The list in the view of a store, or of all stores: checking off, and "Done shopping".
 
-import { groups } from './model.js';
-import { api, fail, formatAmount, h, icon, t, tn, toast } from './ui.js';
-import { change, load, path, render, setView, state, store } from './state.js';
+import { doneShopping, groups, isChecked } from './model.js';
+import { formatAmount, h, icon, t, tn, toast } from './ui.js';
+import { change, render, setView, state, store } from './state.js';
 
 export function listScreen() {
   const view = store();
   const gs = groups(state.data, view);
   const visible = gs.flatMap((g) => g.entries);
-  const checked = visible.filter((e) => e.item.checked);
+  const checked = visible.filter((e) => isChecked(e.item));
 
   return h('div', { class: 'screen list' },
     h('div', { class: 'topbar' },
       h('a', { class: 'round', href: '#/settings', 'aria-label': t('settings.title') }, icon('home'))),
     h('header', {},
       h('h1', {}, view?.name ?? t('list.title')),
+      status(),
       state.data.stores.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('list.view') },
         [{ id: '', name: t('list.all') }, ...state.data.stores].map((s) => h('button', {
           class: 'chip',
@@ -38,43 +39,44 @@ export function listScreen() {
           render();
         },
       }, icon('plus', 30)),
-      checked.length > 0 && h('button', { class: 'done', onclick: () => done(view) },
+      checked.length > 0 && h('button', { class: 'done', onclick: () => done(view, checked.length) },
         icon('check', 20), t('list.done', { n: checked.length }))));
 }
 
+// status says whether the phone is in touch with the server, and what it has not sent yet.
+function status() {
+  const waiting = state.queue.length;
+  let text = t('status.live');
+  if (state.signedOut) text = t('status.signed_out');
+  else if (!state.online) text = waiting ? `${t('status.offline')} · ${tn('status.waiting', waiting)}` : t('status.offline');
+  else if (waiting) text = tn('status.sending', waiting);
+  else if (!state.live) text = t('status.connecting');
+  const kind = state.signedOut || !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
+  return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
+    h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
+    state.signedOut && [' · ', h('a', { href: '/login' }, t('nav.login'))]);
+}
+
 function row({ item, product }) {
+  const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
-  return h('li', { class: item.checked ? 'checked' : '' },
+  return h('li', { class: checked ? 'checked' : '' },
     h('button', {
       class: 'check',
-      'aria-pressed': String(item.checked),
-      'aria-label': t(item.checked ? 'list.uncheck' : 'list.check', { name: product.name }),
-      onclick: () => toggle(item),
+      'aria-pressed': String(checked),
+      'aria-label': t(checked ? 'list.uncheck' : 'list.check', { name: product.name }),
+      onclick: () => change({
+        entity: 'items',
+        entity_id: item.id,
+        fields: checked ? { checked_at: null, checked_store_id: null } : { checked_at: new Date().toISOString(), checked_store_id: state.view || null },
+      }),
     }, h('span', { class: 'circle' })),
     h('a', { class: 'label', href: `#/item/${item.id}` },
       h('span', { class: 'name' }, product.name),
       sub && h('span', { class: 'sub' }, sub)));
 }
 
-// toggle shows the item checked at once, while the request is on its way: the tap must feel instant in the store.
-async function toggle(item) {
-  item.checked = !item.checked;
-  item.checked_store_id = item.checked ? state.view || null : null;
-  render();
-  try {
-    await api('PUT', path(`/items/${item.id}/checked`), { checked: item.checked, store_id: item.checked_store_id });
-  } catch (e) {
-    fail(e);
-    await load();
-    render();
-  }
-}
-
-async function done(view) {
-  try {
-    const { removed } = await change('POST', '/done', { store_id: view?.id ?? null });
-    toast(tn('list.bought', removed));
-  } catch (e) {
-    fail(e);
-  }
+function done(view, n) {
+  change(...doneShopping(state.data, view));
+  toast(tn('list.bought', n));
 }
