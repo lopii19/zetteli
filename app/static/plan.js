@@ -167,7 +167,14 @@ function row(entry, recipe) {
       progress?.of > 0 && h('span', { class: 'progress' },
         h('progress', { max: progress.of, value: progress.bought }),
         tn('plan.bought', progress.of, { bought: progress.bought }))),
-    entry.state === 'ready' && h('button', { class: 'pill primary', onclick: () => cook(entry) }, t('plan.cooked')));
+    h('span', { class: 'actions' },
+      recipe?.ingredients.length > 0 && h('a', {
+        class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name: entryName(entry, recipe) }),
+      }, t('entry.to_list')),
+      h('button', {
+        class: entry.state === 'ready' ? 'pill primary' : 'pill', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
+        onclick: () => cook(entry),
+      }, t('plan.cooked'))));
 }
 
 // The recipes screen lists the household's recipes, its own or one book's or all, to search through and plan, with its

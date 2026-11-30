@@ -650,5 +650,10 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 .household .grow { display: flex; flex-direction: column; gap: 2px; }
 .household .name { font-size: 18px; font-weight: 600; }
 .cards li:has(> .household) { padding: 0; background: none; min-height: 0; }
+
+.entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.entry .actions .pill { min-height: 34px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; }
+.entry .actions .pill:not(.primary) { background: var(--raised); }
+
 .history-list .row-field { gap: 4px; padding-right: 4px; }
 .history-list .meta { margin-right: 6px; }

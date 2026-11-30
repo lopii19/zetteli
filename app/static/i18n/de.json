@@ -180,6 +180,8 @@
   "plan.placeholder": "Idee, Link oder Rezept suchen",
   "plan.add": "Idee hinzufügen",
   "plan.add_recipe": "In den Plan: {name}",
+  "plan.to_list_name": "Auf die Liste: {name}",
+  "plan.cook_name": "Gekocht: {name}",
   "plan.plan_again": "Wieder planen: {name}",
   "plan.remove_cooked": "Aus dem Verlauf entfernen: {name}",
   "plan.planned_again": "{name} ist im Plan",
