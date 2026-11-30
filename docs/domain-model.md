@@ -1,0 +1,62 @@
+# Domain model
+
+What Ration stores and the rules that connect it. The decisions behind it are in [decisions.md](decisions.md).
+
+## Entities
+
+| Entity | What it is |
+| --- | --- |
+| Household | What everything below belongs to: a name, a currency, a time zone and members. An instance keeps several, each apart from the others. |
+| User | A login (OIDC subject or local user) with a language, a member of zero or more households with a role in each (admin or member). |
+| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories. |
+| Category | An aisle or area, such as fruit and vegetables. Belongs to the household, with a default order for the "All" view. A new household starts with a default set it can edit. |
+| Product | Something the household buys: a name, a category, zero or more stores (none means any store), a usual package (amount and unit, such as 500 g) and a staple flag. |
+| Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
+| List item | A product on the list: amount and unit, a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
+| Price | A product's price at a store on a date: the price, the package amount and unit, and its source (entered or receipt). |
+| Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought with the price shown at the time. |
+| Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
+| Recipe source | A recipe-book site whose recipes the household sees. |
+| Plan entry | A recipe, a link or free text the household intends to cook, with a state (idea, planned, ready), an optional date and a number of portions. |
+| Cooked | A plan entry that was cooked: the recipe or text, and the date. |
+| Receipt (phase 2) | An imported PDF receipt: store, date, lines, and for each line the product it was matched to. |
+| Receipt match (phase 2) | A receipt line text at a store ("M-BUDGET HACKFL." at Migros) and the product it means, remembered for the next receipt. |
+
+## Store views
+
+```text
+items in view(store) = list items whose product has no store or has this store
+order in view(store) = categories in the store's order, items by name within a category
+```
+
+The "All" view shows every item, in the household's default category order.
+
+## Prices
+
+```text
+unit price      = price / package amount, per kg, l or piece
+price here      = latest price of the product at the current store
+cheapest        = the store whose latest price has the lowest unit price
+estimated total = Σ items: price here (or the cheapest when there is none here) × packages
+```
+
+Unit prices compare only within one dimension: weight, volume or count. A product with a price in grams and another in pieces shows no hint. Packages are one per item, or the item's amount divided by the package amount when both have the same unit, rounded up.
+
+## Plan states
+
+```text
+idea ──plan──▶ planned ──all its list items bought──▶ ready ──cooked──▶ history
+```
+
+- Adding a planned recipe's ingredients to the list links the new list items to its plan entry.
+- When the last linked item is bought on a trip, the entry turns ready. An entry whose items were all already at home can be set ready by hand, and any state can be set by hand.
+- Cooking writes the history entry and removes the plan entry.
+
+## Sync
+
+```text
+operation     = id, household, entity, entity id, changed fields, phone timestamp, user
+apply         = per field, the later phone timestamp wins; a deletion wins over an edit
+change log    = household, sequence number, entity, entity id
+phone catches up by asking for all changes with a sequence number above the last one it has
+```

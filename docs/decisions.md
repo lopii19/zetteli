@@ -1,0 +1,118 @@
+# Decisions
+
+Decisions from the kickoff interview on 2026-11-30. When one changes, edit it here in the same change that makes it true.
+
+## Why we build our own app
+
+[Grocery](https://www.smartgrocery.app/) is what we use today. Its look and its store concept are what we want to keep. Sync between two phones is unreliable, its recipe import is weak, and it spends effort on things we don't use: a learned item order, inventory and best-before dates. Most of what we cook comes from our own recipe site (recipe-book), so planning meals and filling the list belong next to it.
+
+## Open source, several households on one instance
+
+The code will be public, so Ration works for people other than us from the start:
+
+- An instance keeps any number of households. A household has a name, a currency, members, and its own stores, categories, products, prices, list, recipes and plan. Its members cannot see another household or tell that it exists. A user can belong to several households, such as a flat share and a family.
+- The rules come from commonwealth, whose pools work the same way. Postgres keeps households apart with row-level security on `household_id`, set per connection after the app has checked membership. Every reference inside a household is a composite key with `household_id`. The app refuses to start as a superuser, because row-level security does not bind one.
+- Roles: an instance admin creates households and appoints their admins. A household admin adds and removes members and edits stores and categories. Every member can do everything else. There is no read-only role.
+- The currency is set when a household is created. It can change while the household has no price recorded.
+- Names, amounts and identities in code, tests and docs are made up. Real data lives only in the database.
+
+## Login
+
+Like commonwealth: with `OIDC_ISSUER` set, Ration is an OIDC client, here of the homelab Authentik. The group `ration-users` may sign in and `ration-admins` are instance admins. Without `OIDC_ISSUER`, the instance keeps its own users with passwords, a setup code in the log for the first user, and the same lockout rules as commonwealth. The login code is ported from there.
+
+A session lasts 30 days and lives in a Postgres table. Shopping happens on the go, and an expired session in the supermarket means no sync until someone signs in again. Groups are read at sign-in, so removing someone from `ration-users` takes effect within 30 days unless a household admin removes them from the household first.
+
+## Platform: an installable web app
+
+Ration is a progressive web app, installed to the iPhone home screen. A native iOS app would mean a second codebase and the App Store, for no feature we need. Barcode scanning is dropped.
+
+It has to be installed to the home screen. Safari deletes the stored data of a website that hasn't been opened for seven days, but not that of a home screen app, and losing the local copy would lose changes that haven't synced yet.
+
+## Offline and live sync
+
+Two people check off items in the same store at the same time, and the mobile network in supermarkets is unreliable. So each phone keeps a full copy of its household's data and works without a connection:
+
+- A service worker caches the app's files. The data lives in IndexedDB, the browser's built-in database.
+- Every change is an operation with an id the phone generates. The phone applies it locally at once and queues it until the server confirms it. Sending an operation twice does no harm.
+- The server applies operations in a transaction and appends each change to the household's change log with a sequence number. Server-sent events tell the other phones that something changed, and each phone pulls the changes since the last sequence number it has.
+- Conflicts resolve per field: the change with the later timestamp from the phone's clock wins. Both people checking the same item can't conflict, and one checking an item while the other changes its amount keeps both changes. A deletion wins over an edit. Phone clocks are synced over the network, so ordering by them is good enough. A phone with a wrong clock would win or lose conflicts wrongly.
+
+A CRDT library such as Yjs would merge offline edits without any code of ours, but then the data would live in an opaque document instead of tables. Prices, receipts and history are relational, and SQL is where commonwealth does all its computing.
+
+## Stores and categories
+
+- One shopping list per household. A store view (Migros, Coop, Kaufland, Ikea) shows the products bought at that store and the products that can be bought anywhere. The "All" view shows everything.
+- A product has zero or more stores. No store means any store, what the store "Allgemein" stands for in Grocery today.
+- Categories correspond to aisles and areas. They are the same in every store, but each store has its own order, set by drag and drop. The "All" view uses the household's default order. Ration doesn't learn the order of items from shopping.
+
+## The list while shopping
+
+Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Checked items leave the list in two ways:
+
+- "Done shopping" ends the trip. Checked items leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready.
+- Items still checked are cleared the same way the next morning at 04:00 in the household's time zone, in case nobody tapped the button.
+
+## Prices
+
+Each item shows:
+
+- the last price at the store of the current view
+- the unit price (CHF per kg, l or piece), so different package sizes compare fairly
+- a hint when another store was cheaper by unit price, such as "Coop 2.95"
+
+The footer shows the number of items and an estimated total, as in Grocery.
+
+A price is entered by tapping it while shopping, or comes from a receipt later. Money is Postgres `numeric` with arithmetic in SQL, as in commonwealth.
+
+## Receipts (phase 2)
+
+The Migros and Coop apps provide digital receipts as PDF. Ration imports these instead of photos, because parsing a PDF is reliable where OCR on a crumpled receipt is not. Receipt lines such as "M-BUDGET HACKFL." are matched against the items checked off on that day's trip at that store, which narrows the candidates to a handful. An LLM proposes the matches over an OpenAI-compatible API (LiteLLM in the homelab), a member confirms them, and Ration remembers each match per store. Without an LLM configured, members match lines by hand, and the remembered matches still apply.
+
+## Recipes and the meal plan
+
+- Ration reads recipes and never edits them. A household adds a recipe by its URL: Ration fetches the page and reads its [schema.org Recipe](https://schema.org/Recipe) JSON-LD, which recipe-book serves at `r/<book>/<recipe>` and many recipe sites serve too. A household can also add a whole recipe-book site as a source, and Ration lists all its recipes from the site's book listing.
+- Ration keeps a copy of each recipe so it works offline, and refreshes the copy from the source daily.
+- It shows the metadata the source provides: portions, cooking time and nutrition.
+- A plan entry is a recipe, a link without recipe data, or free text ("the curry from that video"). Its state is idea, planned (with an optional date, there is no week calendar) or ready.
+- Ready means the groceries are bought. It is set automatically once all list items from that entry are bought, and a member can override it.
+- Cooking logs the date in the history and takes the entry out of the plan. The recipe shows when it was last cooked and how often. The history records the date only: no rating, no note and no cook.
+
+## Adding a recipe to the list
+
+A sheet lists the recipe's ingredients with a portion selector. Staples such as salt, oil and spices start unchecked, the rest checked, and the member adjusts before adding. Ration remembers which product an ingredient name maps to, per household, so the second time needs no choice. A product already on the list gets the new amount added when the units match, and both amounts shown when they don't ("500 g + 1 Pck.").
+
+## Languages
+
+German and English, all UI text through translation keys from the start, so more languages are a translation file each. The language follows the browser until a user picks one, which is remembered per user, so it applies on every device.
+
+## Look
+
+Dark, after Grocery: black background, cards in dark grey, yellow accent, large title with the current store's name, categories as small uppercase headers, a round yellow add button at the bottom left. A light theme follows the system setting.
+
+## Stack
+
+| Part | Choice | Why |
+| --- | --- | --- |
+| Server | Go, `net/http` with `ServeMux` patterns | As in commonwealth: one static binary, stdlib routing |
+| UI | Plain JavaScript rendered in the browser, a service worker, no build chain | It must run offline, which rules out commonwealth's server-rendered htmx |
+| Local data | IndexedDB | The browser's database for structured data on the phone |
+| Live updates | Server-sent events | One-way push is enough: phones send changes with ordinary requests |
+| Database | Postgres via CloudNativePG, driver `pgx/v5`, row-level security on `household_id` | Homelab already runs CNPG; same isolation as commonwealth |
+| Migrations | Embedded SQL files, applied at startup under an advisory lock | Replicas start concurrently |
+| Login | `coreos/go-oidc` + `golang.org/x/oauth2`, or local users | Ported from commonwealth |
+
+## Hosting
+
+The app runs at `shopping.example.com` in the homelab Kubernetes cluster as `k8s/workloads/ration` on the in-repo `workload` chart, with a CNPG database. It is behind the Authentik proxy like commonwealth, with the proxy's session also set to 30 days. When a sync request is redirected to the sign-in page, the app shows a sign-in prompt and keeps working on its local copy.
+
+Code lives in `lopii19/ration`, private during development and public later. GitHub Actions runs the tests and pushes the image to `ghcr.io/lopii19/ration`. Recipe-book stays a static site: Ration reads it and needs no change there.
+
+## Not in scope
+
+Inventory, best-before dates, a learned item order, barcode scanning, migrating data from Grocery.
+
+## Open questions
+
+- Whether the service worker and the server-sent events stream behave behind the Authentik proxy, especially when the proxy's session has expired.
+- The homelab pins egress per domain. Importing a recipe from any URL needs either open HTTPS egress for Ration or one entry per recipe site.
+- The license.
