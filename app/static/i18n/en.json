@@ -236,6 +236,8 @@
   "ingredients.optional": "optional in the recipe",
   "ingredients.choose": "Choose product",
   "ingredients.never_buy": "Never buy, like water",
+  "settings.staples": "Usually at home",
+  "settings.staples_hint": "A recipe's ingredients from these categories start unchecked when you add it to the list.",
   "settings.sources": "Recipe sources",
   "settings.source_recipes": "{n} recipes",
   "settings.source_recipes_one": "1 recipe",

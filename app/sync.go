@@ -28,11 +28,15 @@ var defaultCategories = map[string][]string{
 // standardVAT are the default categories whose goods carry the standard VAT rate; food carries the reduced one.
 var standardVAT = []string{"Drogerie", "Haushalt", "Toiletries", "Household"}
 
+// stapleCategories are the default categories whose goods are usually at home.
+var stapleCategories = []string{"Vorrat", "Pantry"}
+
 func addDefaultCategories(ctx context.Context, tx pgx.Tx, household int64, lang string) error {
 	_, err := tx.Exec(ctx, `
-		INSERT INTO categories (household_id, name, position, vat_rate)
-		SELECT $1, name, ord, CASE WHEN name = ANY($3) THEN 'standard' ELSE 'reduced' END FROM unnest($2::text[]) WITH ORDINALITY AS c(name, ord)`,
-		household, defaultCategories[lang], standardVAT)
+		INSERT INTO categories (household_id, name, position, vat_rate, staple)
+		SELECT $1, name, ord, CASE WHEN name = ANY($3) THEN 'standard' ELSE 'reduced' END, name = ANY($4)
+		FROM unnest($2::text[]) WITH ORDINALITY AS c(name, ord)`,
+		household, defaultCategories[lang], standardVAT, stapleCategories)
 	return err
 }
 
@@ -63,8 +67,8 @@ var entities = map[string]entity{
 	},
 	"categories": {
 		table: "categories", admin: true, key: "name",
-		fields: map[string]string{"name": "text", "position": "int", "vat_rate": "text"},
-		json:   "json_build_object('id', id, 'name', name, 'position', position, 'vat_rate', vat_rate)",
+		fields: map[string]string{"name": "text", "position": "int", "vat_rate": "text", "staple": "boolean"},
+		json:   "json_build_object('id', id, 'name', name, 'position', position, 'vat_rate', vat_rate, 'staple', staple)",
 	},
 	"products": {
 		table: "products", key: "name",

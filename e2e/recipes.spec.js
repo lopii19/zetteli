@@ -17,7 +17,9 @@ test('a planned recipe goes on the list, turns ready once bought, and is cooked 
   await page.locator('.ingredient', { hasText: 'Reis' }).getByRole('button', { name: 'Produkt wählen' }).click();
   await page.locator('.picker summary').click();
   await page.locator('.picker').getByRole('button', { name: 'Vorrat' }).click();
-  await expect(page.locator('.ingredient', { hasText: 'Reis' }).getByRole('checkbox')).toBeChecked();
+  // The pantry is usually at home, so rice starts unchecked and is chosen by hand.
+  await expect(page.locator('.ingredient', { hasText: 'Reis' }).getByRole('checkbox')).not.toBeChecked();
+  await page.locator('.ingredient', { hasText: 'Reis' }).getByRole('checkbox').check();
   await page.getByRole('button', { name: /Zutaten? auf die Liste/ }).click();
   await expect(page.locator('.toast')).toContainText('auf der Liste');
 

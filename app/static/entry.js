@@ -1,6 +1,6 @@
 // One entry of the plan, with its recipe, and the sheet that puts its ingredients on the list.
 
-import { addToList, apply, ingredient, isChecked, productFor, quickAdd, scale } from './model.js';
+import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, scale } from './model.js';
 import { productPicker } from './picker.js';
 import { formatAmount, h, icon, t, tn, toast } from './ui.js';
 import { change, render, state } from './state.js';
@@ -50,7 +50,7 @@ export function entryScreen(id) {
         const ing = ingredient(text);
         const product = productFor(state.data, ing.name);
         const item = product && state.data.items.find((i) => i.product_id === product.id);
-        const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : product?.staple ? 'staple' : ing.optional ? 'optional' : null;
+        const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : isStaple(state.data, product) ? 'staple' : ing.optional ? 'optional' : null;
         return h('li', { class: 'row-field' },
           h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
           h('span', { class: 'grow' }, ing.name),
@@ -80,7 +80,7 @@ export function ingredientsScreen(id, { fresh }) {
   const rows = recipe.ingredients.map((text, i) => {
     const ing = ingredient(text);
     const product = sheet.picks.has(i) ? sheet.picks.get(i) : productFor(state.data, ing.name);
-    const usual = product !== null && product !== undefined && !product.staple && !ing.optional;
+    const usual = product !== null && product !== undefined && !isStaple(state.data, product) && !ing.optional;
     const on = product ? usual !== sheet.toggled.has(i) : false;
     return { i, text, ing, product, on, staple: !usual, amount: scale(ing.amount, recipe.portions, sheet.portions) };
   });

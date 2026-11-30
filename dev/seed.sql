@@ -7,6 +7,7 @@ INSERT INTO household_members SELECT 1, id, CASE name WHEN 'Anna' THEN 'admin' E
 INSERT INTO categories (household_id, name, position)
 SELECT 1, name, ord FROM unnest(ARRAY['Obst & Gemüse', 'Brot & Backwaren', 'Milchprodukte & Eier', 'Fleisch & Fisch', 'Vorrat',
                                       'Tiefkühl', 'Getränke', 'Süsses & Snacks', 'Drogerie', 'Haushalt']) WITH ORDINALITY AS c(name, ord);
+UPDATE categories SET staple = true WHERE name = 'Vorrat';
 INSERT INTO stores (household_id, name, position) VALUES (1, 'Migros', 1), (1, 'Coop', 2), (1, 'Kaufland', 3), (1, 'Ikea', 4);
 UPDATE stores SET category_order = ARRAY(
     SELECT c.id FROM unnest(ARRAY['Haushalt', 'Vorrat', 'Getränke']) WITH ORDINALITY AS o(name, ord) JOIN categories c ON c.name = o.name ORDER BY o.ord)

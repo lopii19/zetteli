@@ -115,7 +115,7 @@ export const isChecked = (item) => item.checked_at != null;
 
 const defaults = {
   stores: { position: 0, category_order: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null },
-  categories: { position: 0, vat_rate: 'reduced' },
+  categories: { position: 0, vat_rate: 'reduced', staple: false },
   products: { store_ids: [], added: 0, package_amount: null, package_unit: '', vat_rate: null, staple: false },
   items: { amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null, plan: [] },
   prices: { created_by: null },
@@ -411,4 +411,9 @@ export function productFor(data, name) {
 export function bought(data, entry) {
   const left = data.items.filter((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id)).length;
   return { of: entry.added, bought: Math.max(0, entry.added - left) };
+}
+
+// isStaple says whether a product is usually at home: marked so itself, or in a category that is, such as the pantry.
+export function isStaple(data, product) {
+  return !!product && (product.staple || !!data.categories.find((c) => c.id === product.category_id)?.staple);
 }

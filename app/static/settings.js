@@ -23,6 +23,7 @@ export async function settingsScreen(arg, { fresh }) {
       }, state.me.households.map((x) => h('option', { value: x.id, selected: x.id === state.household.id }, x.name)))),
     h('h1', {}, state.household.name),
     stores(admin),
+    admin && staples(),
     admin && sources(),
     membersSection(admin),
     account());
@@ -127,6 +128,18 @@ function storeSettings(store) {
         number('vat-minimum', t('settings.vat_minimum'), 'vat_minimum', currency),
       ]),
     h('p', { class: 'hint' }, t(store.vat_refund ? 'settings.vat_hint_on' : 'settings.vat_hint_off')));
+}
+
+// staples are the categories whose goods are usually at home: a recipe's ingredients from them start unchecked.
+function staples() {
+  return h('section', { class: 'stack-l' },
+    h('h2', {}, t('settings.staples')),
+    h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('settings.staples') },
+      [...state.data.categories].sort((a, b) => a.position - b.position).map((c) => h('button', {
+        class: 'chip', 'aria-pressed': String(!!c.staple),
+        onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
+      }, c.name))),
+    h('p', { class: 'hint' }, t('settings.staples_hint')));
 }
 
 // sources are the recipe-books whose recipes the household sees.

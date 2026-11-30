@@ -236,6 +236,8 @@
   "ingredients.optional": "optional im Rezept",
   "ingredients.choose": "Produkt wählen",
   "ingredients.never_buy": "Nie einkaufen, wie Wasser",
+  "settings.staples": "Meist zuhause",
+  "settings.staples_hint": "Zutaten eines Rezepts aus diesen Kategorien sind zuerst nicht angehakt, wenn du es auf die Liste setzt.",
   "settings.sources": "Rezeptquellen",
   "settings.source_recipes": "{n} Rezepte",
   "settings.source_recipes_one": "1 Rezept",
