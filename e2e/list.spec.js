@@ -6,7 +6,7 @@ test.beforeEach(({ page }) => signIn(page, 'anna'));
 
 // openSettings waits for the settings, which load the members first: until then the list and its store buttons show.
 async function openSettings(page) {
-  await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
 }
 
@@ -153,12 +153,12 @@ test('the house opens the households and the gear the settings', async ({ page }
   await expect(page.getByRole('button', { name: /Muster/ })).toHaveAttribute('aria-current', 'true');
   await page.getByRole('button', { name: /Muster/ }).click();
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
-  await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
 });
 
 test('the appearance and the accent are chosen per phone and kept', async ({ page }) => {
-  await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByLabel('Darstellung').selectOption('light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('radio', { name: 'Blau' }).click();

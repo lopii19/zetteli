@@ -86,7 +86,7 @@
   "list.uncheck": "Nicht mehr abhaken: {name}",
   "list.bought": "{n} gekauft",
   "list.bought_one": "1 gekauft",
-  "settings.title": "Haushalt und Geschäfte",
+  "settings.title": "Einstellungen",
   "settings.stores": "Geschäfte",
   "settings.add_store": "Geschäft hinzufügen",
   "settings.store_placeholder": "z.B. Migros",

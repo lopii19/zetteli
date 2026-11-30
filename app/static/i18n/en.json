@@ -86,7 +86,7 @@
   "list.uncheck": "Uncheck: {name}",
   "list.bought": "{n} bought",
   "list.bought_one": "1 bought",
-  "settings.title": "Household and stores",
+  "settings.title": "Settings",
   "settings.stores": "Stores",
   "settings.add_store": "Add store",
   "settings.store_placeholder": "e.g. Migros",
