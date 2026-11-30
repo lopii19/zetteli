@@ -1,0 +1,25 @@
+// The app on an iPhone: WebKit at its size, against a server with the development seed on an empty database, which
+// `make e2e` and CI create first.
+import { defineConfig, devices } from '@playwright/test';
+
+const port = 8081;
+
+export default defineConfig({
+  testDir: '.',
+  // The tests share one database, so they run one after the other.
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  reporter: process.env.CI ? 'github' : 'list',
+  use: { ...devices['iPhone 15'], baseURL: `http://localhost:${port}`, locale: 'de-CH', trace: 'retain-on-failure' },
+  webServer: {
+    command: 'go run ./app',
+    cwd: '..',
+    url: `http://localhost:${port}/healthz`,
+    timeout: 120_000,
+    env: {
+      RATION_ADDR: `:${port}`,
+      RATION_DEV_SEED: 'dev/seed.sql',
+      DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgres://ration_app:ration@localhost:5433/ration_e2e',
+    },
+  },
+});

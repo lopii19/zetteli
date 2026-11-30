@@ -10,9 +10,9 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 | User | A login (OIDC subject or local user) with a language, a member of zero or more households with a role in each (admin or member). |
 | Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories and a currency. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
 | Category | An aisle or area, such as fruit and vegetables. Belongs to the household, with a default order for the "All" view. A new household starts with a default set it can edit. |
-| Product | Something the household buys: a name, a category, zero or more stores (none means any store), a usual package (amount and unit, such as 500 g), a staple flag and a VAT rate (reduced or standard, by default from its category). |
+| Product | Something the household buys: a name, a category, zero or more stores (none means any store), how often it was put on the list, a usual package (amount and unit, such as 500 g), a staple flag and a VAT rate (reduced or standard, by default from its category). |
 | Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
-| List item | A product on the list: amount and unit, a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
+| List item | A product on the list, once at most: amount and unit (g, kg, ml, l or pieces), a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
 | Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source (entered or receipt). |
 | Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used. |
 | Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought with the price shown at the time. |
@@ -27,7 +27,8 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 
 ```text
 items in view(store) = list items whose product has no store or has this store
-order in view(store) = categories in the store's order, items by name within a category
+order in view(store) = categories in the store's order, then those it leaves out in the household's order,
+                       items by name within a category
 ```
 
 The "All" view shows every item, in the household's default category order.

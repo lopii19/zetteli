@@ -1,0 +1,8 @@
+{
+  "name": "ration-e2e",
+  "type": "module",
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  },
+  "private": true
+}

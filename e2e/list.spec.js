@@ -1,0 +1,111 @@
+import { expect, test } from '@playwright/test';
+
+// Every test signs in as Anna from the seed, the household's admin.
+test.beforeEach(async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Name').fill('anna');
+  await page.getByLabel('Passwort').fill('anna');
+  await page.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+});
+
+const item = (page, name) => page.locator('.items li', { hasText: name });
+
+// openSettings waits for the settings, which load the members first: until then the list and its store buttons show.
+async function openSettings(page) {
+  await page.getByRole('link', { name: 'Haushalt und Geschäfte' }).click();
+  await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
+}
+
+test('a store shows its aisles in order and done shopping takes what was checked off there', async ({ page }) => {
+  await page.getByRole('button', { name: 'Coop' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Coop');
+  await expect(page.locator('.group h2')).toHaveText(['Obst & Gemüse', 'Milchprodukte & Eier', 'Fleisch & Fisch', 'Vorrat', 'Getränke', 'Haushalt']);
+  await expect(item(page, 'Haferdrink')).toBeVisible();
+  await expect(item(page, 'Teelichter')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Abhaken: Zwiebeln rot' }).click();
+  await expect(item(page, 'Zwiebeln rot')).toHaveClass(/checked/);
+  await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  await expect(page.getByRole('status')).toHaveText('2 gekauft');
+  await expect(item(page, 'Zwiebeln rot')).toHaveCount(0);
+  await expect(item(page, 'Tomaten')).toHaveCount(0);
+
+  // The view is remembered.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Coop');
+});
+
+test('quick add reads the amount and the note, with the field across the screen', async ({ page }) => {
+  await page.getByRole('link', { name: 'Hinzufügen' }).click();
+  const field = page.getByRole('searchbox', { name: 'Produkt suchen' });
+  await expect(field).toBeFocused();
+  // The add screen once took the round add button's look and squeezed everything into a 64 px circle.
+  expect((await field.boundingBox()).width).toBeGreaterThan(250);
+
+  await field.fill('3 Zitronen gelb');
+  await expect(page.locator('.result .name')).toHaveText(['Zitronen']);
+  await field.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Hinzugefügt: Zitronen (3)');
+  await expect(field).toHaveValue('');
+  await expect(page.locator('body')).not.toContainText('false');
+
+  await page.getByRole('link', { name: 'Fertig' }).click();
+  await expect(item(page, 'Zitronen')).toContainText('3 · gelb');
+});
+
+test('a new product gets its category and goes on the list', async ({ page }) => {
+  await page.getByRole('link', { name: 'Hinzufügen' }).click();
+  await page.getByRole('searchbox').fill('Rüebli');
+  await page.getByRole('searchbox').press('Enter');
+  await page.getByRole('button', { name: 'Obst & Gemüse' }).click();
+  await expect(page.getByRole('status')).toHaveText('Hinzugefügt: Rüebli');
+  await page.getByRole('link', { name: 'Fertig' }).click();
+  await expect(page.locator('.group', { hasText: 'Obst & Gemüse' }).locator('.items li', { hasText: 'Rüebli' })).toBeVisible();
+});
+
+test('an item saves its note and stores at once', async ({ page }) => {
+  await page.getByRole('link', { name: /Mozzarella/ }).click();
+  await page.getByLabel('Notiz').fill('bio');
+  await page.getByLabel('Notiz').press('Tab');
+  await page.getByRole('button', { name: 'Migros' }).click();
+  await expect(page.getByText('Erscheint bei Migros und unter Alle.')).toBeVisible();
+  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await expect(item(page, 'Mozzarella')).toContainText('200 g · bio');
+  await page.getByRole('button', { name: 'Coop' }).click();
+  await expect(item(page, 'Mozzarella')).toHaveCount(0);
+});
+
+test("an admin moves a store's aisles", async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Ikea' }).click();
+  await expect(page.getByRole('heading', { name: 'Gänge bei Ikea' })).toBeVisible();
+  const names = page.locator('.order .name');
+  await expect(names.nth(2)).toHaveText('Getränke');
+  await page.getByRole('button', { name: 'Getränke nach oben' }).click();
+  await expect(names.nth(1)).toHaveText('Getränke');
+  await expect(names.nth(2)).toHaveText('Vorrat');
+});
+
+test('an admin drags an aisle by its handle', async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Migros' }).click();
+  await expect(page.getByRole('heading', { name: 'Gänge bei Migros' })).toBeVisible();
+  const rows = page.locator('.order li');
+  await expect(rows.nth(3)).toHaveText(/Fleisch & Fisch/);
+  // Dragging once stopped after the first row it passed: moving the row ended the pointer capture on its handle.
+  const from = await rows.nth(3).locator('.handle').boundingBox();
+  const to = await rows.nth(0).boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + from.width / 2, from.y + ((to.y + 5 - from.y) * i) / 10);
+  const saved = page.waitForResponse((r) => r.url().endsWith('/order') && r.ok());
+  await page.mouse.up();
+  await saved;
+  await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
+  // Settings show the aisles of the store the list shows, which choosing it here made Migros.
+  await page.reload();
+  await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
+  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Migros');
+});

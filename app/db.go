@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,4 +100,39 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// devSeed loads the SQL file at path into a database without households, for local development. Its users sign in
+// as local users with their name in lower case as password: shorter than a real password may be, and nothing to keep
+// secret.
+func devSeed(ctx context.Context, db *pgxpool.Pool, path string) error {
+	ctx = allHouseholds(ctx)
+	var empty bool
+	if err := db.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM households)").Scan(&empty); err != nil || !empty {
+		return err
+	}
+	sql, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, string(sql)); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	rows, _ := db.Query(ctx, "SELECT id, name FROM users WHERE password IS NULL")
+	type seeded struct {
+		ID   int64
+		Name string
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[seeded])
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		salt := make([]byte, 16)
+		rand.Read(salt)
+		if _, err := db.Exec(ctx, "UPDATE users SET password = $2, salt = $3 WHERE id = $1", u.ID, hashPassword(strings.ToLower(u.Name), salt), salt); err != nil {
+			return err
+		}
+	}
+	return nil
 }

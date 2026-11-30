@@ -258,7 +258,8 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 	})
 }
 
-// createHousehold adds a household with its currency, its time zone and its first admin, who sets up the rest.
+// createHousehold adds a household with its currency, its time zone, the default categories and its first admin,
+// who sets up the rest.
 func (a *app) createHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
@@ -269,6 +270,9 @@ func (a *app) createHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 			return errNoMatch
 		}
 		if err != nil {
+			return err
+		}
+		if err := addDefaultCategories(ctx, tx, id, requestLang(r, u)); err != nil {
 			return err
 		}
 		return addMember(ctx, tx, strings.TrimSpace(r.PostFormValue("admin")), "admin", &id)

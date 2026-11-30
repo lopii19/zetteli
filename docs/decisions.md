@@ -49,8 +49,10 @@ A CRDT library such as Yjs would merge offline edits without any code of ours, b
 
 Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Checked items leave the list in two ways:
 
-- "Done shopping" ends the trip. Checked items leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready.
+- "Done shopping" ends the trip. The checked items the current view shows leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready. Items someone else checked at another store stay until that person is done.
 - Items still checked are cleared the same way the next morning at 04:00 in the household's time zone, in case nobody tapped the button.
+
+Adding a product that is already on the list adds the amount when the units match. Adding one that is checked off means it is wanted again: it is unchecked, with the new amount. Quick add reads an amount and a unit at the start or the end ("2 Zitronen", "Milch 1 l"), finds the product in the plural too ("Gurken" is Gurke), and keeps the words after the product as the note.
 
 ## Prices
 

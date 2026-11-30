@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
@@ -39,6 +40,11 @@ func run(ctx context.Context) error {
 	if err := migrate(ctx, db); err != nil {
 		return err
 	}
+	if seed := os.Getenv("RATION_DEV_SEED"); seed != "" {
+		if err := devSeed(ctx, db, seed); err != nil {
+			return err
+		}
+	}
 
 	baseURL := os.Getenv("RATION_URL")
 	a := &app{db: db, secure: strings.HasPrefix(baseURL, "https://")}
@@ -52,7 +58,10 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	srv := &http.Server{Addr: ":8080", Handler: a.routes(),
+	go a.cleanupEvery(ctx, 5*time.Minute)
+
+	addr := cmp.Or(os.Getenv("RATION_ADDR"), ":8080")
+	srv := &http.Server{Addr: addr, Handler: a.routes(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {
 		<-ctx.Done()
@@ -60,7 +69,7 @@ func run(ctx context.Context) error {
 		defer cancel()
 		srv.Shutdown(shutdown)
 	}()
-	log.Print("listening on :8080")
+	log.Print("listening on " + addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
@@ -99,6 +108,23 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("POST /members", requireAdmin(a.addMember))
 	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))
 	household.HandleFunc("DELETE /members/{id}", requireAdmin(a.deleteMember))
+	household.HandleFunc("GET /data", householdUser(a.listData))
+	household.HandleFunc("POST /stores", requireAdmin(a.createStore))
+	household.HandleFunc("PUT /stores/order", requireAdmin(a.orderStores))
+	household.HandleFunc("PUT /stores/{id}", requireAdmin(a.renameStore))
+	household.HandleFunc("PUT /stores/{id}/order", requireAdmin(a.orderAisles))
+	household.HandleFunc("DELETE /stores/{id}", requireAdmin(a.deleteStore))
+	household.HandleFunc("POST /categories", requireAdmin(a.createCategory))
+	household.HandleFunc("PUT /categories/order", requireAdmin(a.orderCategories))
+	household.HandleFunc("PUT /categories/{id}", requireAdmin(a.renameCategory))
+	household.HandleFunc("DELETE /categories/{id}", requireAdmin(a.deleteCategory))
+	household.HandleFunc("POST /products", householdUser(a.createProduct))
+	household.HandleFunc("PUT /products/{id}", householdUser(a.updateProduct))
+	household.HandleFunc("POST /items", householdUser(a.addItem))
+	household.HandleFunc("PUT /items/{id}", householdUser(a.updateItem))
+	household.HandleFunc("PUT /items/{id}/checked", householdUser(a.checkItem))
+	household.HandleFunc("DELETE /items/{id}", householdUser(a.deleteItem))
+	household.HandleFunc("POST /done", householdUser(a.done))
 
 	// Browsers apply form-action to the redirects a form submission follows, so signing out needs the provider allowed.
 	formAction := "'self'"
