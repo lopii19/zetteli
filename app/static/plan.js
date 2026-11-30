@@ -1,7 +1,7 @@
 // The plan: what the household intends to cook, ready first, and what it cooked.
 
-import { bought, normalize } from './model.js';
-import { api, day, fail, h, icon, nav, t, toast, tn, today } from './ui.js';
+import { bought, isStaple, normalize } from './model.js';
+import { api, ask, day, fail, h, icon, nav, t, toast, tn, today } from './ui.js';
 import { change, path, state, sync } from './state.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
@@ -155,7 +155,9 @@ function row(entry, recipe) {
     entry.state === 'ready' && h('button', { class: 'pill primary', onclick: () => cook(entry) }, t('plan.cooked')));
 }
 
-// The recipes screen lists the household's recipes, one book or all, to search through and plan.
+// The recipes screen lists the household's recipes, its own or one book's or all, to search through and plan, with its
+// staples to restock on top.
+const ours = 'ours';
 const shelf = { book: null, query: '' };
 
 export function recipesScreen() {
@@ -164,37 +166,61 @@ export function recipesScreen() {
     oninput: () => { shelf.query = input.value; draw(); },
   });
   const chips = h('div', { class: 'chips' });
-  const count = h('p', { class: 'count' });
   const list = h('ul', { class: 'cards' });
   const empty = h('div', { class: 'empty' }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint')));
   function draw() {
-    const books = [...new Set(state.data.recipes.map((r) => r.book).filter(Boolean))].sort();
+    const own = state.data.recipes.some((r) => !r.url);
+    const books = [...(own ? [ours] : []), ...[...new Set(state.data.recipes.map((r) => r.book).filter(Boolean))].sort()];
     if (!books.includes(shelf.book)) shelf.book = null;
+    const inShelf = (r) => !shelf.book || (shelf.book === ours ? !r.url : r.book === shelf.book);
     const planned = new Set(state.data.plan_entries.map((e) => e.recipe_id));
     const q = normalize(shelf.query);
     const shown = state.data.recipes
-      .filter((r) => (!shelf.book || r.book === shelf.book) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
+      .filter((r) => inShelf(r) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
     chips.replaceChildren(...(books.length > 1 ? [null, ...books] : []).map((b) => h('button', {
       class: 'chip', 'aria-pressed': String(shelf.book === b), onclick: () => { shelf.book = b; draw(); },
-    }, b ?? t('recipes.all'))));
-    count.textContent = tn('recipes.count', shown.length);
-    list.replaceChildren(...shown.map((r) => h('li', { class: 'result' },
-      h('span', { class: 'grow' },
-        h('span', { class: 'name' }, r.name),
-        h('span', { class: 'sub' }, [!shelf.book && books.length > 1 && r.book, cookedLine(r)].filter(Boolean).join(' · '))),
-      planned.has(r.id)
-        ? h('span', { class: 'planned' }, icon('check', 16), t('recipes.planned'))
-        : h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, t('recipes.plan')))));
+    }, b === null ? t('recipes.all') : b === ours ? t('recipes.ours') : b)));
+    const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
+    staplesCard.hidden = staples === 0;
+    staplesCount.textContent = tn('staples.count', staples);
+    list.replaceChildren(...shown.map((r) => {
+      const sub = [!shelf.book && books.length > 1 && (r.url ? r.book : t('recipes.ours')), !r.url && t(`own.kind_${r.kind}`),
+        r.note && t('recipes.with_note'), cookedLine(r)].filter(Boolean).join(' · ');
+      const text = [h('span', { class: 'name' }, r.name), sub && h('span', { class: 'sub' }, sub)];
+      return h('li', { class: 'result' },
+        r.url ? h('span', { class: 'grow' }, text) : h('a', { class: 'grow', href: `#/own/${r.id}` }, text),
+        r.kind === 'list'
+          ? h('a', { class: 'pill', href: `#/ingredients/r:${r.id}`, 'aria-label': t('recipes.to_list_name', { name: r.name }) }, t('recipes.to_list'))
+          : planned.has(r.id)
+            ? h('span', { class: 'planned' }, icon('check', 16), t('recipes.planned'))
+            : h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, t('recipes.plan')));
+    }));
     empty.hidden = state.data.recipes.length > 0;
-    count.hidden = !empty.hidden;
   }
+  const staplesCount = h('span', { class: 'sub' });
+  const staplesCard = h('a', { class: 'staples-card', href: '#/staples' },
+    h('span', { class: 'round small' }, icon('home', 20)),
+    h('span', { class: 'grow' }, h('span', { class: 'name' }, t('staples.title')), staplesCount),
+    icon('chevron', 18));
   draw();
   const screen = h('div', { class: 'screen recipes' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title'))),
+    h('div', { class: 'topbar' },
+      h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
+      h('button', {
+        class: 'pill primary', 'aria-label': t('own.new'),
+        onclick: async () => {
+          const r = await ask({ title: t('own.new'), placeholder: t('own.name_placeholder'), ok: t('action.add') });
+          if (r.action !== 'ok' || !r.value) return;
+          const id = crypto.randomUUID();
+          change({ entity: 'recipes', entity_id: id, fields: { name: r.value, kind: 'recipe', ingredients: [] } });
+          location.hash = `#/own/${id}`;
+        },
+      }, icon('plus', 18), t('own.new_short'))),
     h('h1', {}, t('recipes.title')),
+    staplesCard,
     h('label', { class: 'search' }, icon('search', 18), input),
-    chips, count, list, empty);
+    chips, list, empty);
   screen.refresh = draw;
   return screen;
 }

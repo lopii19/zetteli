@@ -57,12 +57,57 @@ test('the recipes screen finds a recipe by an ingredient and plans it', async ({
   await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Rezepte oder Zutaten suchen' }).fill('blätterteig');
-  await expect(page.locator('.count')).toHaveText('1 Rezept');
+  await expect(page.locator('.result')).toHaveCount(1);
   await page.getByRole('button', { name: 'In den Plan: Hacktäschli' }).click();
   await expect(page.locator('.result', { hasText: 'Hacktäschli' })).toContainText('Geplant');
 
   await page.getByRole('link', { name: 'Plan' }).click();
   await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Hacktäschli' })).toBeVisible();
+});
+
+test('an own list goes onto the shopping list without a plan', async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
+  await page.getByRole('button', { name: 'Neues Rezept oder neue Liste' }).click();
+  await page.getByRole('textbox', { name: 'Neues Rezept oder neue Liste' }).fill('Brunch');
+  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('radio', { name: 'Liste' }).click();
+  for (const line of ['2 Toastbrot', '1l Milch']) {
+    await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill(line);
+    await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).press('Enter');
+  }
+  await expect(page.locator('.screen.own .card.rows li')).toHaveCount(3);
+
+  await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
+  await page.getByRole('button', { name: 'Eigene' }).click();
+  await page.getByRole('link', { name: 'Auf die Liste: Brunch' }).click();
+  await page.getByRole('button', { name: '2 Zutaten auf die Liste' }).click();
+  await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await expect(item(page, 'Toastbrot')).toContainText('2');
+  await expect(item(page, 'Milch')).toBeVisible();
+});
+
+test("a recipe's note is kept and shows on the recipes screen", async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('link', { name: /^Coq au Vin/ }).click();
+  await page.getByRole('textbox', { name: 'Unsere Notiz' }).fill('Mit Burgunder');
+  await page.getByRole('textbox', { name: 'Unsere Notiz' }).blur();
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Unsere Notiz' })).toHaveValue('Mit Burgunder');
+  await page.goto('/#/recipes');
+  await expect(page.locator('.result', { hasText: 'Coq au Vin' })).toContainText('mit Notiz');
+});
+
+test('staples are restocked from one screen', async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
+  await page.getByRole('link', { name: /Grundvorrat/ }).click();
+  await page.getByRole('checkbox', { name: 'Salz' }).check();
+  await page.getByRole('button', { name: '1 auf die Liste' }).click();
+  await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+  await expect(item(page, 'Salz')).toBeVisible();
 });
 
 test.describe(() => {

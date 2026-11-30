@@ -5,6 +5,7 @@ import { productPicker } from './picker.js';
 import { formatAmount, h, icon, t, tn, toast } from './ui.js';
 import { change, render, state } from './state.js';
 import { cook, cookedLine, entryName } from './plan.js';
+import { noteField } from './recipes.js';
 
 const states = ['idea', 'planned', 'ready'];
 
@@ -44,6 +45,7 @@ export function entryScreen(id) {
       h('div', { class: 'tiles four' }, ['kcal', 'carbs', 'protein', 'fat'].filter((k) => nutrition[k] != null).map((k) => h('div', { class: 'tile' },
         h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`), h('span', { class: 'sub' }, t(`entry.${k}`))))),
       h('p', { class: 'hint' }, t('entry.per_portion'))],
+    recipe && noteField(recipe),
     recipe?.ingredients.length > 0 && h('section', {},
       h('h2', {}, t('entry.ingredients')),
       h('ul', { class: 'card rows ingredients' }, recipe.ingredients.map((text) => {
@@ -69,14 +71,17 @@ export function entryScreen(id) {
 // the products chosen for ingredients, by their number.
 let sheet = null;
 
+// The sheet is for a plan entry's recipe, or for one of the household's own lists, "r:<id>", which needs no plan.
 export function ingredientsScreen(id, { fresh }) {
-  const entry = state.data.plan_entries.find((e) => e.id === id);
-  const recipe = entry && state.data.recipes.find((r) => r.id === entry.recipe_id);
+  const list = id.startsWith('r:') ? state.data.recipes.find((r) => r.id === id.slice(2)) : null;
+  const entry = list ? null : state.data.plan_entries.find((e) => e.id === id);
+  const recipe = list ?? (entry && state.data.recipes.find((r) => r.id === entry.recipe_id));
+  const back = entry ? `#/entry/${entry.id}` : '#/recipes';
   if (!recipe) {
-    location.replace('#/plan');
+    location.replace(id.startsWith('r:') ? '#/recipes' : '#/plan');
     return h('div');
   }
-  if (fresh || sheet?.id !== id) sheet = { id, portions: entry.portions ?? recipe.portions ?? null, toggled: new Set(), picks: new Map(), picking: null };
+  if (fresh || sheet?.id !== id) sheet = { id, portions: entry?.portions ?? recipe.portions ?? null, toggled: new Set(), picks: new Map(), picking: null };
   const rows = recipe.ingredients.map((text, i) => {
     const ing = ingredient(text);
     const product = sheet.picks.has(i) ? sheet.picks.get(i) : productFor(state.data, ing.name);
@@ -97,11 +102,13 @@ export function ingredientsScreen(id, { fresh }) {
       push({ entity: 'ingredient_mappings', entity_id: crypto.randomUUID(), fields: { name: rows[i].ing.name.toLowerCase(), product_id: product?.id ?? null } });
     }
     for (const r of chosen) {
-      push(addToList(data, r.product, { amount: r.amount, unit: r.ing.unit }, { entry_id: entry.id, amount: r.amount, unit: r.ing.unit }));
+      push(addToList(data, r.product, { amount: r.amount, unit: r.ing.unit }, entry && { entry_id: entry.id, amount: r.amount, unit: r.ing.unit }));
     }
-    push({ entity: 'plan_entries', entity_id: entry.id,
-      fields: { state: entry.state === 'idea' ? 'planned' : entry.state, portions: sheet.portions, added: entry.added + chosen.length } });
-    location.hash = `#/entry/${entry.id}`;
+    if (entry) {
+      push({ entity: 'plan_entries', entity_id: entry.id,
+        fields: { state: entry.state === 'idea' ? 'planned' : entry.state, portions: sheet.portions, added: entry.added + chosen.length } });
+    }
+    location.hash = back;
     change(...changes);
     toast(tn('ingredients.added', chosen.length));
   };
@@ -132,7 +139,7 @@ export function ingredientsScreen(id, { fresh }) {
   };
 
   return h('div', { class: 'screen ingredients-sheet' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill', href: `#/entry/${entry.id}` }, t('action.cancel'))),
+    h('div', { class: 'topbar' }, h('a', { class: 'pill', href: back }, t('action.cancel'))),
     h('header', {}, h('h1', { class: 'small' }, recipe.name), h('p', { class: 'hint' }, t('ingredients.title'))),
     recipe.portions && h('div', { class: 'card stepper' },
       h('span', {}, t('ingredients.amount')),

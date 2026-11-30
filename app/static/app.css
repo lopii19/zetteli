@@ -592,6 +592,30 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .site-card .name { font-size: 18px; font-weight: 600; }
 .site-card .pill { align-self: stretch; justify-content: center; }
 
+/* Own recipes and lists, notes, staples */
+
+.screen.staples { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+.screen.recipes { gap: 16px; }
+.screen.recipes .search { height: 48px; }
+.screen.recipes .result { padding: 10px 8px 10px 16px; min-height: 64px; }
+.screen.recipes .result .name { font-size: 17px; }
+.screen.recipes .result .pill:not(.primary) { min-height: 36px; padding: 0 14px; background: var(--raised); font-size: 15px; }
+.screen.recipes .result .planned { min-height: 36px; }
+.result a.grow { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
+.result a.pill { flex: none; }
+.staples-card { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
+.staples-card .round { color: var(--accent-ink); background: var(--raised); flex: none; }
+.staples-card .grow { display: flex; flex-direction: column; gap: 2px; }
+.staples-card .name { font-size: 18px; font-weight: 600; }
+.staples-card > svg { color: var(--muted); }
+.segmented.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
+.add-line { display: flex; align-items: center; gap: 10px; color: var(--accent-ink); }
+.add-line input { flex: 1; min-width: 0; max-width: none; border: 0; background: none; padding: 0; font-size: 17px; color: var(--text); }
+textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 16px; line-height: 1.4; resize: vertical; }
+.add-line input { text-align: left; height: 44px; }
+.row-field .add-line svg { color: var(--accent-ink); }
+
 /* The household the screen is of, right above its title. */
 .household-name { margin-bottom: -18px; align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 

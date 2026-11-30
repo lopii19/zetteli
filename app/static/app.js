@@ -7,13 +7,14 @@ import * as db from './db.js';
 import { itemScreen } from './item.js';
 import { listScreen } from './list.js';
 import { planScreen, recipesScreen } from './plan.js';
+import { ownScreen, staplesScreen } from './recipes.js';
 import { receiptScreen, receiptsScreen } from './receipts.js';
 import { householdsScreen, settingsScreen } from './settings.js';
 import { api, APIError, h, languages, loadStrings, t } from './ui.js';
 import { chooseHousehold, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
-const screens = { '': listScreen, add: addScreen, item: itemScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, recipes: recipesScreen, entry: entryScreen, ingredients: ingredientsScreen,
+const screens = { '': listScreen, add: addScreen, item: itemScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, recipes: recipesScreen, own: ownScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
   receipts: receiptsScreen, receipt: receiptScreen };
 
 navigator.serviceWorker?.register('/sw.js');

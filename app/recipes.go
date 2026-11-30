@@ -461,7 +461,7 @@ func (a *app) refreshRecipes(ctx context.Context) error {
 	rows, _ := a.db.Query(allHouseholds(ctx), `
 		SELECT household_id, 'sources', id::text, url, NULL, NULL FROM recipe_sources WHERE coalesce(fetched_at, '-infinity') < now() - interval '1 day'
 		UNION ALL
-		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE fetched_at < now() - interval '1 day'`)
+		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE url IS NOT NULL AND fetched_at < now() - interval '1 day'`)
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stale])
 	if err != nil {
 		return err

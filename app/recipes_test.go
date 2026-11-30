@@ -30,6 +30,8 @@ type planned struct {
 		Portions    *float64 `json:"portions"`
 		Minutes     *int     `json:"minutes"`
 		Ingredients []string `json:"ingredients"`
+		Kind        string   `json:"kind"`
+		Note        string   `json:"note"`
 		Image       *string  `json:"image"`
 		Nutrition   *struct {
 			Kcal    *float64 `json:"kcal"`
@@ -41,6 +43,7 @@ type planned struct {
 	PlanEntries []struct {
 		ID       string  `json:"id"`
 		RecipeID *string `json:"recipe_id"`
+		Text     *string `json:"text"`
 		State    string  `json:"state"`
 		Added    int     `json:"added"`
 	} `json:"plan_entries"`
@@ -167,9 +170,12 @@ func TestRecipes(t *testing.T) {
 	post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/missing"), http.StatusUnprocessableEntity, `"error.fetch"`)
 	post("/recipes", `{"url": "file:///etc/passwd"}`, http.StatusUnprocessableEntity, `"error.invalid"`)
 
-	// Phones read recipes; they don't write them.
-	if r := annas.send(set("recipes", flammkuchen, 1, map[string]any{"name": "x"})); !slices.Equal(refusals(r), []string{"error.invalid"}) {
-		t.Errorf("a phone writing a recipe: %+v", r)
+	// A site's recipe takes the household's note, but its content stays the site's.
+	annas.send(set("recipes", flammkuchen, 1, map[string]any{"name": "x", "ingredients": []string{}, "note": "Dünner Teig"}))
+	for _, r := range annas.plan(-1).Recipes {
+		if r.ID == flammkuchen && (r.Name != "Flammkuchen" || len(r.Ingredients) != 3 || r.Note != "Dünner Teig") {
+			t.Errorf("a phone writing a site's recipe: %+v", r)
+		}
 	}
 
 	// The plan: an entry for the recipe, its ingredients on the list with the entry they are for, and a mapping
@@ -225,6 +231,40 @@ func TestRecipes(t *testing.T) {
 		if r.Name == "stale" {
 			t.Errorf("not refreshed: %+v", r)
 		}
+		if r.ID == flammkuchen && r.Note != "Dünner Teig" {
+			t.Errorf("the refresh took the note: %+v", r)
+		}
+	}
+
+	// The household's own recipe or list, written on a phone; the daily refresh has nothing to fetch for it.
+	gulasch, planned := newUUID(), newUUID()
+	if r := annas.send(
+		set("recipes", gulasch, 5, map[string]any{"name": "Gulasch", "kind": "recipe", "portions": 4, "ingredients": []string{"1kg Rindsragout", "4 Zwiebeln"}}),
+		set("recipes", gulasch, 6, map[string]any{"ingredients": []string{"1kg Rindsragout", "4 Zwiebeln", "500ml Rotwein"}, "note": "Am Vortag"}),
+		set("plan_entries", planned, 6, map[string]any{"recipe_id": gulasch, "state": "idea"}),
+	); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET fetched_at = now() - interval '2 days'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.refreshRecipes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range annas.plan(-1).Recipes {
+		if r.ID == gulasch && (r.Name != "Gulasch" || r.Kind != "recipe" || len(r.Ingredients) != 3 || r.Note != "Am Vortag" || r.URL != "") {
+			t.Errorf("own recipe: %+v", r)
+		}
+	}
+
+	// Deleting it keeps its plan entry as a note with its name. A site's recipe can't be deleted from a phone.
+	annas.send(del("recipes", gulasch, 7))
+	d = annas.plan(-1)
+	if len(d.PlanEntries) != 1 || d.PlanEntries[0].RecipeID != nil || *d.PlanEntries[0].Text != "Gulasch" {
+		t.Errorf("after deleting the own recipe: %+v", d.PlanEntries)
+	}
+	if r := annas.send(del("recipes", flammkuchen, 8)); !slices.Equal(refusals(r), []string{"error.invalid"}) {
+		t.Errorf("deleting a site's recipe: %+v", r)
 	}
 }
 

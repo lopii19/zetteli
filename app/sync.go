@@ -52,6 +52,9 @@ type entity struct {
 	actor string
 	// readOnly entities are the server's: it writes them from what it fetches.
 	readOnly bool
+	// ownOnly are the fields phones may set only on the household's own rows, those the server did not fetch: a
+	// recipe's content follows its site, while its note is the household's.
+	ownOnly []string
 	// json lists the row as phones see it.
 	json string
 }
@@ -109,9 +112,12 @@ var entities = map[string]entity{
 		json: "json_build_object('id', id, 'url', url, 'fetched_at', fetched_at)",
 	},
 	"recipes": {
-		table: "recipes", readOnly: true,
+		table:   "recipes",
+		fields:  map[string]string{"name": "text", "kind": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "note": "text"},
+		ownOnly: []string{"name", "kind", "yield", "portions", "ingredients"},
 		json: "json_build_object('id', id, 'source_id', source_id, 'url', url, 'book', book, 'name', name, 'description', description, " +
-			"'yield', yield, 'portions', portions, 'minutes', minutes, 'nutrition', nutrition, 'ingredients', ingredients, 'image', image, 'language', language)",
+			"'yield', yield, 'portions', portions, 'minutes', minutes, 'nutrition', nutrition, 'ingredients', ingredients, 'image', image, " +
+			"'language', language, 'kind', kind, 'note', note)",
 	},
 	"plan_entries": {
 		table:  "plan_entries",
@@ -403,8 +409,8 @@ func (s *syncTx) resolveJSON(entity string, value json.RawMessage) (json.RawMess
 // cast is the SQL that turns parameter n, a JSON value, into a column of type typ.
 func cast(n int, typ string) string {
 	switch typ {
-	case "uuid[]":
-		return fmt.Sprintf("ARRAY(SELECT jsonb_array_elements_text($%d::jsonb))::uuid[]", n)
+	case "uuid[]", "text[]":
+		return fmt.Sprintf("ARRAY(SELECT jsonb_array_elements_text($%d::jsonb))::%s", n, typ)
 	case "jsonb":
 		return fmt.Sprintf("$%d::jsonb", n)
 	}
@@ -471,7 +477,11 @@ func (s *syncTx) update(tx pgx.Tx, e entity, id string, fields map[string]json.R
 	var sets []string
 	for _, f := range names {
 		args = append(args, string(fields[f]))
-		sets = append(sets, fmt.Sprintf("%s = CASE WHEN coalesce((versions->>'%s')::bigint, 0) <= $2 THEN %s ELSE %s END", f, f, cast(len(args), e.fields[f]), f))
+		own := "true"
+		if slices.Contains(e.ownOnly, f) {
+			own = "url IS NULL"
+		}
+		sets = append(sets, fmt.Sprintf("%s = CASE WHEN %s AND coalesce((versions->>'%s')::bigint, 0) <= $2 THEN %s ELSE %s END", f, own, f, cast(len(args), e.fields[f]), f))
 	}
 	sets = append(sets, `versions = versions || coalesce((SELECT jsonb_object_agg(f, $2::bigint) FROM unnest($3::text[]) AS f
 	                                                         WHERE coalesce((versions->>f)::bigint, 0) <= $2), '{}')`)
@@ -507,6 +517,19 @@ func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 			return err
 		}
 		if err := touchAll("receipt_matches", true, "DELETE FROM receipt_matches WHERE product_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
+	case "recipes":
+		// Only the household's own recipes go; the sites' stay while their source does. Plans and history keep the name.
+		var own bool
+		if err := tx.QueryRow(s.ctx, "SELECT url IS NULL FROM recipes WHERE id = $1", id).Scan(&own); err != nil || !own {
+			return errNoMatch
+		}
+		if err := touchAll("plan_entries", false, `UPDATE plan_entries p SET recipe_id = NULL, text = coalesce(p.text, r.name)
+			FROM recipes r WHERE r.id = $1 AND p.recipe_id = r.id RETURNING p.id::text`); err != nil {
+			return err
+		}
+		if err := touchAll("cooked", false, "UPDATE cooked SET recipe_id = NULL WHERE recipe_id = $1 RETURNING id::text"); err != nil {
 			return err
 		}
 	case "stores":
