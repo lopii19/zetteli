@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -223,17 +224,20 @@ func (a *app) instance(w http.ResponseWriter, r *http.Request, u *user) {
 	a.renderInstance(w, r, u, "")
 }
 
-// renderInstance shows the instance's households with their admins, and its users. It shows nothing a household
-// holds.
+// renderInstance shows the instance's page the request is on: its households with their admins, its users, or one
+// of them to change. A form that was refused shows its page again, with why. It shows nothing a household holds.
 func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, errKey string) {
 	type householdRow struct {
-		ID                               int64
-		Name, Currency, TimeZone, Admins string
+		ID                       int64
+		Name, Currency, TimeZone string
+		Admins                   []string
+		Priced                   bool
 	}
 	rows, _ := a.db.Query(r.Context(), `
 		SELECT h.id, h.name, h.currency, h.time_zone,
-		       coalesce((SELECT string_agg(u.name, ', ' ORDER BY u.name) FROM household_members m JOIN users u ON u.id = m.user_id
-		                 WHERE m.household_id = h.id AND m.role = 'admin'), '')
+		       ARRAY(SELECT u.name FROM household_members m JOIN users u ON u.id = m.user_id
+		             WHERE m.household_id = h.id AND m.role = 'admin' ORDER BY u.name),
+		       EXISTS (SELECT FROM prices WHERE household_id = h.id)
 		FROM households h ORDER BY h.name`)
 	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[householdRow])
 	if err != nil {
@@ -251,12 +255,44 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 		serverError(w, err)
 		return
 	}
+	data := map[string]any{
+		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users,
+		"MinPassword": minPassword, "Form": r.PostForm, "Open": "",
+	}
+	view := "households"
+	if strings.HasPrefix(r.URL.Path, "/instance/users") {
+		view = "users"
+	}
+	if id := r.PathValue("id"); id != "" {
+		var selected any
+		if view == "households" {
+			for _, h := range households {
+				if fmt.Sprint(h.ID) == id {
+					selected = h
+				}
+			}
+		} else {
+			for _, x := range users {
+				if x.Local && fmt.Sprint(x.ID) == id {
+					selected = x
+				}
+			}
+		}
+		if selected == nil {
+			http.NotFound(w, r)
+			return
+		}
+		data["Selected"] = selected
+		view = strings.TrimSuffix(view, "s")
+	} else if errKey != "" {
+		// The form to add one was refused: it opens again, with what was typed.
+		data["Open"] = "new-" + strings.TrimSuffix(view, "s")
+	}
+	data["View"] = view
 	if errKey != "" {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
-	a.render(w, r, "instance", map[string]any{
-		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users, "MinPassword": minPassword,
-	})
+	a.render(w, r, "instance", data)
 }
 
 // createHousehold adds a household with its currency, its time zone, the default categories and its first admin,

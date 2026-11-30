@@ -137,15 +137,14 @@ test.describe(() => {
   });
 });
 
-test('a plan entry goes to the list or is cooked from the plan', async ({ page }) => {
+test('a plan entry shows its one next step: an idea goes to the list, a planned one waits', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan' }).click();
+  // Nothing is ready, so nothing is cooked from the plan, and a note has no ingredients to put on the list.
+  await expect(page.getByRole('button', { name: /^Gekocht:/ })).toHaveCount(0);
+  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.actions > *')).toHaveCount(0);
+  await expect(page.locator('.entry', { hasText: 'Das Curry' }).locator('.actions > *')).toHaveCount(0);
   await page.getByRole('link', { name: 'Auf die Liste: Coq au Vin' }).click();
   await expect(page.getByRole('heading', { name: 'Coq au Vin' })).toBeVisible();
-  await page.getByRole('link', { name: 'Abbrechen' }).click();
-  await page.getByRole('link', { name: 'Plan' }).click();
-  await page.getByRole('button', { name: 'Gekocht: Das Curry aus dem Thai-Restaurant' }).click();
-  await expect(page.locator('.entry', { hasText: 'Das Curry' })).toHaveCount(0);
-  await expect(page.locator('.history-list li', { hasText: 'Das Curry' })).toBeVisible();
 });
 
 test('a cooked meal is planned again or taken out of the history', async ({ page }) => {

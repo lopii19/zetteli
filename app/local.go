@@ -289,7 +289,7 @@ func (a *app) requireLocalAdmin(next func(http.ResponseWriter, *http.Request, *u
 	})
 }
 
-// instanceResult goes back to the instance's page after a change to its households or users, or shows why it was refused.
+// instanceResult goes back to the instance's households or users after a change to one, or shows why it was refused.
 func (a *app) instanceResult(w http.ResponseWriter, r *http.Request, u *user, err error) {
 	if key, ok := userError(err); ok {
 		a.renderInstance(w, r, u, key)
@@ -303,7 +303,11 @@ func (a *app) instanceResult(w http.ResponseWriter, r *http.Request, u *user, er
 		serverError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/instance?done", http.StatusSeeOther)
+	back := "/instance"
+	if strings.HasPrefix(r.URL.Path, "/instance/users") {
+		back = "/instance/users"
+	}
+	http.Redirect(w, r, back+"?done", http.StatusSeeOther)
 }
 
 func (a *app) adminCreateUser(w http.ResponseWriter, r *http.Request, u *user) {

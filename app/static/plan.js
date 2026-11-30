@@ -167,12 +167,13 @@ function row(entry, recipe) {
       progress?.of > 0 && h('span', { class: 'progress' },
         h('progress', { max: progress.of, value: progress.bought }),
         tn('plan.bought', progress.of, { bought: progress.bought }))),
+    // The one next step: an idea goes on the list, a ready entry is cooked. A planned one waits for the shopping.
     h('span', { class: 'actions' },
-      recipe?.ingredients.length > 0 && h('a', {
+      entry.state === 'idea' && recipe?.ingredients.length > 0 && h('a', {
         class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name: entryName(entry, recipe) }),
       }, t('entry.to_list')),
-      h('button', {
-        class: entry.state === 'ready' ? 'pill primary' : 'pill', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
+      entry.state === 'ready' && h('button', {
+        class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),
       }, t('plan.cooked'))));
 }

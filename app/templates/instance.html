@@ -1,63 +1,144 @@
-{{define "content"}}
-<h1>{{t .Lang "instance.title"}}</h1>
-{{if .Done}}<p class="notice">✓ {{t .Lang "done.saved"}}</p>{{end}}
-<h2>{{t .Lang "instance.households"}}</h2>
-<p class="hint">{{t .Lang "instance.households_hint"}}</p>
-<div class="scroll"><table>
-  <thead><tr><th>{{t .Lang "field.name"}}</th><th>{{t .Lang "field.currency"}}</th><th>{{t .Lang "field.time_zone"}}</th><th>{{t .Lang "field.admins"}}</th><th>{{t .Lang "field.add_admin"}}</th><th></th></tr></thead>
-  <tbody>{{range .Households}}
-    <tr>
-      <td><input name="name" value="{{.Name}}" required form="household-{{.ID}}" aria-label="{{t $.Lang "field.name"}}"></td>
-      <td><input name="currency" value="{{.Currency}}" required pattern="[A-Za-z]{3}" size="4" form="household-{{.ID}}" aria-label="{{t $.Lang "field.currency"}}"></td>
-      <td><input name="time_zone" value="{{.TimeZone}}" required form="household-{{.ID}}" aria-label="{{t $.Lang "field.time_zone"}}"></td>
-      <td>{{.Admins}}</td>
-      <td><input name="admin" autocomplete="off" form="household-{{.ID}}" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}"></td>
-      <td><form id="household-{{.ID}}" method="post" action="/instance/households/{{.ID}}"><button>{{t $.Lang "action.save"}}</button></form></td>
-    </tr>{{end}}
-  </tbody>
-  <tbody>
-    <tr>
-      <td><input name="name" required form="new-household" aria-label="{{t .Lang "field.name"}}"></td>
-      <td><input name="currency" value="CHF" required pattern="[A-Za-z]{3}" size="4" form="new-household" aria-label="{{t .Lang "field.currency"}}"></td>
-      <td><input name="time_zone" value="Europe/Zurich" required form="new-household" aria-label="{{t .Lang "field.time_zone"}}"></td>
-      <td></td>
-      <td><input name="admin" required autocomplete="off" value="{{.User.Name}}" form="new-household" aria-label="{{t .Lang "field.add_admin"}}"></td>
-      <td><form id="new-household" method="post" action="/instance/households"><button>{{t .Lang "action.add"}}</button></form></td>
-    </tr>
-  </tbody>
-</table></div>
-
-<h2>{{t .Lang "instance.users"}}</h2>
-<p class="hint">{{if .Local}}{{t .Lang "instance.users_local_hint"}}{{else}}{{t .Lang "instance.users_sso_hint"}}{{end}}</p>
-<div class="scroll"><table>
-  <thead><tr>
-    <th>{{t .Lang "field.name"}}</th>{{if not .Local}}<th>{{t .Lang "field.email"}}</th>{{end}}<th>{{t .Lang "field.instance_admin"}}</th>
-    {{if .Local}}<th>{{t .Lang "field.active"}}</th><th>{{t .Lang "field.password_new"}}</th><th></th>{{end}}
-  </tr></thead>
-  <tbody>{{range .Users}}
-    <tr>
-      <td>{{.Name}}</td>{{if not $.Local}}<td>{{.Email}}</td>{{end}}
-      {{if and $.Local .Local}}
-      <td><input type="checkbox" name="admin" value="1" form="user-{{.ID}}"{{if .Admin}} checked{{end}} aria-label="{{t $.Lang "field.instance_admin"}}"></td>
-      <td><input type="checkbox" name="active" value="1" form="user-{{.ID}}"{{if .Active}} checked{{end}} aria-label="{{t $.Lang "field.active"}}"></td>
-      <td><input type="password" name="password" minlength="{{$.MinPassword}}" autocomplete="new-password" form="user-{{.ID}}" aria-label="{{t $.Lang "field.password_new"}}"></td>
-      <td class="actions">
-        <form id="user-{{.ID}}" method="post" action="/instance/users/{{.ID}}"><button>{{t $.Lang "action.save"}}</button></form>
-        <form method="post" action="/instance/users/{{.ID}}/delete"><button class="danger">{{t $.Lang "action.delete"}}</button></form>
-      </td>
-      {{else}}
-      <td>{{if .Admin}}✓{{end}}</td>{{if $.Local}}<td></td><td></td><td></td>{{end}}
-      {{end}}
-    </tr>{{end}}
-  </tbody>
-  {{if .Local}}<tbody>
-    <tr>
-      <td><input name="name" required autocomplete="off" form="new-user" aria-label="{{t .Lang "field.name"}}"></td>
-      <td><input type="checkbox" name="admin" value="1" form="new-user" aria-label="{{t .Lang "field.instance_admin"}}"></td>
-      <td></td>
-      <td><input type="password" name="password" required minlength="{{.MinPassword}}" autocomplete="new-password" form="new-user" aria-label="{{t .Lang "field.password"}}"></td>
-      <td><form id="new-user" method="post" action="/instance/users"><button>{{t .Lang "action.add"}}</button></form></td>
-    </tr>
-  </tbody>{{end}}
-</table></div>
+{{define "body"}}
+<main id="app">
+{{if eq .View "household"}}{{template "household" .}}{{else if eq .View "user"}}{{template "user" .}}{{else}}{{template "list" .}}{{end}}
+</main>
 {{end}}
+
+{{define "messages"}}
+{{with .Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
+{{if .Done}}<p class="notice">✓ {{t .Lang "done.saved"}}</p>{{end}}
+{{end}}
+
+{{define "back"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>{{end}}
+{{define "chevron"}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>{{end}}
+{{define "plus"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{end}}
+
+{{define "list"}}
+<div class="screen">
+  <div class="topbar"><a class="pill back" href="/">{{template "back"}}{{t .Lang "list.title"}}</a></div>
+  <h1>{{t .Lang "instance.title"}}</h1>
+  {{template "messages" .}}
+  <nav class="segmented two" aria-label="{{t .Lang "instance.title"}}">
+    <a href="/instance"{{if eq .View "households"}} aria-current="page"{{end}}>{{t .Lang "instance.households"}}</a>
+    <a href="/instance/users"{{if eq .View "users"}} aria-current="page"{{end}}>{{t .Lang "instance.users"}}</a>
+  </nav>
+  {{if eq .View "households"}}
+  <ul class="cards">{{range .Households}}
+    <li><a class="household" href="/instance/households/{{.ID}}">
+      <span class="grow">
+        <span class="name">{{.Name}}</span>
+        <span class="sub">{{.Currency}} · {{.TimeZone}}</span>
+        {{with .Admins}}<span class="tags">{{range .}}<span class="tag accent">{{.}}</span>{{end}}</span>{{end}}
+      </span>
+      {{template "chevron"}}
+    </a></li>{{end}}
+  </ul>
+  <a class="new-product" href="#new-household">{{template "plus"}}{{t .Lang "instance.add_household"}}</a>
+  <p class="hint">{{t .Lang "instance.households_hint"}}</p>
+  {{template "new-household" .}}
+  {{else}}
+  <ul class="cards">{{range .Users}}
+    <li>{{if and $.Local .Local}}<a class="household" href="/instance/users/{{.ID}}">{{else}}<div class="household">{{end}}
+      <span class="grow{{if not .Active}} dimmed{{end}}">
+        <span class="name">{{.Name}}</span>
+        {{with .Email}}<span class="sub">{{.}}</span>{{end}}
+        {{if or .Admin (not .Active)}}<span class="tags">
+          {{if .Admin}}<span class="tag accent">{{t $.Lang "field.instance_admin"}}</span>{{end}}
+          {{if not .Active}}<span class="tag off">{{t $.Lang "instance.inactive"}}</span>{{end}}
+        </span>{{end}}
+      </span>
+    {{if and $.Local .Local}}{{template "chevron"}}</a>{{else}}</div>{{end}}</li>{{end}}
+  </ul>
+  {{if .Local}}<a class="new-product" href="#new-user">{{template "plus"}}{{t .Lang "instance.add_user"}}</a>{{end}}
+  <p class="hint">{{if .Local}}{{t .Lang "instance.users_local_hint"}}{{else}}{{t .Lang "instance.users_sso_hint"}}{{end}}</p>
+  {{if .Local}}{{template "new-user" .}}{{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "new-household"}}
+<div class="overlay{{if eq .Open "new-household"}} open{{end}}" id="new-household">
+  <form class="sheet" method="post" action="/instance/households" role="dialog" aria-labelledby="new-household-title">
+    <h2 id="new-household-title">{{t .Lang "instance.add_household"}}</h2>
+    <label>{{t .Lang "field.name"}}<input name="name" required value="{{.Form.Get "name"}}"></label>
+    <div class="pair">
+      <label>{{t .Lang "field.currency"}}<input name="currency" required pattern="[A-Za-z]{3}" value="{{or (.Form.Get "currency") "CHF"}}"></label>
+      <label>{{t .Lang "field.time_zone"}}<input name="time_zone" required value="{{or (.Form.Get "time_zone") "Europe/Zurich"}}"></label>
+    </div>
+    <label>{{t .Lang "role.admin"}}<input name="admin" required autocomplete="off" placeholder="{{t .Lang "field.login_name"}}" value="{{or (.Form.Get "admin") .User.Name}}"></label>
+    <div class="buttons">
+      <a href="/instance">{{t .Lang "action.cancel"}}</a>
+      <button class="primary">{{t .Lang "action.add"}}</button>
+    </div>
+  </form>
+</div>
+{{end}}
+
+{{define "new-user"}}
+<div class="overlay{{if eq .Open "new-user"}} open{{end}}" id="new-user">
+  <form class="sheet" method="post" action="/instance/users" role="dialog" aria-labelledby="new-user-title">
+    <h2 id="new-user-title">{{t .Lang "instance.add_user"}}</h2>
+    <label>{{t .Lang "field.name"}}<input name="name" required autocomplete="off" value="{{.Form.Get "name"}}"></label>
+    <label>{{t .Lang "field.password"}}<input type="password" name="password" required minlength="{{.MinPassword}}" autocomplete="new-password"></label>
+    <label class="row-field switch"><span class="grow">{{t .Lang "field.instance_admin"}}</span><input type="checkbox" role="switch" name="admin" value="1"{{if .Form.Get "admin"}} checked{{end}}></label>
+    <div class="buttons">
+      <a href="/instance/users">{{t .Lang "action.cancel"}}</a>
+      <button class="primary">{{t .Lang "action.add"}}</button>
+    </div>
+  </form>
+</div>
+{{end}}
+
+{{define "household"}}{{with .Selected}}
+<form class="screen with-bar" method="post" action="/instance/households/{{.ID}}">
+  <div class="topbar"><a class="pill back" href="/instance">{{template "back"}}{{t $.Lang "instance.title"}}</a></div>
+  <h1>{{.Name}}</h1>
+  {{template "messages" $}}
+  <section>
+    <div class="card rows">
+      <div class="row-field"><label for="name">{{t $.Lang "field.name"}}</label><input id="name" name="name" required value="{{.Name}}"></div>
+      <div class="row-field"><label for="currency">{{t $.Lang "field.currency"}}</label><input id="currency" name="currency" required pattern="[A-Za-z]{3}" class="amount" value="{{.Currency}}"{{if .Priced}} readonly{{end}}></div>
+      <div class="row-field"><label for="time_zone">{{t $.Lang "field.time_zone"}}</label><input id="time_zone" name="time_zone" required value="{{.TimeZone}}"></div>
+    </div>
+    {{if .Priced}}<p class="hint">{{t $.Lang "instance.currency_fixed"}}</p>{{end}}
+  </section>
+  <section>
+    <h2>{{t $.Lang "field.admins"}}</h2>
+    <ul class="card rows">{{range .Admins}}
+      <li class="row-field">{{.}}</li>{{end}}
+      <li class="row-field"><span class="add-line grow">{{template "plus"}}<input name="admin" autocomplete="off" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}"></span></li>
+    </ul>
+  </section>
+  <div class="bottombar wide"><button class="button primary grow">{{t $.Lang "action.save"}}</button></div>
+</form>
+{{end}}{{end}}
+
+{{define "user"}}{{with .Selected}}
+<div class="screen with-bar">
+  <div class="topbar"><a class="pill back" href="/instance/users">{{template "back"}}{{t $.Lang "instance.users"}}</a></div>
+  <h1>{{.Name}}</h1>
+  {{template "messages" $}}
+  <div class="card rows">
+    <label class="row-field switch"><span class="grow">{{t $.Lang "field.instance_admin"}}</span><input type="checkbox" role="switch" name="admin" value="1" form="user"{{if .Admin}} checked{{end}}></label>
+    <label class="row-field switch"><span class="grow">{{t $.Lang "field.active"}}</span><input type="checkbox" role="switch" name="active" value="1" form="user"{{if .Active}} checked{{end}}></label>
+  </div>
+  <section>
+    <h2>{{t $.Lang "field.password_new"}}</h2>
+    <div class="card rows">
+      <div class="row-field"><label for="password">{{t $.Lang "field.password"}}</label><input id="password" type="password" name="password" minlength="{{$.MinPassword}}" autocomplete="new-password" form="user"></div>
+    </div>
+    <p class="hint">{{t $.Lang "instance.password_hint"}}</p>
+  </section>
+  <a class="link danger" href="#delete-user">{{t $.Lang "instance.delete_user"}}</a>
+  <div class="overlay" id="delete-user">
+    <form class="sheet" method="post" action="/instance/users/{{.ID}}/delete" role="dialog" aria-labelledby="delete-user-title">
+      <h2 id="delete-user-title">{{t $.Lang "instance.delete_user"}}: {{.Name}}</h2>
+      <div class="buttons">
+        <a href="#">{{t $.Lang "action.cancel"}}</a>
+        <button class="danger">{{t $.Lang "action.delete"}}</button>
+      </div>
+    </form>
+  </div>
+  <form id="user" class="bottombar wide" method="post" action="/instance/users/{{.ID}}"><button class="button primary grow">{{t $.Lang "action.save"}}</button></form>
+</div>
+{{end}}{{end}}

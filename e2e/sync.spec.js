@@ -17,6 +17,9 @@ test('a change on one phone shows on the other at once', async ({ browser }) => 
   const [anna, ben] = await twoPhones(browser);
   await anna.page.getByRole('button', { name: 'Abhaken: Schnittlauch' }).click();
   await expect(item(ben.page, 'Schnittlauch')).toHaveClass(/checked/);
+  // For a moment, each phone says what the last exchange did.
+  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live · Gespeichert/);
+  await expect(ben.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live · Von einem anderen Telefon aktualisiert/);
 });
 
 test('changes made offline stay through a reload and reach the other phone once back online', async ({ browser }) => {
@@ -29,7 +32,7 @@ test('changes made offline stay through a reload and reach the other phone once 
   await anna.page.getByRole('searchbox').fill('2 Eier');
   await anna.page.getByRole('searchbox').press('Enter');
   await anna.page.getByRole('link', { name: 'Fertig' }).click();
-  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Offline · 2 Änderungen warten/);
+  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Offline · zuletzt verbunden \d\d:\d\d · 2 Änderungen warten/);
 
   // The app starts without the network, from what the phone keeps.
   await anna.page.reload();
@@ -41,7 +44,7 @@ test('changes made offline stay through a reload and reach the other phone once 
   await anna.context.setOffline(false);
   await expect(item(ben.page, 'Gurke')).toHaveClass(/checked/);
   await expect(item(ben.page, 'Eier')).toContainText('2');
-  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live/);
+  await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live · Gespeichert/);
 });
 
 test('with the session gone, changes stay on the phone and go to the server after signing in again', async ({ browser }) => {

@@ -27,9 +27,14 @@ func TestHouseholdsAreApart(t *testing.T) {
 	create(url.Values{"name": {"Muster"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.duplicate"])
 	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Moon/Base"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.invalid"])
 	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Nobody"}}, http.StatusUnprocessableEntity, de["error.no_login"])
-	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, `value="Beispiel"`)
+	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, `<span class="name">Beispiel</span>`)
 	expect(t, request(t, h, "GET", "/instance", nil, ben), http.StatusForbidden, "")
 	muster, beispiel := householdID(t, "Muster"), householdID(t, "Beispiel")
+	// Each household opens on a page of its own; a refused one to add opens its form again, with what was typed.
+	expect(t, request(t, h, "GET", fmt.Sprintf("/instance/households/%d", muster), nil, anna), http.StatusOK, `value="Muster"`)
+	expect(t, request(t, h, "GET", fmt.Sprintf("/instance/households/%d", beispiel+1000), nil, anna), http.StatusNotFound, "")
+	expect(t, request(t, h, "POST", "/instance/households", url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Moon/Base"}, "admin": {"Ben"}}, anna),
+		http.StatusUnprocessableEntity, `class="overlay open" id="new-household"`)
 
 	// The app lists each user's own households only.
 	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,"name":"Muster","currency":"CHF","time_zone":"Europe/Zurich","role":"admin"}]`, muster))

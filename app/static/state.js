@@ -18,7 +18,13 @@ export const state = {
   live: false,
   online: true,
   signedOut: false,
+  // When the phone last reached the server, and what the last exchange did, which the status line shows for a while.
+  synced: null,
+  recent: null,
 };
+
+// How long the status line shows what the last exchange did.
+export const RECENT_MS = 15_000;
 
 let renderScreen = () => {};
 export const onRender = (fn) => { renderScreen = fn; };
@@ -31,7 +37,7 @@ function show() {
   state.data = apply(state.server, state.queue);
 }
 
-const keep = () => db.save(key(), { server: state.server, seq: state.seq, queue: state.queue });
+const keep = () => db.save(key(), { server: state.server, seq: state.seq, queue: state.queue, synced: state.synced });
 
 export async function chooseHousehold(household) {
   state.household = household;
@@ -40,7 +46,7 @@ export async function chooseHousehold(household) {
   events?.close();
   if (!household) return;
   const kept = await db.load(key());
-  Object.assign(state, { server: kept?.server ?? null, seq: kept?.seq ?? null, queue: kept?.queue ?? [] });
+  Object.assign(state, { server: kept?.server ?? null, seq: kept?.seq ?? null, queue: kept?.queue ?? [], synced: kept?.synced ?? null, recent: null });
   show();
   listen();
   sync();
@@ -96,15 +102,23 @@ export function sync() {
 async function run() {
   clearTimeout(retry);
   try {
+    const before = state.seq;
+    let saved = 0;
     if (state.queue.length) {
       const sent = state.queue.slice(0, 200);
       const { refused } = await api('POST', path('/ops'), { ops: sent });
       state.queue = state.queue.slice(sent.length);
       if (refused.length) toast(t(refused[0].error), 'error');
+      saved = sent.length - refused.length;
     }
     const pulled = await api('GET', path(state.seq == null ? '/changes' : `/changes?since=${state.seq}`));
     state.server = merge(state.server, pulled);
     state.seq = pulled.seq;
+    state.synced = Date.now();
+    if (saved || (before != null && pulled.seq !== before)) {
+      state.recent = { key: saved ? 'status.saved' : 'status.updated', at: state.synced };
+      setTimeout(render, RECENT_MS);
+    }
     show();
     await keep();
     reached(true);

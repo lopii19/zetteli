@@ -105,11 +105,14 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
 
 test('an instance admin in no household finds the instance page', async ({ page }) => {
   await page.goto('/instance');
-  await page.locator('input[form=new-user][name=name]').fill('Clara');
-  await page.locator('input[form=new-user][name=admin]').check();
-  await page.locator('input[form=new-user][name=password]').fill('clara-admin');
-  await page.locator('#new-user button').click();
-  await expect(page.getByRole('cell', { name: 'Clara', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Benutzer', exact: true }).click();
+  await page.getByRole('link', { name: 'Benutzer hinzufügen' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Benutzer hinzufügen' });
+  await sheet.getByLabel('Name').fill('Clara');
+  await sheet.getByLabel('Passwort').fill('clara-admin');
+  await sheet.getByLabel('Instanz-Admin').check();
+  await sheet.getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(page.getByRole('link', { name: /Clara/ })).toBeVisible();
 
   await page.context().clearCookies();
   await page.goto('/login');

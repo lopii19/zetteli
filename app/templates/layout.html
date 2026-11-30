@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
+{{block "body" .}}
 <header class="page">
   <a href="/">{{t .Lang "app.title"}}</a>
   {{with .User}}<form method="post" action="/logout"><button>{{t $.Lang "nav.logout"}}</button></form>{{end}}
@@ -17,6 +18,7 @@
 {{with .Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
 {{template "content" .}}
 </main>
+{{end}}
 </body>
 </html>
 {{end}}

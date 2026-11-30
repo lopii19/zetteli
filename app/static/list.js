@@ -1,8 +1,8 @@
 // The list in the view of a store, or of all stores: checking off, and "Done shopping".
 
 import { doneShopping, groups, isChecked, prices } from './model.js';
-import { formatAmount, h, icon, money, nav, perUnit, t, tn, toast } from './ui.js';
-import { change, render, setView, state, store } from './state.js';
+import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn, toast } from './ui.js';
+import { change, RECENT_MS, render, setView, state, store } from './state.js';
 
 export function listScreen() {
   const view = store();
@@ -50,14 +50,25 @@ export function listScreen() {
       }, icon('plus', 28))));
 }
 
-// status says whether the phone is in touch with the server, and what it has not sent yet.
+// since is when the phone last reached the server: the time today, else the day and the time.
+function since(at) {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === new Date().toDateString()) return time;
+  return `${d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+}
+
+// status says whether the phone is in touch with the server, what it has not sent yet, and, for a moment, what the
+// last exchange did.
 function status() {
   const waiting = state.queue.length;
-  let text = t('status.live');
-  if (state.signedOut) text = t('status.signed_out');
-  else if (!state.online) text = waiting ? `${t('status.offline')} · ${tn('status.waiting', waiting)}` : t('status.offline');
-  else if (waiting) text = tn('status.sending', waiting);
-  else if (!state.live) text = t('status.connecting');
+  let parts;
+  if (state.signedOut) parts = [t('status.signed_out')];
+  else if (!state.online) parts = [t('status.offline'), state.synced && t('status.last_online', { when: since(state.synced) }), waiting && tn('status.waiting', waiting)];
+  else if (waiting) parts = [tn('status.sending', waiting)];
+  else if (!state.live) parts = [t('status.connecting')];
+  else parts = [t('status.live'), state.recent && Date.now() - state.recent.at < RECENT_MS && t(state.recent.key)];
+  const text = parts.filter(Boolean).join(' · ');
   const kind = state.signedOut || !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
   return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
     h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
