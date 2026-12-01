@@ -403,5 +403,21 @@
   "settings.staple_toggle": "Usually at home: {name}",
   "settings.own_aisles": "Own aisles",
   "settings.default_aisles": "Aisles as in «All»",
-  "own.edit_line": "Edit {line}"
+  "own.edit_line": "Edit {line}",
+  "action.edit": "Edit",
+  "entry.steps": "Method",
+  "entry.steps_placeholder": "One step per line",
+  "plan.history_log": "History",
+  "plan.history_by_recipe": "By recipe",
+  "plan.long_ago": "Not in a while",
+  "plan.most_cooked": "Most often",
+  "plan.cooked_count": "{n}× · last {last}",
+  "plan.plan_short": "Plan",
+  "trip.title": "Trip to {store}",
+  "trip.title_plain": "Trip",
+  "trip.priced": "{n} with a price",
+  "trip.ready": "all bought · ready to cook",
+  "trip.open": "{n} without a price",
+  "trip.open_sub": "{names} · the receipt brings the prices",
+  "trip.receipt": "Receipt"
 }

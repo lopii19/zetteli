@@ -1,6 +1,6 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
-import { bought, normalize, recipeCost } from './model.js';
+import { bought, cookedByRecipe, normalize, recipeCost } from './model.js';
 import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, undoable } from './state.js';
 import { newRecipe } from './recipes.js';
@@ -149,13 +149,16 @@ function daySheet(iso, entries, ideas, recipes, close) {
 }
 
 // historyScreen is what the household cooked, newest first, to plan again or take out.
-export function historyScreen() {
+export function historyScreen(arg, kept) {
   const cooked = [...state.data.cooked].sort((a, b) => b.date.localeCompare(a.date));
+  const chip = (by, label) => h('button', { class: 'chip', 'aria-pressed': String(!!kept.byRecipe === by), onclick: () => { kept.byRecipe = by; render(); } }, t(label));
   return h('div', { class: 'screen history' },
     h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title'))),
     h('h1', {}, t('plan.history')),
     cooked.length === 0 && h('p', { class: 'hint' }, t('plan.history_empty')),
-    cooked.length > 0 && h('ul', { class: 'card rows history-list' }, cooked.map((c) => h('li', { class: 'row-field' },
+    cooked.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('list.view') }, chip(false, 'plan.history_log'), chip(true, 'plan.history_by_recipe')),
+    kept.byRecipe && byRecipe(),
+    cooked.length > 0 && !kept.byRecipe && h('ul', { class: 'card rows history-list' }, cooked.map((c) => h('li', { class: 'row-field' },
       h('span', { class: 'grow' }, c.name),
       h('span', { class: 'meta' }, day(c.date)),
       h('button', { class: 'icon', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, icon('plus', 18)),
@@ -163,6 +166,28 @@ export function historyScreen() {
         class: 'icon', 'aria-label': t('plan.remove_cooked', { name: c.name }),
         onclick: () => undoable(t('undo.removed', { name: c.name }), { entity: 'cooked', entity_id: c.id, delete: true }),
       }, icon('trash', 18))))));
+}
+
+// byRecipe is the history a recipe a row: what was not cooked in a while, and what is cooked most often.
+function byRecipe() {
+  const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
+  const { long, often } = cookedByRecipe(state.data.cooked, today());
+  const ago = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const row = (c, last) => {
+    const recipe = recipes.get(c.recipe_id);
+    const name = recipe?.name ?? c.name;
+    return h('li', { class: 'row card by-recipe', 'data-id': c.recipe_id ?? c.name },
+      h('span', { class: 'thumb' }, thumb({}, recipe, 22)),
+      h(recipe ? 'a' : 'span', { class: 'lines', href: recipe && `#/recipe/${recipe.id}` },
+        h('span', { class: 'name' }, name), h('span', { class: 'sub' }, t('plan.cooked_count', { n: c.n, last }))),
+      h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name }), onclick: () => planAgain(c) }, t('plan.plan_short')));
+  };
+  return [
+    long.length > 0 && h('section', {}, h('h2', {}, t('plan.long_ago')),
+      h('ul', { class: 'cards' }, long.map((c) => row(c, ago.format(-Math.round(c.days / 7), 'week'))))),
+    often.length > 0 && h('section', {}, h('h2', {}, t('plan.most_cooked')),
+      h('ul', { class: 'cards' }, often.map((c) => row(c, day(c.last))))),
+  ];
 }
 
 // weekOf is the days from Monday to Sunday of the week of an ISO date.
@@ -196,7 +221,7 @@ function weekCost(entries, recipes) {
 }
 
 // thumb is an entry's picture: its recipe's photo, or what it is, a recipe, a link or a note.
-function thumb(entry, recipe, size = 26) {
+export function thumb(entry, recipe, size = 26) {
   return h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
 }
 

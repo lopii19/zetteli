@@ -104,10 +104,10 @@ var entities = map[string]entity{
 	},
 	"recipes": {
 		table: "recipes",
-		fields: map[string]string{"name": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "note": "text",
+		fields: map[string]string{"name": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "steps": "text[]", "note": "text",
 			"folder_id": "uuid"},
 		refs:      map[string]string{"folder_id": "folders"},
-		detaching: []string{"name", "yield", "portions", "ingredients"},
+		detaching: []string{"name", "yield", "portions", "ingredients", "steps"},
 	},
 	"plan_entries": {
 		table:  "plan_entries",

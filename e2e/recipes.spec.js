@@ -34,6 +34,9 @@ test('a planned recipe goes on the list, turns ready once bought, and is cooked 
   await page.getByRole('button', { name: 'Abhaken: Reis' }).click();
   await page.getByRole('button', { name: 'Abhaken: Zwiebeln', exact: true }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  await expect(page.getByRole('dialog', { name: /^Einkauf/ })).toContainText('Paella');
+  await expect(page.getByRole('dialog', { name: /^Einkauf/ })).toContainText('bereit zum Kochen');
+  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Fertig' }).click();
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   const ready = page.locator('section', { hasText: 'Bereit' }).locator('.entry', { hasText: 'Paella' });
   await expect(ready).toBeVisible();
@@ -189,6 +192,30 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
+});
+
+test('the history shows by recipe what was not cooked in a while and what most often', async ({ page }) => {
+  await page.goto('/#/history');
+  await page.getByRole('button', { name: 'Nach Rezept' }).click();
+  const long = page.locator('section', { hasText: 'Lange nicht mehr' });
+  await expect(long.locator('li')).toHaveText([/Flammkuchen.*2× · zuletzt vor 4 Wochen/]);
+  const often = page.locator('section', { hasText: 'Am häufigsten' }).locator('li', { hasText: 'Kartoffelgratin' });
+  await expect(often).toContainText('1× · zuletzt');
+  await expect(often.getByRole('button', { name: 'In den Plan: Kartoffelgratin' })).toHaveText('Planen');
+});
+
+test('a recipe shows its steps, which are edited a step a line', async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('link', { name: /Flammkuchen/ }).first().click();
+  await expect(page.locator('.steps li')).toHaveCount(4);
+  await expect(page.locator('.steps li').first()).toHaveText('Ofen auf 250 °C vorheizen, das Blech mit aufheizen.');
+  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await page.getByLabel('Zubereitung').fill('Teig ausrollen.\n\nBacken.');
+  await page.getByLabel('Zubereitung').blur();
+  await expect(page.locator('.steps li')).toHaveText(['Teig ausrollen.', 'Backen.']);
+  await sent(page);
+  await page.reload();
+  await expect(page.locator('.steps li')).toHaveText(['Teig ausrollen.', 'Backen.']);
 });
 
 test('an own recipe in the plan is edited on its page', async ({ page }) => {

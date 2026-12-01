@@ -122,7 +122,7 @@ const defaults = {
   trips: { by: null, items: [] },
   sources: {},
   folders: {},
-  recipes: { source_id: null, url: null, book: null, folder_id: null, note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], image: null },
+  recipes: { source_id: null, url: null, book: null, folder_id: null, note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], steps: [], image: null },
   plan_entries: { recipe_id: null, url: null, text: null, state: 'idea', date: null, portions: null, added: 0 },
   cooked: { recipe_id: null },
   ingredient_mappings: { product_id: null },
@@ -459,6 +459,23 @@ export function recipePicks(data, householdCurrency, today, n = 3) {
   const limit = costs.length >= 3 ? costs[Math.ceil(costs.length / 3) - 1] : -1;
   return pool.map((p) => ({ ...p, cheap: p.portion != null && p.portion <= limit }))
     .sort((a, b) => (b.cheap || b.quick || b.due) - (a.cheap || a.quick || a.due)).slice(0, n);
+}
+
+// cookedByRecipe is what was cooked, a row a recipe, or a name where the recipe is gone: how often, when last and how
+// many days ago. Those last cooked four weeks ago or longer come as long, the longest ago first; the others as often,
+// the most cooked first.
+export function cookedByRecipe(cooked, today) {
+  const rows = new Map();
+  for (const c of cooked) {
+    const key = c.recipe_id ?? c.name;
+    const row = rows.get(key) ?? { n: 0, last: '' };
+    rows.set(key, c.date > row.last ? { recipe_id: c.recipe_id, name: c.name, n: row.n + 1, last: c.date } : { ...row, n: row.n + 1 });
+  }
+  const all = [...rows.values()].map((r) => ({ ...r, days: Math.round((Date.parse(today) - Date.parse(r.last.slice(0, 10))) / 864e5) }));
+  return {
+    long: all.filter((r) => r.days >= 28).sort((a, b) => b.days - a.days),
+    often: all.filter((r) => r.days < 28).sort((a, b) => b.n - a.n || a.days - b.days),
+  };
 }
 
 // isStaple says whether a product is usually at home: marked so itself, or in a category that is, such as the pantry.

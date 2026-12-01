@@ -4,7 +4,8 @@ import { composer } from './add.js';
 import { itemSheet } from './item.js';
 import { doneShopping, groups, isChecked, prices } from './model.js';
 import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn } from './ui.js';
-import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
+import { change, held, RECENT_MS, render, setView, state, store, undoable } from './state.js';
+import { thumb } from './plan.js';
 
 export function listScreen(arg, kept) {
   const view = store();
@@ -39,12 +40,13 @@ export function listScreen(arg, kept) {
         : t('list.vat_ok'))),
     h('div', { class: 'bottombar' }, checked.length > 0
       ? h('div', { class: 'trip' },
-        h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length) },
+        h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked, pricing) },
           h('span', { class: 'tick' }, icon('check', 18)), `${t('list.done_label')} · ${checked.length}`),
         addButton(kept))
       : addButton(kept)),
     composer(kept),
-    shown && itemSheet(shown.item, shown.product, kept));
+    shown && itemSheet(shown.item, shown.product, kept),
+    trip && tripSheet());
 }
 
 // The field is focused within the tap: an iPhone shows the keyboard only then.
@@ -170,6 +172,52 @@ function price(s) {
       : h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)));
 }
 
-function done(view, n) {
-  undoable(tn('list.bought', n), ...doneShopping(state.data, view, state.household.currency));
+// The trip just ended, while its sheet shows: what it was, and its changes, which wait on the phone.
+let trip = null;
+// ponytail: a sheet left open this long sends the trip, and it can't be undone any more; the sheet then drops Undo.
+const TRIP_MS = 10 * 60 * 1000;
+
+// done ends the trip: the checked items leave the list, and a sheet says what the trip was until it is closed.
+function done(view, taken, pricing) {
+  const changes = doneShopping(state.data, view, state.household.currency);
+  const summary = {
+    store: view?.name,
+    n: taken.length,
+    sum: pricing.total(taken, view),
+    open: taken.filter((e) => !pricing.shown(e.item, e.product, view)).map((e) => e.product.name),
+    ready: changes.filter((c) => c.entity === 'plan_entries').map((c) => {
+      const entry = state.data.plan_entries.find((e) => e.id === c.entity_id);
+      return { entry, recipe: state.data.recipes.find((r) => r.id === entry.recipe_id) };
+    }),
+  };
+  trip = { ...summary, ...held(TRIP_MS, ...changes) };
+  render();
+}
+
+// tripSheet says what the trip was: how much was bought for what, the recipes it made ready, and what has no price
+// yet, which a receipt brings. Done sends it; Undo puts everything back on the list.
+function tripSheet() {
+  const title = trip.store ? t('trip.title', { store: trip.store }) : t('trip.title_plain');
+  const close = () => {
+    trip.release();
+    trip = null;
+    render();
+  };
+  return [
+    h('div', { class: 'backdrop', onclick: close }),
+    h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title },
+      h('h2', {}, title),
+      h('div', { class: 'row card' },
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('list.bought', trip.n)), h('span', { class: 'sub' }, t('trip.priced', { n: trip.n - trip.open.length }))),
+        trip.sum.total > 0 && h('span', { class: 'meta' }, t('cost.about', { amount: money(trip.sum.total, trip.sum.currency) }))),
+      trip.ready.map(({ entry, recipe }) => h('div', { class: 'row card' },
+        h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, recipe?.name ?? entry.text ?? entry.url), h('span', { class: 'sub' }, t('trip.ready'))))),
+      trip.open.length > 0 && h('a', { class: 'row dashed', href: '#/receipts', onclick: () => { trip.release(); trip = null; } },
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', trip.open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: trip.open.join(', ') }))),
+        h('span', { class: 'pill' }, t('trip.receipt'))),
+      h('div', { class: 'buttons' },
+        trip.waiting() && h('button', { class: 'button', onclick: () => { trip.undo(); trip = null; render(); } }, t('action.undo')),
+        h('button', { class: 'button primary grow', onclick: close }, t('action.done')))),
+  ];
 }

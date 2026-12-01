@@ -85,7 +85,7 @@ type recipe struct {
 	Portions                                  *float64
 	Minutes                                   *int
 	Nutrition                                 map[string]float64
-	Ingredients                               []string
+	Ingredients, Steps                        []string
 }
 
 var (
@@ -314,6 +314,8 @@ func readRecipe(node map[string]any, doc any, base *url.URL) *recipe {
 		}
 	}
 
+	r.Steps = steps(node["recipeInstructions"])
+
 	image := node["image"]
 	if list, ok := image.([]any); ok && len(list) > 0 {
 		image = list[0]
@@ -330,6 +332,31 @@ func readRecipe(node map[string]any, doc any, base *url.URL) *recipe {
 		}
 	}
 	return r
+}
+
+// steps reads a recipe's instructions: a text, with a step a line, a list of texts or of HowToSteps, or
+// HowToSections of them.
+// ponytail: a step's text is kept as written; strip tags if a site puts HTML into it.
+func steps(v any) []string {
+	var out []string
+	switch v := v.(type) {
+	case string:
+		for line := range strings.SplitSeq(html.UnescapeString(v), "\n") {
+			if s := strings.TrimSpace(line); s != "" {
+				out = append(out, s)
+			}
+		}
+	case []any:
+		for _, x := range v {
+			out = append(out, steps(x)...)
+		}
+	case map[string]any:
+		if list, ok := v["itemListElement"]; ok {
+			return steps(list)
+		}
+		return steps(v["text"])
+	}
+	return out
 }
 
 func isLetter(r rune) bool { return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r > 127 }
@@ -407,19 +434,22 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 	if r.Ingredients == nil {
 		r.Ingredients = []string{}
 	}
+	if r.Steps == nil {
+		r.Steps = []string{}
+	}
 	var id string
 	err = a.write(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
-			INSERT INTO recipes (source_id, url, book, name, description, yield, portions, minutes, nutrition, ingredients, image, language, fetched_at)
-			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), now())
+			INSERT INTO recipes (source_id, url, book, name, description, yield, portions, minutes, nutrition, ingredients, image, language, steps, fetched_at)
+			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), $13, now())
 			ON CONFLICT (household_id, url) DO UPDATE SET
 			    source_id = coalesce(EXCLUDED.source_id, recipes.source_id), book = coalesce(EXCLUDED.book, recipes.book),
 			    name = EXCLUDED.name, description = EXCLUDED.description, yield = EXCLUDED.yield, portions = EXCLUDED.portions,
 			    minutes = EXCLUDED.minutes, nutrition = EXCLUDED.nutrition, ingredients = EXCLUDED.ingredients, image = EXCLUDED.image,
-			    language = EXCLUDED.language, fetched_at = now()
+			    language = EXCLUDED.language, steps = EXCLUDED.steps, fetched_at = now()
 			WHERE NOT recipes.edited
 			RETURNING id::text`,
-			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language).Scan(&id)
+			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language, r.Steps).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			err = tx.QueryRow(ctx, "SELECT id::text FROM recipes WHERE url = $1", u.String()).Scan(&id)
 		}

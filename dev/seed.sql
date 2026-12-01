@@ -76,6 +76,8 @@ FROM (VALUES
      ARRAY['1 Poulet', '500ml Rotwein', '200g Speck', '250g Champignons', '12 Perlzwiebeln']),
     ('Pizza', 'Pizza', '2 Bleche', 2, 90, NULL, ARRAY['500g Mehl', '400g Pelati', '250g Mozzarella'])
 ) AS v(slug, name, yield, portions, minutes, nutrition, ingredients);
+UPDATE recipes SET steps = ARRAY['Ofen auf 250 °C vorheizen, das Blech mit aufheizen.', 'Zwiebeln in feine Ringe schneiden. Crème fraîche mit Salz verrühren.',
+    'Teig ausrollen, bestreichen und belegen.', '10 bis 12 Minuten backen, bis der Rand braun ist. Schnittlauch darüber.'] WHERE name = 'Flammkuchen';
 INSERT INTO plan_entries (household_id, recipe_id, url, text, state, date, portions, added, created_at)
 SELECT 1, (SELECT id FROM recipes WHERE name = v.recipe), v.url, v.text, v.state, current_date + v.days, v.portions, v.added, now() - v.age * interval '1 minute'
 FROM (VALUES

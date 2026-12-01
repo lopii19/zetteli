@@ -403,5 +403,21 @@
   "settings.staple_toggle": "Meist zuhause: {name}",
   "settings.own_aisles": "Eigene Gänge",
   "settings.default_aisles": "Gänge wie «Alle»",
-  "own.edit_line": "{line} bearbeiten"
+  "own.edit_line": "{line} bearbeiten",
+  "action.edit": "Bearbeiten",
+  "entry.steps": "Zubereitung",
+  "entry.steps_placeholder": "Ein Schritt pro Zeile",
+  "plan.history_log": "Verlauf",
+  "plan.history_by_recipe": "Nach Rezept",
+  "plan.long_ago": "Lange nicht mehr",
+  "plan.most_cooked": "Am häufigsten",
+  "plan.cooked_count": "{n}× · zuletzt {last}",
+  "plan.plan_short": "Planen",
+  "trip.title": "Einkauf bei {store}",
+  "trip.title_plain": "Einkauf",
+  "trip.priced": "{n} mit Preis",
+  "trip.ready": "alles gekauft · bereit zum Kochen",
+  "trip.open": "{n} ohne Preis",
+  "trip.open_sub": "{names} · der Beleg bringt die Preise",
+  "trip.receipt": "Beleg"
 }

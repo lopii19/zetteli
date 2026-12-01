@@ -30,6 +30,7 @@ type planned struct {
 		Portions    *float64 `json:"portions"`
 		Minutes     *int     `json:"minutes"`
 		Ingredients []string `json:"ingredients"`
+		Steps       []string `json:"steps"`
 		Note        string   `json:"note"`
 		FolderID    *string  `json:"folder_id"`
 		Image       *string  `json:"image"`
@@ -80,13 +81,15 @@ func recipeSite(t *testing.T) *httptest.Server {
 		"/r/anna/Flammkuchen": `<html><head><base href="../../"><script type="application/ld+json">
 			{"@context": "https://schema.org", "@type": "Recipe", "name": "Flammkuchen", "recipeYield": "4 Flammkuchen",
 			 "recipeIngredient": ["400g Crème fraîche", "4 Zwiebeln rot", "1 Prise Salz"], "image": "recipes/anna/Flammkuchen.jpg",
-			 "nutrition": {"@type": "NutritionInformation", "calories": "790 kcal"}}</script></head></html>`,
+			 "recipeInstructions": "Teig ausrollen.\n\n Belegen &amp; backen.", "nutrition": {"@type": "NutritionInformation", "calories": "790 kcal"}}</script></head></html>`,
 		"/recipes/anna/Flammkuchen.jpg": "\xff\xd8\xff\xe0 a photo",
 		"/r/anna/Pizza":                 `<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "Pizza", "recipeYield": "2 Bleche", "recipeIngredient": ["500g Mehl"]}</script></head></html>`,
 		// Another site, with the recipe in a graph and the time and nutrition schema.org knows.
 		"/elsewhere/curry": `<html><head><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
 			{"@type": ["Recipe"], "name": "Grünes Curry", "recipeYield": ["4", "4 Portionen"], "totalTime": "PT1H5M",
 			 "recipeIngredient": ["2 EL Currypaste", "400 ml Kokosmilch"], "image": {"@id": "#photo"},
+			 "recipeInstructions": [{"@type": "HowToSection", "itemListElement": [{"@type": "HowToStep", "text": "Paste anbraten."}]},
+			   {"@type": "HowToStep", "text": "Kokosmilch dazu."}, "Servieren."],
 			 "nutrition": {"calories": "520 kcal", "carbohydrateContent": "30 g", "proteinContent": "18 g", "fatContent": "36 g"}},
 			{"@type": "WebPage", "name": "Curry"},
 			{"@type": "ImageObject", "@id": "#photo", "url": "https://img.example/curry.jpg"}]}
@@ -151,7 +154,8 @@ func TestRecipes(t *testing.T) {
 		flammkuchen = r.ID
 		if r.URL != site.URL+"/r/anna/Flammkuchen" || *r.Book != "Annas Rezepte" || *r.Portions != 4 || *r.Yield != "4 Flammkuchen" ||
 			*r.Image != site.URL+"/recipes/anna/Flammkuchen.jpg" || *r.Nutrition.Kcal != 790 || r.Nutrition.Fat != nil ||
-			!slices.Equal(r.Ingredients, []string{"400g Crème fraîche", "4 Zwiebeln rot", "1 Prise Salz"}) || r.Minutes != nil {
+			!slices.Equal(r.Ingredients, []string{"400g Crème fraîche", "4 Zwiebeln rot", "1 Prise Salz"}) || r.Minutes != nil ||
+			!slices.Equal(r.Steps, []string{"Teig ausrollen.", "Belegen & backen."}) {
 			t.Errorf("Flammkuchen: %+v", r)
 		}
 	}
@@ -169,7 +173,8 @@ func TestRecipes(t *testing.T) {
 	}
 	for _, r := range annas.plan(-1).Recipes {
 		if r.ID == curry && (r.Name != "Grünes Curry" || *r.Minutes != 65 || *r.Portions != 4 || *r.Image != "https://img.example/curry.jpg" ||
-			*r.Nutrition.Carbs != 30 || *r.Nutrition.Protein != 18 || *r.Nutrition.Fat != 36 || r.SourceID != nil) {
+			*r.Nutrition.Carbs != 30 || *r.Nutrition.Protein != 18 || *r.Nutrition.Fat != 36 || r.SourceID != nil ||
+			!slices.Equal(r.Steps, []string{"Paste anbraten.", "Kokosmilch dazu.", "Servieren."})) {
 			t.Errorf("curry: %+v", r)
 		}
 	}
@@ -437,6 +442,8 @@ func TestParseRecipeMicrodata(t *testing.T) {
 			g</span></td><th>mehligkochende Kartoffeln</th></tr>
 		<tr itemprop="recipeIngredient"><td>3 dl</td><th>Milch &amp; Rahm</th></tr></table>
 		<meta content="PT70M" itemprop="totalTime">
+		<ol><li itemprop="recipeInstructions" itemscope itemtype="http://schema.org/HowToStep"><span itemprop="text">Kartoffeln schneiden.</span></li>
+		<li itemprop="recipeInstructions" itemscope itemtype="http://schema.org/HowToStep"><span itemprop="text">Backen.</span></li></ol>
 		<div itemprop="nutrition" itemscope itemtype="http://www.schema.org/NutritionInformation">Energie:
 			<span itemprop="calories">431</span> kcal</div>
 		<div itemprop="video" itemscope itemtype="http://schema.org/VideoObject"><meta itemprop="name" content="Video"></div>
@@ -445,7 +452,8 @@ func TestParseRecipeMicrodata(t *testing.T) {
 	r, err := parseRecipe([]byte(page), base)
 	if err != nil || r.Name != "Kartoffelgratin" || r.Yield != "4 Portionen" || *r.Portions != 4 || *r.Minutes != 70 ||
 		r.Nutrition["kcal"] != 431 || r.Image != "https://www.swissmilk.ch/uploads/gratin.jpg" ||
-		!slices.Equal(r.Ingredients, []string{"800 g mehligkochende Kartoffeln", "3 dl Milch & Rahm"}) {
+		!slices.Equal(r.Ingredients, []string{"800 g mehligkochende Kartoffeln", "3 dl Milch & Rahm"}) ||
+		!slices.Equal(r.Steps, []string{"Kartoffeln schneiden.", "Backen."}) {
 		t.Errorf("%v %+v", err, r)
 	}
 	for in, want := range map[string]int{"1 hour": 60, "1 hr 15 mins": 75, "45 Minuten": 45, "1 Std. 30 Min.": 90, "PT1H5M": 65} {

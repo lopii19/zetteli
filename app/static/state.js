@@ -104,16 +104,28 @@ const HOLD_MS = 5000;
 // undoable makes changes as change does and offers to take them back in a toast that says text. Until then they wait on
 // the phone, and so do the changes queued after them: taking them back only drops them from the queue.
 export function undoable(text, ...changes) {
-  const ids = new Set(queue(changes, HOLD_MS).map((o) => o.id));
-  toast(text, 'done', {
-    label: t('action.undo'),
-    run: () => {
+  toast(text, 'done', { label: t('action.undo'), run: held(HOLD_MS, ...changes).undo }, HOLD_MS);
+}
+
+// held makes changes as change does, which wait on the phone for ms, and so do the changes queued after them. Until
+// then undo takes them back, by dropping them from the queue, and release sends them at once; waiting says whether
+// they still can be taken back.
+export function held(ms, ...changes) {
+  const ids = new Set(queue(changes, ms).map((o) => o.id));
+  return {
+    waiting: () => state.queue.some((o) => ids.has(o.id)),
+    undo: () => {
       state.queue = state.queue.filter((o) => !ids.has(o.id));
       show();
       render();
       keep();
     },
-  }, HOLD_MS);
+    release: () => {
+      for (const o of state.queue) if (ids.has(o.id)) delete o.hold;
+      keep();
+      sync();
+    },
+  };
 }
 
 // reached notes whether the last request reached the server, for the status line.

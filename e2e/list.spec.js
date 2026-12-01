@@ -25,7 +25,11 @@ test('a store shows its aisles in order and done shopping takes what was checked
   await page.getByRole('button', { name: 'Abhaken: Zwiebeln rot' }).click();
   await expect(item(page, 'Zwiebeln rot')).toHaveClass(/checked/);
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(page.locator('.toast span')).toHaveText('2 gekauft');
+  // The sheet says what the trip was, and closes with Done.
+  const trip = page.getByRole('dialog', { name: 'Einkauf bei Coop' });
+  await expect(trip).toContainText('2 gekauft');
+  await trip.getByRole('button', { name: 'Fertig' }).click();
+  await expect(trip).toHaveCount(0);
   await expect(item(page, 'Zwiebeln rot')).toHaveCount(0);
   await expect(item(page, 'Tomaten')).toHaveCount(0);
 
@@ -134,7 +138,7 @@ test('done shopping and a removed item are taken back from the toast', async ({ 
   await page.getByRole('button', { name: 'Abhaken: Teelichter' }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
   await expect(item(page, 'Teelichter')).toHaveCount(0);
-  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Rückgängig' }).click();
   await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
 
   await item(page, 'Teelichter').locator('.label').click();

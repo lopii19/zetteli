@@ -30,6 +30,29 @@ export function recipeScreen(id) {
 
 // editing is the ingredient line being edited in place, as "<recipe id>:<line number>".
 let editing = null;
+// editingSteps is the recipe whose steps are being edited.
+let editingSteps = null;
+
+// stepsSection is how a recipe is made, numbered. Edit turns it into a field with a step a line, which is what a
+// recipe without steps shows.
+function stepsSection(recipe, save) {
+  const steps = recipe.steps ?? [];
+  const edit = editingSteps === recipe.id || steps.length === 0;
+  return h('section', {},
+    h('div', { class: 'section-head' }, h('h2', {}, h('label', { for: 'steps' }, t('entry.steps'))),
+      !edit && h('button', { class: 'link', onclick: () => { editingSteps = recipe.id; render(); document.getElementById('steps')?.focus(); } }, t('action.edit'))),
+    edit
+      ? h('textarea', {
+        id: 'steps', class: 'note', rows: Math.max(3, steps.length * 2), placeholder: t('entry.steps_placeholder'), value: steps.join('\n'),
+        onblur: (e) => {
+          editingSteps = null;
+          const next = e.target.value.split('\n').map((s) => s.trim()).filter(Boolean);
+          if (next.join('\n') === steps.join('\n')) render();
+          else save({ steps: next });
+        },
+      })
+      : h('ol', { class: 'steps' }, steps.map((s) => h('li', {}, s))));
+}
 
 // page is the one page of a recipe, whichever way it is reached: how it is planned, what it takes, the household's
 // folder and note. Every recipe is edited in place; one from the web stops following its site with the first change.
@@ -134,6 +157,7 @@ function page(recipe, entry, back, backTitle) {
             save({ ingredients: [...current(), text] });
           },
         }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
+    recipe && stepsSection(recipe, save),
     recipe && noteField(recipe),
     entry && h('button', {
       class: 'link danger',

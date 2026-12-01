@@ -33,6 +33,7 @@ test('done shopping records the price shown for the store, and the next trip fin
   await page.getByRole('button', { name: 'Migros', exact: true }).click();
   await page.getByRole('button', { name: 'Abhaken: Mozzarella' }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Fertig' }).click();
   await expect(item(page, 'Mozzarella')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();

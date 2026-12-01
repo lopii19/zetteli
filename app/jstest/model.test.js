@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, apply, bought, categoryOrder, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, recipePicks, scale, shows, suggestions } from '../static/model.js';
+import { addToList, apply, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, recipePicks, scale, shows, suggestions } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -315,4 +315,12 @@ test('recipes not in the plan are suggested, the draw of a day with what speaks 
   assert.deepEqual(recipePicks(d, 'CHF', '2026-12-01'), picks);
   const third = new Set(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((day) => recipePicks(d, 'CHF', day)[2].recipe.id));
   assert.ok(third.size > 1);
+});
+
+test('the history by recipe has what was last cooked four weeks ago first, then what is cooked most', () => {
+  const cooked = [['a', 'Pizza', '2026-11-29'], ['b', 'Curry', '2026-11-20'], ['b', 'Curry neu', '2026-11-25'], ['c', 'Gratin', '2026-11-03'],
+    [null, 'Fondue', '2026-09-01'], [null, 'Fondue', '2026-08-01']].map(([recipe_id, name, date]) => ({ recipe_id, name, date }));
+  const { long, often } = cookedByRecipe(cooked, '2026-12-01');
+  assert.deepEqual(long.map((r) => [r.name, r.n, r.days]), [['Fondue', 2, 91], ['Gratin', 1, 28]]);
+  assert.deepEqual(often.map((r) => [r.name, r.n, r.last]), [['Curry neu', 2, '2026-11-25'], ['Pizza', 1, '2026-11-29']]);
 });
