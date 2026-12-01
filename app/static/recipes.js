@@ -22,7 +22,6 @@ export function recipesScreen() {
     oninput: () => { shelf.query = input.value; draw(); },
   });
   const chips = h('div', { class: 'chips' });
-  const folderActions = h('div');
   const list = h('ul', { class: 'cards' });
   const sources = h('div');
   const empty = h('div', { class: 'empty' }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint')));
@@ -36,9 +35,12 @@ export function recipesScreen() {
     const shown = state.data.recipes
       .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
+    const f = folder();
+    // The folder shown is edited by tapping its chip again.
     chips.replaceChildren(...[null, ...groups].map((g) => h('button', {
-      class: 'chip', 'aria-pressed': String(shelf.group === g), onclick: () => { shelf.group = g; draw(); },
-    }, g === null ? t('recipes.all') : groupName(g))),
+      class: 'chip', 'aria-pressed': String(shelf.group === g),
+      onclick: () => (f && g === f.id ? editFolder(f) : (shelf.group = g, draw())),
+    }, g === null ? t('recipes.all') : groupName(g), f && g === f.id && icon('pencil', 16))),
     h('button', {
       class: 'chip dashed', 'aria-label': t('recipes.new_folder'),
       onclick: async () => {
@@ -48,17 +50,6 @@ export function recipesScreen() {
         change({ entity: 'folders', entity_id: shelf.group, fields: { name: r.value } });
       },
     }, icon('plus', 18)));
-    const f = folder();
-    folderActions.replaceChildren(f ? h('button', {
-      class: 'pill',
-      onclick: async () => {
-        const r = await ask({ title: t('recipes.edit_folder'), value: f.name, del: t('action.delete') });
-        if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: f.id, fields: { name: r.value } });
-        if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${f.name}`, detail: t('recipes.delete_folder') })) {
-          change({ entity: 'folders', entity_id: f.id, delete: true });
-        }
-      },
-    }, t('recipes.edit_folder')) : '');
     const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
     staplesCard.hidden = staples === 0;
     staplesCount.textContent = tn('staples.count', staples);
@@ -103,9 +94,17 @@ export function recipesScreen() {
     h('h1', {}, t('recipes.title')),
     staplesCard,
     h('label', { class: 'search' }, icon('search', 18), input),
-    chips, folderActions, list, empty, sources);
+    chips, list, empty, sources);
   screen.refresh = draw;
   return screen;
+}
+
+async function editFolder(f) {
+  const r = await ask({ title: t('recipes.edit_folder'), value: f.name, del: t('action.delete') });
+  if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: f.id, fields: { name: r.value } });
+  if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${f.name}`, detail: t('recipes.delete_folder') })) {
+    change({ entity: 'folders', entity_id: f.id, delete: true });
+  }
 }
 
 // addLink adds the recipe at a link, into the folder shown. A recipe site's address adds all its recipes, which only

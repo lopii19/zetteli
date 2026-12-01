@@ -159,7 +159,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   display: inline-flex;
   align-items: center;
 }
-.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); gap: 6px; }
 .chip.dashed { width: 38px; padding: 0; justify-content: center; background: none; border: 1.5px dashed var(--strong-line); color: var(--accent-ink); }
 
 .status { margin: -4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }

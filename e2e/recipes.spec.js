@@ -207,12 +207,12 @@ test('a recipe goes into a folder, which is renamed, and back to its book when t
   await page.getByRole('button', { name: 'Gäste' }).click();
   await expect(page.locator('.result')).toHaveText([/Paella/]);
 
-  await page.getByRole('button', { name: 'Ordner bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Gäste' }).click();
   await page.getByRole('textbox', { name: 'Ordner bearbeiten' }).fill('Besuch');
   await page.getByRole('button', { name: 'Speichern' }).click();
   await expect(page.getByRole('button', { name: 'Besuch' })).toHaveAttribute('aria-pressed', 'true');
 
-  await page.getByRole('button', { name: 'Ordner bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Besuch' }).click();
   await page.getByRole('button', { name: 'Löschen' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByRole('button', { name: 'Besuch' })).toHaveCount(0);
