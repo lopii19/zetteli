@@ -1,6 +1,7 @@
 // The list in the view of a store, or of all stores: checking off, and "Done shopping".
 
 import { composer } from './add.js';
+import { itemSheet } from './item.js';
 import { doneShopping, groups, isChecked, prices } from './model.js';
 import { formatAmount, h, icon, locale, money, nav, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store } from './state.js';
@@ -15,7 +16,8 @@ export function listScreen(arg, kept) {
   const cart = pricing.total(checked, view);
   const amount = (s) => s.total > 0 && money(s.total, s.currency);
   const open = gs.map((g) => ({ ...g, entries: g.entries.filter((e) => !isChecked(e.item)) })).filter((g) => g.entries.length);
-  const rows = (entries) => h('ul', { class: 'card rows items' }, entries.map((e) => row(e, pricing, view)));
+  const rows = (entries) => h('ul', { class: 'card rows items' }, entries.map((e) => row(e, pricing, view, kept)));
+  const shown = visible.find((e) => e.item.id === kept.item);
 
   return h('div', { class: 'screen list' },
     nav('list', state.household),
@@ -42,7 +44,8 @@ export function listScreen(arg, kept) {
         : t('list.vat_ok'))),
     composer(kept, checked.length > 0 && h('button', {
       type: 'button', class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length),
-    }, t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length))));
+    }, t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length))),
+    shown && itemSheet(shown.item, shown.product, kept));
 }
 
 // since is when the phone last reached the server: the time today, else the day and the time.
@@ -70,11 +73,11 @@ function status(holds) {
     state.signedOut && [' · ', h('a', { href: '/login' }, t('nav.login'))]);
 }
 
-function row({ item, product }, pricing, view) {
+function row({ item, product }, pricing, view, kept) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
   const li = h('li', { class: [checked && 'checked', item.id === out && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
-    h('a', { class: 'label', href: `#/item/${item.id}` },
+    h('button', { class: 'label', 'aria-label': [product.name, sub].filter(Boolean).join(', '), onclick: () => { kept.item = item.id; render(); } },
       h('span', { class: 'text' }, h('span', { class: 'name' }, product.name), sub && h('span', { class: 'sub' }, sub)),
       price(pricing.shown(item, product, view))),
     h('button', {

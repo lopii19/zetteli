@@ -1,74 +1,112 @@
-// One product: an item of the list, with its amount and note, or a product opened from the settings, which can be
-// deleted there entirely. Its name, category, stores and prices, and the details seldom changed: package, staple and
-// VAT. Changes save at once.
+// An item of the list, in a sheet over it: its amount, its note and what it costs today. And a product's own page: its
+// name, category, stores and prices, and the details seldom changed: package, staple and VAT. Changes save at once.
 
 import { prices, units } from './model.js';
 import { formatAmount, h, icon, locale, money, parseNumber, perUnit, sure, t, tn } from './ui.js';
-import { change, state, store } from './state.js';
+import { change, render, state, store } from './state.js';
 
 const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
 // How much − and + change an amount, by its unit.
 const steps = { g: 100, ml: 100, kg: 0.5, l: 0.5 };
 
-export function itemScreen(id, kept) {
-  const item = state.data.items.find((i) => i.id === id);
-  const product = item && state.data.products.find((p) => p.id === item.product_id);
-  if (!product) {
-    location.replace('#/');
-    return h('div');
-  }
-  return productPage(product, item, kept);
+const date = (iso) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+const unitSelect = (attrs, value, all = units) => h('select', attrs,
+  all.map((u) => h('option', { value: u, selected: u === value }, u ? t(`unit.${u}`) : '–')));
+
+// itemSheet rises over the list for the item tapped. The list keeps which item it is, and the store a price is
+// entered for: the store of the list's view at first, else the one with the product's latest price.
+export function itemSheet(item, product, kept) {
+  const save = (fields) => change({ entity: 'items', entity_id: item.id, fields });
+  const close = () => {
+    kept.item = kept.priceStore = null;
+    render();
+  };
+  const bump = (d) => {
+    const next = Math.round(((item.amount ?? 0) + d * (steps[item.unit] ?? 1)) * 100) / 100;
+    save({ amount: next > 0 ? next : null });
+  };
+  const p = prices(state.data, state.household.currency);
+  const stores = state.data.stores;
+  const at = stores.find((s) => s.id === kept.priceStore) ?? store() ?? stores.find((s) => p.at(product, s)) ?? stores[0];
+  const last = at && p.at(product, at);
+  const unit = last && p.comparable(last, product);
+  const sold = stores.filter((s) => product.store_ids.includes(s.id)).map((s) => s.name);
+  // record keeps what the product costs today at the store. The first price sets the product's usual package.
+  const record = (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const [value, size] = [parseNumber(f.price.value), parseNumber(f.size.value)];
+    if (value == null || value < 0 || !(size > 0)) return;
+    const changes = [{ entity: 'prices', entity_id: crypto.randomUUID(),
+      fields: { product_id: product.id, store_id: at.id, price: value, package_amount: size, package_unit: f.unit.value, source: 'entered', at: new Date().toISOString() } }];
+    if (product.package_amount == null) changes.push({ entity: 'products', entity_id: product.id, fields: { package_amount: size, package_unit: f.unit.value } });
+    f.price.value = '';
+    change(...changes);
+  };
+  return [
+    h('div', { class: 'backdrop', onclick: close }),
+    h('div', { class: 'item-sheet', role: 'dialog', 'aria-label': product.name },
+      h('div', { class: 'sheet-head' },
+        h('div', {},
+          h('h2', {}, product.name),
+          h('span', { class: 'sub' }, [state.data.categories.find((c) => c.id === product.category_id)?.name, sold.join(', ')].filter(Boolean).join(' · '))),
+        h('button', { class: 'pill', onclick: close }, t('action.done'))),
+      h('div', { class: 'stepper-row' },
+        h('button', { class: 'round small', 'aria-label': t('item.less'), onclick: () => bump(-1) }, icon('minus', 18)),
+        h('input', {
+          id: 'amount', type: 'text', inputmode: 'decimal', value: item.amount ?? '', placeholder: '–', 'aria-label': t('field.amount'),
+          onchange: (e) => save({ amount: parseNumber(e.target.value) }),
+        }),
+        unitSelect({ 'aria-label': t('field.unit'), onchange: (e) => save({ unit: e.target.value }) }, item.unit),
+        h('button', { class: 'round small', 'aria-label': t('item.more'), onclick: () => bump(1) }, icon('plus', 18))),
+      h('input', {
+        id: 'note', class: 'note-field', value: item.note, placeholder: t('item.note_placeholder'), 'aria-label': t('field.note'),
+        onchange: (e) => save({ note: e.target.value }),
+      }),
+      at ? h('form', { class: 'price-box', id: 'price-form', onsubmit: record },
+        h('label', { class: 'label' }, t('item.price_at'), ' ',
+          h('select', { onchange: (e) => { kept.priceStore = e.target.value; render(); } }, stores.map((s) => h('option', { value: s.id, selected: s.id === at.id }, s.name)))),
+        h('div', { class: 'price-line' },
+          h('input', {
+            name: 'price', type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('item.price'),
+            placeholder: last ? money(last.price, p.currencyOf(at)) : p.currencyOf(at),
+          }),
+          h('span', {}, t('item.for')),
+          h('input', { name: 'size', type: 'text', inputmode: 'decimal', class: 'size', value: last?.package_amount ?? product.package_amount ?? 1, 'aria-label': t('item.package') }),
+          unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, last?.package_unit || product.package_unit || 'pc', units.filter(Boolean)),
+          h('button', { class: 'round small accent', 'aria-label': t('action.save') }, icon('check', 20))),
+        h('span', { class: 'sub' }, last
+          ? [t('item.last_price', { date: date(last.at) }), unit != null && perUnit(unit, per[last.package_unit])].filter(Boolean).join(' · ')
+          : t('item.no_price')))
+        : h('p', { class: 'hint' }, t('item.no_stores')),
+      h('div', { class: 'sheet-foot' },
+        h('a', { class: 'link', href: `#/product/${product.id}` }, t('item.edit_product')),
+        h('button', { class: 'link danger', onclick: () => { kept.item = null; change({ entity: 'items', entity_id: item.id, delete: true }); } }, t('item.remove')))),
+  ];
 }
 
-export function productScreen(id, kept) {
+export function productScreen(id) {
   const product = state.data.products.find((p) => p.id === id);
   if (!product) {
-    location.replace('#/settings/products');
+    history.back();
     return h('div');
   }
-  return productPage(product, null, kept);
-}
-
-// The screen keeps the store a price is entered for: the store of the list's view at first, then the one last chosen.
-function productPage(product, item, kept) {
-  kept.priceStore ??= store()?.id ?? null;
-  const save = (fields) => change({ entity: 'items', entity_id: item.id, fields });
   const saveProduct = (fields) => change({ entity: 'products', entity_id: product.id, fields });
-  const unitSelect = (attrs, value) => h('select', attrs,
-    units.map((u) => h('option', { value: u, selected: u === value }, u ? t(`unit.${u}`) : '–')));
   const chosen = new Set(product.store_ids);
   const storeNames = state.data.stores.filter((s) => chosen.has(s.id)).map((s) => s.name);
   const category = state.data.categories.find((c) => c.id === product.category_id);
   const refund = state.data.stores.some((s) => s.vat_refund);
 
-  const topbar = item
-    ? h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title')),
-      h('button', {
-        class: 'round danger', 'aria-label': t('item.remove'),
-        onclick: () => {
-          location.hash = '#/';
-          change({ entity: 'items', entity_id: item.id, delete: true });
-        },
-      }, icon('trash', 20)))
-    : h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/settings/products' }, icon('back', 22), t('products.title')),
+  return h('div', { class: 'screen item' },
+    h('div', { class: 'topbar' },
+      h('button', { class: 'pill back', onclick: () => history.back() }, icon('back', 22), t('action.back')),
       h('button', {
         class: 'round danger', 'aria-label': t('products.delete'),
         onclick: async () => {
           if (!await sure({ title: `${t('action.delete')}: ${product.name}`, detail: t('products.delete_detail') })) return;
-          location.hash = '#/settings/products';
           change({ entity: 'products', entity_id: product.id, delete: true });
         },
-      }, icon('trash', 20)));
-
-  const bump = (d) => {
-    const next = Math.round(((item.amount ?? 0) + d * (steps[item.unit] ?? 1)) * 100) / 100;
-    save({ amount: next > 0 ? next : null });
-  };
-
-  return h('div', { class: 'screen item' },
-    topbar,
+      }, icon('trash', 20))),
     h('header', { class: 'product-head' },
       h('input', {
         class: 'name-field', value: product.name, required: true, 'aria-label': t('item.name'),
@@ -78,20 +116,7 @@ function productPage(product, item, kept) {
         h('select', { 'aria-label': t('field.category'), onchange: (e) => saveProduct({ category_id: e.target.value }) },
           state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id }, c.name))),
         icon('down', 14))),
-    item && h('div', { class: 'tiles one' },
-      h('div', { class: 'tile' },
-        h('label', { class: 'label', for: 'amount' }, t('field.amount')),
-        h('div', { class: 'stepper-row' },
-          h('button', { class: 'round small', 'aria-label': t('item.less'), onclick: () => bump(-1) }, icon('minus', 18)),
-          h('input', {
-            id: 'amount', type: 'text', inputmode: 'decimal', value: item.amount ?? '', placeholder: '–', class: 'amount',
-            onchange: (e) => save({ amount: parseNumber(e.target.value) }),
-          }),
-          unitSelect({ 'aria-label': t('field.unit'), onchange: (e) => save({ unit: e.target.value }) }, item.unit),
-          h('button', { class: 'round small', 'aria-label': t('item.more'), onclick: () => bump(1) }, icon('plus', 18)))),
-      h('label', { class: 'tile' }, h('span', { class: 'label' }, t('field.note')),
-        h('input', { class: 'note-field', value: item.note, placeholder: t('item.note_placeholder'), onchange: (e) => save({ note: e.target.value }) }))),
-    priceTiles(product, kept),
+    latestPrices(product),
     state.data.stores.length > 0 && h('section', {},
       h('h2', {}, t('item.stores')),
       h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('item.stores') },
@@ -122,78 +147,23 @@ function productPage(product, item, kept) {
     priceHistory(product));
 }
 
-const date = (iso) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-
-// priceTiles are the latest price of each store, the cheapest by unit price first, then the stores without one, and
-// the tile that enters today's price.
-function priceTiles(product, kept) {
-  if (state.data.stores.length === 0) return h('section', {}, h('h2', {}, t('item.prices_title')), h('p', { class: 'hint' }, t('item.no_stores')));
+// latestPrices are the latest price of each store, the cheapest by unit price first. A price is entered on the list.
+function latestPrices(product) {
   const p = prices(state.data, state.household.currency);
   const latest = state.data.stores
     .map((s) => ({ store: s, row: p.at(product, s) }))
     .filter((x) => x.row)
     .map((x) => ({ ...x, unit: p.comparable(x.row, product) }))
     .sort((a, b) => (a.unit ?? Infinity) - (b.unit ?? Infinity));
-  const priced = new Set(latest.map((x) => x.store.id));
-  const sold = (s) => product.store_ids.length === 0 || product.store_ids.includes(s.id);
   return h('section', {},
     h('h2', {}, t('item.prices', { currency: state.household.currency })),
-    h('div', { class: 'price-tiles' },
-      latest.map((x, i) => h('div', { class: i === 0 && latest.length > 1 ? 'price-row cheapest' : 'price-row' },
-        h('span', { class: 'store' }, x.store.name, i === 0 && latest.length > 1 && h('span', { class: 'badge' }, t('item.cheapest'))),
-        h('span', { class: 'amount' }, money(x.row.price, p.currencyOf(x.store))),
+    latest.length === 0 && h('p', { class: 'hint' }, t('item.no_price')),
+    latest.length > 0 && h('ul', { class: 'card rows' }, latest.map((x, i) => h('li', { class: 'row-field price-row' },
+      h('span', { class: 'grow' },
+        h('span', { class: 'store' }, x.store.name, i === 0 && latest.length > 1 && h('span', { class: 'tag on_list' }, t('item.cheapest'))),
         h('span', { class: 'sub' }, [x.unit != null && perUnit(x.unit, per[x.row.package_unit]), date(x.row.at),
-          x.store.vat_refund && t('item.without_vat')].filter(Boolean).join(' · ')))),
-      state.data.stores.filter((s) => sold(s) && !priced.has(s.id)).map((s) => h('div', { class: 'price-row none' },
-        h('span', { class: 'store' }, s.name), h('span', { class: 'amount' }, '–'), h('span', { class: 'sub' }, t('item.no_price')))),
-      h('button', { class: 'price-add', onclick: () => priceSheet(product, kept) }, icon('plus', 16), t('item.price_today'))));
-}
-
-// priceSheet enters what the product costs today at a store.
-function priceSheet(product, kept) {
-  const p = prices(state.data, state.household.currency);
-  const stores = state.data.stores;
-  let at = stores.find((s) => s.id === kept.priceStore) ?? stores[0];
-  const last = p.at(product, at);
-  const price = h('input', { id: 'price', type: 'text', inputmode: 'decimal', required: true, autocomplete: 'off', placeholder: p.currencyOf(at) });
-  const amount = h('input', { id: 'price-amount', type: 'text', inputmode: 'decimal', value: last?.package_amount ?? product.package_amount ?? 1, class: 'amount' });
-  const unit = h('select', { 'aria-label': t('item.package_unit') },
-    units.filter(Boolean).map((u) => h('option', { value: u, selected: u === (last?.package_unit || product.package_unit || 'pc') }, t(`unit.${u}`))));
-  const dialog = h('dialog', { class: 'sheet price-sheet' },
-    h('form', {
-      onsubmit: (e) => {
-        e.preventDefault();
-        const value = parseNumber(price.value);
-        const size = parseNumber(amount.value);
-        if (value == null || value < 0 || !(size > 0)) return;
-        const changes = [{ entity: 'prices', entity_id: crypto.randomUUID(),
-          fields: { product_id: product.id, store_id: at.id, price: value, package_amount: size, package_unit: unit.value, source: 'entered', at: new Date().toISOString() } }];
-        // The first price sets the product's usual package.
-        if (product.package_amount == null) changes.push({ entity: 'products', entity_id: product.id, fields: { package_amount: size, package_unit: unit.value } });
-        dialog.close();
-        change(...changes);
-      },
-    },
-    h('div', { class: 'sheet-head' },
-      h('h2', {}, t('item.price_today')),
-      h('button', { type: 'button', class: 'link', onclick: () => dialog.close() }, t('action.cancel'))),
-    h('div', { class: 'rows' },
-      h('div', { class: 'row-field' }, h('label', { for: 'price-store' }, t('item.price_at')),
-        h('select', {
-          id: 'price-store',
-          onchange: (e) => {
-            at = stores.find((s) => s.id === e.target.value);
-            kept.priceStore = at.id;
-            price.placeholder = p.currencyOf(at);
-          },
-        }, stores.map((s) => h('option', { value: s.id, selected: s.id === at.id }, s.name)))),
-      h('div', { class: 'row-field' }, h('label', { for: 'price' }, t('item.price')), price),
-      h('div', { class: 'row-field' }, h('label', { for: 'price-amount' }, t('item.for')), h('span', { class: 'inputs' }, amount, unit))),
-    h('div', { class: 'buttons' }, h('button', { class: 'primary grow' }, t('action.save')))));
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
-  price.focus();
+          x.store.vat_refund && t('item.without_vat')].filter(Boolean).join(' · '))),
+      h('span', { class: 'amount' }, money(x.row.price, p.currencyOf(x.store)))))));
 }
 
 // priceHistory is every price recorded, to take back a wrong one.

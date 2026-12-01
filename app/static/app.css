@@ -192,7 +192,6 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   transition: transform 0.2s ease-out;
 }
 .items li.sliding { transition: none; }
-.items li a { -webkit-user-drag: none; }
 .items li.open { transform: translateX(-96px); }
 .items .remove { position: absolute; top: 0; bottom: 0; left: 100%; width: 96px; border: 0; background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
 .items li.checked .label { opacity: 0.45; }
@@ -232,8 +231,11 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   align-items: center;
   gap: 10px;
   align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
   color: inherit;
-  text-decoration: none;
 }
 .label .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .label .name { font-size: 17px; }
@@ -320,7 +322,7 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 ::view-transition-group(*) { animation-duration: 0.2s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop { animation: none; }
+  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, .item-sheet { animation: none; }
   .items li { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
@@ -494,17 +496,43 @@ td.actions { display: flex; gap: 8px; }
 .stepper-row .round { background: var(--raised); flex: none; }
 .stepper-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: 20px; font-weight: 700; text-align: center; }
 .stepper-row select { height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 16px; }
-.tiles.one { grid-template-columns: minmax(0, 1fr); }
-.note-field { width: 100%; min-width: 0; height: 36px; border: 0; background: none; padding: 0; font-size: 17px; }
-.price-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.price-row { padding: 12px; border-radius: var(--radius); border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; gap: 2px; }
-.price-row.cheapest { border-color: var(--ok); }
-.price-row .store { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
-.price-row .amount { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.price-row.none .amount { color: var(--muted); }
-.price-row .sub { font-size: 12px; color: var(--muted); }
-.price-row .badge { background: none; color: var(--ok); padding: 0; letter-spacing: 0; text-transform: none; font-size: 12px; }
-.price-add { min-height: 76px; border-radius: var(--radius); border: 1.5px dashed var(--strong-line); background: none; color: var(--accent-ink); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.note-field { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 17px; }
+.price-row .grow { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
+.price-row .store { display: flex; align-items: center; gap: 8px; }
+.price-row .amount { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; padding-right: 8px; }
+
+/* The sheet of an item rises over the list: its amount, its note and today's price. */
+.backdrop { position: fixed; inset: 0; z-index: 1; background: rgb(0 0 0 / 0.55); animation: fade 0.2s ease-out; }
+.item-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 18px 20px max(20px, env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: slide-up 0.25s ease-out;
+}
+.item-sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 26px; font-weight: 800; color: var(--text); }
+.item-sheet .pill { background: none; padding: 0 4px; }
+.item-sheet .stepper-row, .price-box { background: var(--raised); border-radius: var(--radius); padding: 6px 8px; }
+.item-sheet .stepper-row .round, .item-sheet .stepper-row select { background: var(--strong-line); }
+.price-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.price-box .label { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.price-box select { height: 36px; border: 0; border-radius: 10px; background: var(--strong-line); padding: 0 8px; font-size: 15px; }
+.price-box .label select { text-transform: none; letter-spacing: 0; color: var(--text); }
+.price-line { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--soft); }
+.price-line input { flex: 1; min-width: 0; height: 44px; border: 1.5px solid var(--accent); border-radius: 10px; background: none; padding: 0 10px; font-size: 20px; font-weight: 700; text-align: right; }
+.price-line .size { flex: none; width: 3.2em; border-color: transparent; background: var(--strong-line); font-size: 16px; font-weight: 400; text-align: center; }
+.price-line select { height: 44px; }
+.sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sheet-foot .link { text-decoration: none; display: inline-flex; align-items: center; }
 .badge { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #000; background: var(--info); border-radius: 6px; padding: 2px 6px; }
 details.more { border-radius: var(--radius); background: var(--card); }
 details.more summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
@@ -513,13 +541,6 @@ details.more .meta { font-size: 14px; font-weight: 400; }
 details.more .rows > * { border-top: 1px solid var(--line); }
 details.more ul { list-style: none; margin: 0; padding: 0 16px 8px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 details.more li { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line); }
-.price-sheet .rows > * + * { border-top: 1px solid var(--line); }
-.price-sheet .row-field { padding: 6px 0; }
-.price-sheet input, .price-sheet select { height: 44px; }
-.price-sheet #price { width: 7em; text-align: right; }
-.price-sheet .amount { width: 4em; text-align: right; }
-.price-sheet .buttons button { height: 50px; border-radius: 25px; font-size: 16px; }
-.price-sheet .buttons .grow { flex: 1; }
 
 /* A switch, as iOS draws one */
 

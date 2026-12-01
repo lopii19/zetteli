@@ -60,13 +60,15 @@ test('a new product gets its category and goes on the list', async ({ page }) =>
 });
 
 test('an item saves its note and stores at once', async ({ page }) => {
-  await page.getByRole('link', { name: /Mozzarella/ }).click();
-  await page.getByLabel('Notiz').fill('bio');
-  await page.getByLabel('Notiz').press('Tab');
+  await item(page, 'Mozzarella').locator('.label').click();
+  const sheet = page.getByRole('dialog', { name: 'Mozzarella' });
+  await sheet.getByLabel('Notiz').fill('bio');
+  await sheet.getByLabel('Notiz').press('Tab');
+  await expect(item(page, 'Mozzarella')).toContainText('200 g · bio');
+  await sheet.getByRole('link', { name: 'Produkt bearbeiten' }).click();
   await page.getByRole('button', { name: 'Migros' }).click();
   await expect(page.getByText('Erscheint bei Migros und unter Alle.')).toBeVisible();
-  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
-  await expect(item(page, 'Mozzarella')).toContainText('200 g · bio');
+  await page.getByRole('button', { name: 'Zurück' }).click();
   await page.getByRole('button', { name: 'Coop' }).click();
   await expect(item(page, 'Mozzarella')).toHaveCount(0);
 });
@@ -117,7 +119,7 @@ test('a row pushed to the left shows Remove, and a tap on the row puts it back',
   };
   await swipe();
   await expect(row).toHaveClass(/open/);
-  await row.getByRole('link').click();
+  await row.locator('.label').click();
   await expect(row).not.toHaveClass(/open/);
   await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Abwaschmittel');
   await swipe();

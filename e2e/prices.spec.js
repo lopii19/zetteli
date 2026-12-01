@@ -9,14 +9,14 @@ test('a price entered while shopping shows on the list, with a hint where anothe
   await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/1[.,]80/);
   await expect(item(page, 'Mehl').locator('.price .hint')).toContainText('Kaufland');
 
-  await page.getByRole('link', { name: /Mehl/ }).click();
-  await expect(page.locator('.price-row').first()).toContainText('Kaufland');
-  await page.getByRole('button', { name: 'Preis von heute' }).click();
-  await expect(page.getByLabel('Heute bei')).toHaveValue(/.+/);
-  await page.getByLabel('Preis', { exact: true }).fill('0.50');
-  await page.getByLabel('Preis', { exact: true }).press('Enter');
+  await item(page, 'Mehl').locator('.label').click();
+  const sheet = page.getByRole('dialog', { name: 'Mehl' });
+  await expect(sheet.getByLabel('Heute bei')).toHaveValue(/.+/);
+  await sheet.getByLabel('Preis', { exact: true }).fill('0.50');
+  await sheet.getByLabel('Preis', { exact: true }).press('Enter');
+  await sheet.getByRole('link', { name: 'Produkt bearbeiten' }).click();
   await expect(page.locator('.price-row').first()).toContainText('Migros');
-  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await page.getByRole('button', { name: 'Zurück' }).click();
   await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/0[.,]50/);
   await expect(item(page, 'Mehl').locator('.price .hint')).toHaveCount(0);
 });
@@ -38,7 +38,8 @@ test('done shopping records the price shown for the store, and the next trip fin
   await page.getByRole('searchbox').fill('Mozzarella');
   await page.getByRole('searchbox').press('Enter');
   await page.getByRole('button', { name: 'Fertig' }).click();
-  await page.getByRole('link', { name: /Mozzarella/ }).click();
+  await item(page, 'Mozzarella').locator('.label').click();
+  await page.getByRole('link', { name: 'Produkt bearbeiten' }).click();
   await page.locator('.history summary').click();
   // Today's, not the seed's from an earlier trip.
   const today = new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'short' });
