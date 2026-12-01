@@ -1,8 +1,8 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
 import { bought, normalize, recipeCost } from './model.js';
-import { api, day, fail, h, icon, locale, money, nav, sure, t, toast, tn, today } from './ui.js';
-import { change, path, render, state, sync } from './state.js';
+import { api, day, fail, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
+import { change, path, render, state, sync, undoable } from './state.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
 export function entryName(entry, recipe) {
@@ -42,7 +42,7 @@ function planAgain(cooked) {
 
 export function cook(entry) {
   const recipe = state.data.recipes.find((r) => r.id === entry.recipe_id);
-  change(
+  undoable(t('plan.cook_name', { name: entryName(entry, recipe) }),
     { entity: 'cooked', entity_id: crypto.randomUUID(), fields: { recipe_id: entry.recipe_id, name: entryName(entry, recipe), date: today() } },
     { entity: 'plan_entries', entity_id: entry.id, delete: true });
 }
@@ -174,7 +174,7 @@ export function historyScreen() {
       h('button', { class: 'icon', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, icon('plus', 18)),
       h('button', {
         class: 'icon', 'aria-label': t('plan.remove_cooked', { name: c.name }),
-        onclick: async () => await sure({ title: t('plan.remove_cooked', { name: c.name }) }) && change({ entity: 'cooked', entity_id: c.id, delete: true }),
+        onclick: () => undoable(t('undo.removed', { name: c.name }), { entity: 'cooked', entity_id: c.id, delete: true }),
       }, icon('trash', 18))))));
 }
 

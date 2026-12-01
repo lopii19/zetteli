@@ -48,7 +48,7 @@ A CRDT library such as Yjs would merge offline edits without any code of ours, b
 
 ## The list while shopping
 
-Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Checked items leave the list in two ways:
+Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Removing something, from an item to a store, asks nothing first: the toast offers to undo it for five seconds, and until then the change stays on the phone, so taking it back never reaches the other phones. Only what the server does at once still asks first: members, recipe sites and households. Checked items leave the list in two ways:
 
 - "Done shopping" ends the trip. The checked items the current view shows leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready. Items someone else checked at another store stay until that person is done.
 - Items still checked are cleared the same way the next morning at 04:00 in the household's time zone, in case nobody tapped the button.

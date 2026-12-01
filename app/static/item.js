@@ -2,8 +2,8 @@
 // name, category, stores and prices, and the details seldom changed: package, staple and VAT. Changes save at once.
 
 import { prices, units } from './model.js';
-import { formatAmount, h, icon, locale, money, parseNumber, perUnit, sure, t, tn } from './ui.js';
-import { change, render, state, store } from './state.js';
+import { formatAmount, h, icon, locale, money, parseNumber, perUnit, t, tn } from './ui.js';
+import { change, render, state, store, undoable } from './state.js';
 
 const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
 // How much − and + change an amount, by its unit.
@@ -81,7 +81,7 @@ export function itemSheet(item, product, kept) {
         : h('p', { class: 'hint' }, t('item.no_stores')),
       h('div', { class: 'sheet-foot' },
         h('a', { class: 'link', href: `#/product/${product.id}` }, t('item.edit_product')),
-        h('button', { class: 'link danger', onclick: () => { kept.item = null; change({ entity: 'items', entity_id: item.id, delete: true }); } }, t('item.remove')))),
+        h('button', { class: 'link danger', onclick: () => { kept.item = null; undoable(t('undo.removed', { name: product.name }), { entity: 'items', entity_id: item.id, delete: true }); } }, t('item.remove')))),
   ];
 }
 
@@ -102,10 +102,7 @@ export function productScreen(id) {
       h('button', { class: 'pill back', onclick: () => history.back() }, icon('back', 22), t('action.back')),
       h('button', {
         class: 'round danger', 'aria-label': t('products.delete'),
-        onclick: async () => {
-          if (!await sure({ title: `${t('action.delete')}: ${product.name}`, detail: t('products.delete_detail') })) return;
-          change({ entity: 'products', entity_id: product.id, delete: true });
-        },
+        onclick: () => undoable(t('undo.deleted', { name: product.name }), { entity: 'products', entity_id: product.id, delete: true }),
       }, icon('trash', 20))),
     h('header', { class: 'product-head' },
       h('input', {
@@ -179,6 +176,6 @@ function priceHistory(product) {
       h('span', {}, money(x.price, p.currencyOf(stores.get(x.store_id)))),
       h('button', {
         class: 'icon', 'aria-label': t('item.delete_price'),
-        onclick: () => change({ entity: 'prices', entity_id: x.id, delete: true }),
+        onclick: () => undoable(t('undo.deleted', { name: money(x.price, p.currencyOf(stores.get(x.store_id))) }), { entity: 'prices', entity_id: x.id, delete: true }),
       }, icon('close', 16))))));
 }

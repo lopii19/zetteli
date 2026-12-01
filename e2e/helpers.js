@@ -10,3 +10,20 @@ export async function signIn(page, name) {
 }
 
 export const item = (page, name) => page.locator('.items li', { hasText: name });
+
+// sent waits until the phone has sent all its changes, also those it holds back while a toast offers to undo them, so
+// that the next test, on a phone of its own, finds them on the server.
+export async function sent(page) {
+  const queued = () => page.evaluate(() => new Promise((resolve) => {
+    const r = indexedDB.open('ration');
+    r.onsuccess = () => {
+      try {
+        const get = r.result.transaction('kv').objectStore('kv').get('household:1');
+        get.onsuccess = () => resolve(get.result?.queue.length ?? 0);
+      } catch {
+        resolve(0);
+      }
+    };
+  }));
+  await expect.poll(queued, { timeout: 10_000 }).toBe(0);
+}

@@ -3,7 +3,7 @@
 import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, recipeCost, scale } from './model.js';
 import { productPicker } from './picker.js';
 import { api, fail, formatAmount, h, icon, locale, money, sure, t, tn, toast } from './ui.js';
-import { change, path, render, state, sync } from './state.js';
+import { change, path, render, state, sync, undoable } from './state.js';
 import { cook, cookedLine, entryName, photo, planRecipe } from './plan.js';
 import { folderChips, noteField } from './recipes.js';
 
@@ -138,23 +138,21 @@ function page(recipe, entry, back, backTitle) {
     recipe && noteField(recipe),
     entry && h('button', {
       class: 'link danger',
-      onclick: async () => {
-        if (!await sure({ title: `${t('entry.delete')}: ${name}` })) return;
+      onclick: () => {
         if (!recipe) location.hash = '#/plan';
-        change({ entity: 'plan_entries', entity_id: entry.id, delete: true });
+        undoable(t('undo.removed', { name }), { entity: 'plan_entries', entity_id: entry.id, delete: true });
       },
     }, t('entry.delete')),
     recipe && !recipe.source_id && h('button', {
       class: 'link danger',
-      onclick: async () => {
-        if (!await sure({ title: `${t('own.delete')}: ${name}`, detail: t('own.delete_confirm') })) return;
+      onclick: () => {
         location.hash = '#/recipes';
-        change({ entity: 'recipes', entity_id: recipe.id, delete: true });
+        undoable(t('undo.deleted', { name }), { entity: 'recipes', entity_id: recipe.id, delete: true });
       },
     }, t('own.delete')),
     h('div', { class: 'bottombar wide' },
       lines.length > 0 && (entry || list) && h('a', { class: 'button primary grow', href: `#/ingredients/${entry ? entry.id : `r:${recipe.id}`}` }, icon('plus', 20), t('entry.to_list')),
-      entry && h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); toast(t('entry.cooked_done')); } }, t('plan.cooked')),
+      entry && h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); } }, t('plan.cooked')),
       recipe && !entry && !list && h('button', { class: 'button primary grow', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))));
 }
 

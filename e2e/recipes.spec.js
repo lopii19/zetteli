@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { item, signIn } from './helpers.js';
+import { item, sent, signIn } from './helpers.js';
 
 test.beforeEach(({ page }) => signIn(page, 'anna'));
+test.afterEach(({ page }) => sent(page));
 
 test('a planned recipe goes on the list, turns ready once bought, and is cooked into the history', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
@@ -182,7 +183,6 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
   await expect(page.locator('.idea-card', { hasText: 'Kartoffelgratin' })).toBeVisible();
   await page.goto('/#/history');
   await page.getByRole('button', { name: 'Aus dem Verlauf entfernen: Beef Stroganoff' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
@@ -199,20 +199,23 @@ test('an own recipe in the plan is edited on its page', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
 });
 
-test('deleting asks first, in a sheet that cancels or deletes', async ({ page }) => {
+test('deleting asks nothing, and the toast takes it back', async ({ page }) => {
   await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
   await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Resteessen');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
-  const sheet = page.getByRole('dialog');
-  await expect(sheet).toContainText('Löschen: Resteessen');
-  await expect(sheet).toContainText('Plan und Verlauf behalten den Namen.');
-  await sheet.getByRole('button', { name: 'Abbrechen' }).click();
-  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Resteessen');
+  await expect(page.locator('.toast span')).toHaveText('Resteessen gelöscht');
+  await expect(page.locator('.recipe', { hasText: 'Resteessen' })).toHaveCount(0);
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.locator('.recipe', { hasText: 'Resteessen' })).toBeVisible();
+
+  // Left alone, the deletion reaches the server once the toast is gone.
+  await page.locator('.recipe', { hasText: 'Resteessen' }).getByRole('link').click();
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
-  await sheet.getByRole('button', { name: 'Löschen' }).click();
-  await expect(page.getByText('Resteessen')).toHaveCount(0);
+  await page.waitForResponse((r) => r.url().endsWith('/ops') && r.ok());
+  await page.reload();
+  await expect(page.locator('.recipe', { hasText: 'Resteessen' })).toHaveCount(0);
 });
 
 test('a recipe goes into a folder made in the settings, which are renamed and deleted there', async ({ page }) => {
@@ -237,7 +240,6 @@ test('a recipe goes into a folder made in the settings, which are renamed and de
   await expect(page.locator('li', { hasText: 'Besuch' })).toContainText('1 Rezept');
   await page.getByRole('button', { name: 'Besuch' }).click();
   await page.getByRole('button', { name: 'Löschen' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByRole('button', { name: 'Besuch' })).toHaveCount(0);
 
   await page.goto('/#/recipes');

@@ -2,7 +2,7 @@
 
 import { categoryOrder, normalize } from './model.js';
 import { api, APIError, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
-import { change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync } from './state.js';
+import { change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -161,9 +161,9 @@ function stores(admin) {
         onclick: async () => {
           const r = await ask({ title: t('settings.rename_store'), value: store.name, del: t('action.delete') });
           if (r.action === 'ok' && r.value) change({ entity: 'stores', entity_id: store.id, fields: { name: r.value } });
-          if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${store.name}`, detail: t('settings.delete_store') })) {
+          if (r.action === 'delete') {
             setView('');
-            change({ entity: 'stores', entity_id: store.id, delete: true });
+            undoable(t('undo.deleted', { name: store.name }), { entity: 'stores', entity_id: store.id, delete: true });
           }
         },
       }, t('settings.rename_store'))));
@@ -236,9 +236,7 @@ function recipeFolders() {
 async function editFolder(f) {
   const r = await ask({ title: t('recipes.edit_folder'), value: f.name, del: t('action.delete') });
   if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: f.id, fields: { name: r.value } });
-  if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${f.name}`, detail: t('recipes.delete_folder') })) {
-    change({ entity: 'folders', entity_id: f.id, delete: true });
-  }
+  if (r.action === 'delete') undoable(t('undo.deleted', { name: f.name }), { entity: 'folders', entity_id: f.id, delete: true });
 }
 
 // sourcesSection lists the recipe sites whose recipes the household sees, to read again or remove. They are added on
@@ -284,7 +282,7 @@ async function editCategory(c) {
   if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: c.id, fields: { name: r.value } });
   // The server refuses a category with products, so the phone says so before.
   if (r.action === 'delete' && state.data.products.some((p) => p.category_id === c.id)) toast(t('error.in_use'), 'error');
-  else if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${c.name}` })) change({ entity: 'categories', entity_id: c.id, delete: true });
+  else if (r.action === 'delete') undoable(t('undo.deleted', { name: c.name }), { entity: 'categories', entity_id: c.id, delete: true });
 }
 
 function membersSection(admin) {

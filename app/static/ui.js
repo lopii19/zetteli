@@ -209,13 +209,14 @@ export function ask({ title, value = '', placeholder = '', ok = t('action.save')
 
 let toastTimer;
 
-// toast shows a short message at the bottom for a few seconds.
-export function toast(text, kind = 'done') {
+// toast shows a short message at the bottom for a few seconds, with a button for action ({label, run}) if given.
+export function toast(text, kind = 'done', action = null, ms = 3500) {
   document.querySelector('.toast')?.remove();
-  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, kind === 'done' && icon('check', 20), h('span', {}, text));
+  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, kind === 'done' && icon('check', 20), h('span', {}, text),
+    action && h('button', { class: 'undo', onclick: () => { el.remove(); action.run(); } }, action.label));
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), 3500);
+  toastTimer = setTimeout(() => el.remove(), ms);
 }
 
 // fail shows why a change was refused.

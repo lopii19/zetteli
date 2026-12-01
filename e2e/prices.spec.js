@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { item, signIn } from './helpers.js';
+import { item, sent, signIn } from './helpers.js';
 
 test.beforeEach(({ page }) => signIn(page, 'anna'));
+test.afterEach(({ page }) => sent(page));
 
 test('a price entered while shopping shows on the list, with a hint where another store is cheaper', async ({ page }) => {
   await page.getByRole('button', { name: 'Migros', exact: true }).click();

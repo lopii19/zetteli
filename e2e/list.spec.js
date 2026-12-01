@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { item, signIn } from './helpers.js';
+import { item, sent, signIn } from './helpers.js';
 
 test.beforeEach(({ page }) => signIn(page, 'anna'));
+test.afterEach(({ page }) => sent(page));
 
 // openSettings opens the stores and their aisles, and waits for them: the settings load the members first, and until
 // then the list and its store buttons show.
@@ -22,7 +23,7 @@ test('a store shows its aisles in order and done shopping takes what was checked
   await page.getByRole('button', { name: 'Abhaken: Zwiebeln rot' }).click();
   await expect(item(page, 'Zwiebeln rot')).toHaveClass(/checked/);
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(page.locator('.toast')).toHaveText('2 gekauft');
+  await expect(page.locator('.toast span')).toHaveText('2 gekauft');
   await expect(item(page, 'Zwiebeln rot')).toHaveCount(0);
   await expect(item(page, 'Tomaten')).toHaveCount(0);
 
@@ -110,6 +111,24 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
   await page.goto('/#/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Migros');
+});
+
+test('done shopping and a removed item are taken back from the toast', async ({ page }) => {
+  await page.getByRole('button', { name: 'Abhaken: Teelichter' }).click();
+  await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  await expect(item(page, 'Teelichter')).toHaveCount(0);
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+
+  await item(page, 'Teelichter').locator('.label').click();
+  await page.getByRole('dialog', { name: 'Teelichter' }).getByRole('button', { name: 'Von der Liste entfernen' }).click();
+  await expect(item(page, 'Teelichter')).toHaveCount(0);
+  await expect(page.locator('.toast span')).toHaveText('Teelichter entfernt');
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(item(page, 'Teelichter')).toBeVisible();
+  // Taken back before it left the phone, so the server never had it: after a reload it is still there.
+  await page.reload();
+  await expect(item(page, 'Teelichter')).toBeVisible();
 });
 
 test('a row pushed to the left shows Remove, and a tap on the row puts it back', async ({ page }) => {

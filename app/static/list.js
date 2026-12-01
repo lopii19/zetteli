@@ -3,8 +3,8 @@
 import { composer } from './add.js';
 import { itemSheet } from './item.js';
 import { doneShopping, groups, isChecked, prices } from './model.js';
-import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn, toast } from './ui.js';
-import { change, RECENT_MS, render, setView, state, store } from './state.js';
+import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn } from './ui.js';
+import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 
 export function listScreen(arg, kept) {
   const view = store();
@@ -91,7 +91,7 @@ function row({ item, product }, pricing, view, kept) {
     h('button', {
       class: 'remove', 'aria-label': `${t('list.remove')}: ${product.name}`,
       onfocus: (e) => swiped(e.target.closest('li'), true),
-      onclick: () => change({ entity: 'items', entity_id: item.id, delete: true }),
+      onclick: () => undoable(t('undo.removed', { name: product.name }), { entity: 'items', entity_id: item.id, delete: true }),
     }, t('list.remove')));
   swipe(li);
   return li;
@@ -165,6 +165,5 @@ function price(s) {
 }
 
 function done(view, n) {
-  change(...doneShopping(state.data, view, state.household.currency));
-  toast(tn('list.bought', n));
+  undoable(tn('list.bought', n), ...doneShopping(state.data, view, state.household.currency));
 }

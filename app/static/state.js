@@ -84,12 +84,36 @@ export function setView(id) {
 // change makes changes on this phone at once and queues them for the server. Each is {entity, entity_id, fields} or
 // {entity, entity_id, delete: true}.
 export function change(...changes) {
+  return queue(changes);
+}
+
+function queue(changes, hold) {
   const at = Date.now();
-  state.queue.push(...changes.map((c) => ({ id: crypto.randomUUID(), at, ...c })));
+  const ops = changes.map((c) => ({ id: crypto.randomUUID(), at, ...c, ...(hold && { hold: at + hold }) }));
+  state.queue.push(...ops);
   show();
   render();
   keep();
   sync();
+  return ops;
+}
+
+// How long a change that can be undone waits on the phone before it goes to the server.
+const HOLD_MS = 5000;
+
+// undoable makes changes as change does and offers to take them back in a toast that says text. Until then they wait on
+// the phone, and so do the changes queued after them: taking them back only drops them from the queue.
+export function undoable(text, ...changes) {
+  const ids = new Set(queue(changes, HOLD_MS).map((o) => o.id));
+  toast(text, 'done', {
+    label: t('action.undo'),
+    run: () => {
+      state.queue = state.queue.filter((o) => !ids.has(o.id));
+      show();
+      render();
+      keep();
+    },
+  }, HOLD_MS);
 }
 
 // reached notes whether the last request reached the server, for the status line.
@@ -123,9 +147,11 @@ async function run() {
   try {
     const before = state.seq;
     let saved = 0;
-    if (state.queue.length) {
-      const sent = state.queue.slice(0, 200);
-      const { refused } = await api('POST', path('/ops'), { ops: sent });
+    const held = state.queue.findIndex((o) => o.hold > Date.now());
+    const ready = held < 0 ? state.queue.length : held;
+    if (ready) {
+      const sent = state.queue.slice(0, Math.min(ready, 200));
+      const { refused } = await api('POST', path('/ops'), { ops: sent.map(({ hold, ...o }) => o) });
       state.queue = state.queue.slice(sent.length);
       if (refused.length) toast(t(refused[0].error), 'error');
       saved = sent.length - refused.length;
@@ -143,6 +169,7 @@ async function run() {
     await keep();
     reached(true);
     render();
+    if (state.queue[0]?.hold) retry = setTimeout(sync, state.queue[0].hold - Date.now());
   } catch (e) {
     reached(false, e);
     if (!state.signedOut) retry = setTimeout(sync, 10_000);
