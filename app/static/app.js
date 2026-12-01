@@ -33,8 +33,11 @@ await loadStrings(state.me?.language || navigator.languages.map((l) => l.slice(0
 
 let shownHash;
 let renders = 0;
+// The screen a view transition is putting in place: a render waits for it, so that it does not show its screen early.
+let switching = null;
 onRender(async () => {
   const mine = ++renders;
+  if (switching) await switching;
   if (!state.me) {
     root.replaceChildren(h('div', { class: 'screen' }, h('h1', {}, t('app.title')), h('p', { class: 'hint' }, t('error.network'))));
     return;
@@ -65,18 +68,27 @@ onRender(async () => {
   if (screen instanceof Promise) screen = await screen;
   // A newer render started while this one waited: it shows what is current.
   if (mine !== renders) return;
-  root.replaceChildren(screen);
-  root.querySelector('[autofocus]')?.focus();
-  // A row of store buttons wider than the screen shows the chosen one.
-  for (const row of root.querySelectorAll('.chips:not(.wrap)')) {
-    const chosen = row.querySelector('[aria-pressed="true"]');
-    if (!chosen) continue;
-    const [c, r] = [chosen.getBoundingClientRect(), row.getBoundingClientRect()];
-    if (c.right > r.right) row.scrollLeft += c.right - r.right + 20;
-    if (c.left < r.left) row.scrollLeft -= r.left - c.left + 20;
+  const show = () => {
+    root.replaceChildren(screen);
+    root.querySelector('[autofocus]')?.focus();
+    // A row of store buttons wider than the screen shows the chosen one.
+    for (const row of root.querySelectorAll('.chips:not(.wrap)')) {
+      const chosen = row.querySelector('[aria-pressed="true"]');
+      if (!chosen) continue;
+      const [c, r] = [chosen.getBoundingClientRect(), row.getBoundingClientRect()];
+      if (c.right > r.right) row.scrollLeft += c.right - r.right + 20;
+      if (c.left < r.left) row.scrollLeft -= r.left - c.left + 20;
+    }
+    // A new screen starts at the top; the same one shown again after a change keeps its place.
+    if (fresh) window.scrollTo(0, 0);
+  };
+  // A new screen fades in and the tab's pill slides over, unless the screen focuses a field: the transition puts it in
+  // place after the tap, and an iPhone shows the keyboard only for a focus within the tap.
+  if (fresh && document.startViewTransition && !screen.querySelector('[autofocus]')) {
+    switching = document.startViewTransition(show).updateCallbackDone.catch(() => {}).finally(() => { switching = null; });
+  } else {
+    show();
   }
-  // A new screen starts at the top; the same one shown again after a change keeps its place.
-  if (fresh) window.scrollTo(0, 0);
 });
 
 const chosen = localStorage.getItem('household');

@@ -215,7 +215,8 @@ export function sortable(list, onEnd) {
 // nav is the bar on top of the main screens: the households, the sections and the household's settings, and below it
 // the household the screen is of.
 export function nav(current, household) {
-  const tab = (name, href, label, glyph) => h('a', { href, 'aria-label': label, 'aria-current': current === name ? 'page' : null }, icon(glyph));
+  const tab = (name, href, label, glyph) => h('a', { href, 'aria-label': label, 'aria-current': current === name ? 'page' : null },
+    current === name && h('span', { class: 'indicator' }), icon(glyph));
   return [
     h('div', { class: 'topbar' },
       h('a', { class: 'round', href: '#/households', 'aria-label': t('households.title') }, icon('home')),

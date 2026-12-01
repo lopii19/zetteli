@@ -329,10 +329,18 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .toast.error { color: var(--danger); }
 
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide-up { from { transform: translateY(100%); } }
+
+dialog.sheet[open] { animation: rise 0.2s ease-out; }
+dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
+dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
+::view-transition-group(*) { animation-duration: 0.2s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast { animation: none; }
+  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop { animation: none; }
   .items li { transition: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
 /* Adding */
@@ -558,8 +566,16 @@ input[role="switch"]:checked::after { left: 22px; }
 /* Navigation between the list and the plan */
 
 nav.tabs { display: flex; gap: 4px; background: var(--card); border-radius: 28px; padding: 4px; }
-nav.tabs a { width: 52px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: var(--text); }
-nav.tabs a[aria-current="page"] { background: var(--strong-line); color: var(--accent-ink); }
+nav.tabs a { position: relative; width: 52px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center; color: var(--text); }
+nav.tabs a[aria-current="page"] { color: var(--accent-ink); }
+/* The pill slides to the tab chosen in the view transition app.js starts. The icons have names of their own, so that
+   they are drawn above it while it moves. */
+nav.tabs .indicator { position: absolute; inset: 0; border-radius: inherit; background: var(--strong-line); view-transition-name: tab; }
+nav.tabs svg { position: relative; }
+nav.tabs a:nth-child(1) svg { view-transition-name: tab-1; }
+nav.tabs a:nth-child(2) svg { view-transition-name: tab-2; }
+nav.tabs a:nth-child(3) svg { view-transition-name: tab-3; }
+nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 
 /* The plan */
 
