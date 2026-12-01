@@ -409,3 +409,31 @@ func TestSourceFollowsItsSite(t *testing.T) {
 		t.Errorf("after deleting the source: %+v", d)
 	}
 }
+
+// TestParseRecipeMicrodata reads a recipe that only microdata marks up, as Swissmilk's pages do.
+func TestParseRecipeMicrodata(t *testing.T) {
+	page := `<html><body><div itemscope itemtype="http://schema.org/Recipe">
+		<span itemprop="name">Kartoffelgratin</span>
+		<meta itemprop="image" content="/uploads/gratin.jpg"><meta itemprop="image" content="https://img.example/other.jpg">
+		<div itemprop="recipeYield">4 Portionen</div>
+		<table><tr itemprop="recipeIngredient"><td><span>800</span><span>
+			g</span></td><th>mehligkochende Kartoffeln</th></tr>
+		<tr itemprop="recipeIngredient"><td>3 dl</td><th>Milch &amp; Rahm</th></tr></table>
+		<meta content="PT70M" itemprop="totalTime">
+		<div itemprop="nutrition" itemscope itemtype="http://www.schema.org/NutritionInformation">Energie:
+			<span itemprop="calories">431</span> kcal</div>
+		<div itemprop="video" itemscope itemtype="http://schema.org/VideoObject"><meta itemprop="name" content="Video"></div>
+	</div></body></html>`
+	base, _ := url.Parse("https://www.swissmilk.ch/de/rezepte/gratin/")
+	r, err := parseRecipe([]byte(page), base)
+	if err != nil || r.Name != "Kartoffelgratin" || r.Yield != "4 Portionen" || *r.Portions != 4 || *r.Minutes != 70 ||
+		r.Nutrition["kcal"] != 431 || r.Image != "https://www.swissmilk.ch/uploads/gratin.jpg" ||
+		!slices.Equal(r.Ingredients, []string{"800 g mehligkochende Kartoffeln", "3 dl Milch & Rahm"}) {
+		t.Errorf("%v %+v", err, r)
+	}
+	for in, want := range map[string]int{"1 hour": 60, "1 hr 15 mins": 75, "45 Minuten": 45, "1 Std. 30 Min.": 90, "PT1H5M": 65} {
+		if got := minutes(in); got == nil || *got != want {
+			t.Errorf("minutes(%q) = %v, want %d", in, got, want)
+		}
+	}
+}

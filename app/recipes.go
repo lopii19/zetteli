@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	xhtml "golang.org/x/net/html"
 )
 
 var (
@@ -91,6 +93,8 @@ var (
 	baseHref = regexp.MustCompile(`(?is)<base[^>]*href\s*=\s*["']([^"']+)["']`)
 	number   = regexp.MustCompile(`\d+(?:[.,]\d+)?`)
 	duration = regexp.MustCompile(`^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?`)
+	// ponytail: hours and minutes in English and German only; add a language when a site writes its times in it.
+	durationWords = regexp.MustCompile(`(?i)(\d+)\s*(hours?|hrs?|h|stunden?|std|minutes?|mins?|minuten|m)\b`)
 )
 
 // parseRecipe reads the first schema.org Recipe in the JSON-LD of a page, with its image's address made whole
@@ -111,7 +115,99 @@ func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
 			return readRecipe(node, v, base), nil
 		}
 	}
+	if node := microdataRecipe(page); node != nil {
+		return readRecipe(node, node, base), nil
+	}
 	return nil, errNoRecipe
+}
+
+// microdataRecipe is the first schema.org Recipe in the page's microdata, as Swissmilk marks its recipes up, read
+// into the shape of a JSON-LD node.
+func microdataRecipe(page []byte) map[string]any {
+	doc, err := xhtml.Parse(bytes.NewReader(page))
+	if err != nil {
+		return nil
+	}
+	for n := range doc.Descendants() {
+		if _, scope := attr(n, "itemscope"); scope && slices.ContainsFunc(strings.Fields(attrValue(n, "itemtype")), func(t string) bool {
+			return strings.HasSuffix(t, "schema.org/Recipe")
+		}) {
+			return microdataItem(n)
+		}
+	}
+	return nil
+}
+
+// microdataItem reads the properties of the item at n: a nested item as a node of its own, a property given more
+// than once as a list.
+func microdataItem(n *xhtml.Node) map[string]any {
+	props := map[string]any{}
+	var walk func(*xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		for c := range n.ChildNodes() {
+			if c.Type != xhtml.ElementNode {
+				continue
+			}
+			_, scope := attr(c, "itemscope")
+			if names := strings.Fields(attrValue(c, "itemprop")); len(names) > 0 {
+				var v any
+				if scope {
+					v = microdataItem(c)
+				} else {
+					v = microdataValue(c)
+				}
+				for _, name := range names {
+					switch old := props[name].(type) {
+					case nil:
+						props[name] = v
+					case []any:
+						props[name] = append(old, v)
+					default:
+						props[name] = []any{old, v}
+					}
+				}
+			}
+			if !scope {
+				walk(c)
+			}
+		}
+	}
+	walk(n)
+	return props
+}
+
+// microdataValue is the value of a property that is not an item: an attribute for the elements that carry it in one,
+// their text for the others.
+func microdataValue(n *xhtml.Node) string {
+	for _, a := range []struct{ tags, key string }{
+		{"meta", "content"}, {"a link area", "href"}, {"img audio video source iframe embed", "src"}, {"object", "data"},
+		{"data meter", "value"}, {"time", "datetime"},
+	} {
+		if v, ok := attr(n, a.key); ok && slices.Contains(strings.Fields(a.tags), n.Data) {
+			return v
+		}
+	}
+	var words []string
+	for d := range n.Descendants() {
+		if d.Type == xhtml.TextNode {
+			words = append(words, strings.Fields(d.Data)...)
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+func attr(n *xhtml.Node, key string) (string, bool) {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val, true
+		}
+	}
+	return "", false
+}
+
+func attrValue(n *xhtml.Node, key string) string {
+	v, _ := attr(n, key)
+	return v
 }
 
 // findRecipe is the node of type Recipe in a JSON-LD document: itself, in a list, or in its @graph.
@@ -208,7 +304,10 @@ func readRecipe(node map[string]any, doc any, base *url.URL) *recipe {
 		}
 	}
 
-	ingredients, _ := node["recipeIngredient"].([]any)
+	ingredients, ok := node["recipeIngredient"].([]any)
+	if !ok {
+		ingredients = []any{node["recipeIngredient"]}
+	}
 	for _, x := range ingredients {
 		if s := text(x); s != "" {
 			r.Ingredients = append(r.Ingredients, s)
@@ -247,11 +346,25 @@ func firstNumber(s string) *float64 {
 	return &n
 }
 
-// minutes reads an ISO 8601 duration such as PT1H5M.
+// minutes reads an ISO 8601 duration such as PT1H5M, or one in words such as "1 hour 5 mins", as Bon Appétit and
+// Epicurious write theirs.
 func minutes(iso string) *int {
 	m := duration.FindStringSubmatch(iso)
 	if m == nil || m[0] == "P" || m[0] == "PT" {
-		return nil
+		parts := durationWords.FindAllStringSubmatch(iso, -1)
+		if parts == nil {
+			return nil
+		}
+		total := 0
+		for _, p := range parts {
+			n, _ := strconv.Atoi(p[1])
+			if strings.HasPrefix(strings.ToLower(p[2]), "m") {
+				total += n
+			} else {
+				total += n * 60
+			}
+		}
+		return &total
 	}
 	total := 0
 	for i, per := range []int{24 * 60, 60, 1} {
