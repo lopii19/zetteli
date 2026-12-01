@@ -7,9 +7,10 @@ import { change, chooseHousehold, listed, path, refreshMe, render, setView, stat
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
 
-export async function settingsScreen(arg, { fresh }) {
+export async function settingsScreen(arg, kept) {
   const admin = state.household.role === 'admin';
-  if (fresh || !members) members = await api('GET', path('/members')).catch(() => null);
+  if (!kept.asked || !members) members = await api('GET', path('/members')).catch(() => null);
+  kept.asked = true;
   const pages = {
     stores: () => [t('settings.stores_aisles'), stores(admin)],
     categories: () => [t('settings.categories'), categories(admin), admin && staples()],
@@ -94,25 +95,19 @@ let productQuery = '';
 
 // products lists every product of the household, to open one and change or delete it.
 function products() {
-  const list = h('ul', { class: 'card nav-rows' });
   const onList = new Set(state.data.items.filter((i) => !i.checked_at).map((i) => i.product_id));
   const categoryNames = new Map(state.data.categories.map((c) => [c.id, c.name]));
-  const draw = () => {
-    const q = normalize(productQuery);
-    const shown = state.data.products.filter((p) => !q || normalize(p.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-    list.replaceChildren(...shown.map((p) => h('li', {}, h('a', { href: `#/product/${p.id}` },
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name),
-        h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
-      icon('chevron', 16)))));
-    list.hidden = shown.length === 0;
-  };
-  draw();
+  const q = normalize(productQuery);
+  const shown = state.data.products.filter((p) => !q || normalize(p.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   return [
     h('label', { class: 'search' }, icon('search', 18), h('input', {
       type: 'search', autocomplete: 'off', placeholder: t('products.search'), 'aria-label': t('products.search'), value: productQuery,
-      oninput: (e) => { productQuery = e.target.value; draw(); },
+      oninput: (e) => { productQuery = e.target.value; render(); },
     })),
-    list,
+    h('ul', { class: 'card nav-rows', hidden: shown.length === 0 }, shown.map((p) => h('li', {}, h('a', { href: `#/product/${p.id}` },
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name),
+        h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
+      icon('chevron', 16))))),
     state.data.products.length === 0 && h('p', { class: 'hint' }, t('products.empty')),
   ];
 }
@@ -130,13 +125,12 @@ function stores(admin) {
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
     saveOrder(ids);
   };
-  const list = h('ol', { class: 'card order' }, order.map((c, i) => h('li', { 'data-id': c.id },
+  const list = h('ol', { class: 'card order', onpointerdown: admin && sortable(saveOrder) }, order.map((c, i) => h('li', { 'data-id': c.id },
     admin && h('span', { class: 'handle', 'aria-hidden': 'true' }, icon('grip', 18)),
     h('span', { class: 'pos' }, i + 1),
     h('span', { class: 'name' }, c.name),
     admin && h('button', { class: 'icon', disabled: i === 0, 'aria-label': t('settings.up', { name: c.name }), onclick: () => move(i, -1) }, icon('up', 18)),
     admin && h('button', { class: 'icon', disabled: i === order.length - 1, 'aria-label': t('settings.down', { name: c.name }), onclick: () => move(i, 1) }, icon('down', 18)))));
-  if (admin) sortable(list, saveOrder);
 
   return h('section', { class: 'stack-l' },
     h('h2', {}, t('settings.stores')),
@@ -306,8 +300,6 @@ function membersSection(admin) {
   };
   const roleSelect = (attrs, role) => h('select', attrs,
     ['member', 'admin'].map((r) => h('option', { value: r, selected: r === role }, t(`role.${r}`))));
-  const login = h('input', { name: 'login', required: true, autocomplete: 'off', placeholder: t('field.login_name'), 'aria-label': t('field.login_name') });
-  const role = roleSelect({ 'aria-label': t('field.role') }, 'member');
   return h('section', {},
     h('h2', {}, t('members.title')),
     h('ul', { class: 'card rows' }, members.map((m) => h('li', { class: 'row-field' },
@@ -323,9 +315,10 @@ function membersSection(admin) {
       class: 'inline',
       onsubmit: (e) => {
         e.preventDefault();
-        save('POST', '/members', { login: login.value, role: role.value });
+        save('POST', '/members', Object.fromEntries(new FormData(e.target)));
       },
-    }, login, role, h('button', { class: 'primary' }, t('action.add'))));
+    }, h('input', { name: 'login', required: true, autocomplete: 'off', placeholder: t('field.login_name'), 'aria-label': t('field.login_name') }),
+    roleSelect({ name: 'role', 'aria-label': t('field.role') }, 'member'), h('button', { class: 'primary' }, t('action.add'))));
 }
 
 // The accents a phone can choose; app.css has their shades.

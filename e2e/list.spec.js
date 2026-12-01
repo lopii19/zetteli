@@ -108,9 +108,9 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
 test('a row pushed to the left shows Remove, and a tap on the row puts it back', async ({ page }) => {
   const row = item(page, 'Abwaschmittel');
   const swipe = async () => {
-    await row.scrollIntoViewIfNeeded();
+    // hover waits until the row takes the pointer: while a new screen fades in, it does not.
+    await row.hover();
     const box = await row.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 10 });
     await page.mouse.up();

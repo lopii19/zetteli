@@ -10,7 +10,7 @@ import { historyScreen, planScreen } from './plan.js';
 import { recipeScreen, recipesScreen, staplesScreen } from './recipes.js';
 import { receiptScreen, receiptsScreen } from './receipts.js';
 import { householdsScreen, settingsScreen } from './settings.js';
-import { api, APIError, h, languages, loadStrings, t } from './ui.js';
+import { api, APIError, h, languages, loadStrings, morph, t } from './ui.js';
 import { chooseHousehold, listed, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
@@ -32,6 +32,8 @@ try {
 await loadStrings(state.me?.language || navigator.languages.map((l) => l.slice(0, 2)).find((l) => l in languages) || 'de');
 
 let shownHash;
+// What the screen shown keeps while it is: a search, a sheet's choices. A screen is built anew for every change.
+let kept = {};
 let renders = 0;
 // The screen a view transition is putting in place: a render waits for it, so that it does not show its screen early.
 let switching = null;
@@ -52,22 +54,21 @@ onRender(async () => {
     return;
   }
   const fresh = shownHash !== location.hash;
-  const current = root.firstElementChild;
-  // The same screen shown again after a change updates in place when it can, and waits while a field is being
-  // typed in, so that a change from another phone takes nothing away.
-  if (!fresh && current?.refresh) {
-    current.refresh();
-    return;
-  }
-  if (!fresh && root.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]), textarea')) return;
+  if (fresh) kept = {};
   const [, name = '', arg] = location.hash.split('/');
   shownHash = location.hash;
   // A screen that needs no request renders at once, so a tap that opens it can focus its field: an iPhone shows the
   // keyboard only for a focus within the tap.
-  let screen = (screens[name] ?? listScreen)(arg, { fresh });
+  let screen = (screens[name] ?? listScreen)(arg, kept);
   if (screen instanceof Promise) screen = await screen;
   // A newer render started while this one waited: it shows what is current.
   if (mine !== renders) return;
+  // The same screen shown again after a change updates in place, so that a change from another phone takes nothing
+  // away from what is being typed.
+  if (!fresh && root.firstElementChild?.classList.contains('screen')) {
+    morph(root.firstElementChild, screen);
+    return;
+  }
   const show = () => {
     root.replaceChildren(screen);
     root.querySelector('[autofocus]')?.focus();

@@ -78,7 +78,7 @@ function status() {
 function row({ item, product }, pricing, view) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
-  const li = h('li', { class: checked ? 'checked' : '' },
+  const li = h('li', { class: [checked && 'checked', item.id === out && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
     h('a', { class: 'label', href: `#/item/${item.id}` },
       h('span', { class: 'text' },
         h('span', { class: 'name' }, product.name),
@@ -96,22 +96,21 @@ function row({ item, product }, pricing, view) {
     }, h('span', { class: 'circle' })),
     h('button', {
       class: 'remove', 'aria-label': `${t('list.remove')}: ${product.name}`,
-      onfocus: () => swiped(li, true),
+      onfocus: (e) => swiped(e.target.closest('li'), true),
       onclick: () => change({ entity: 'items', entity_id: item.id, delete: true }),
     }, t('list.remove')));
   swipe(li);
   return li;
 }
 
-// The row whose Remove button is out: one at a time, as on iOS.
-let open = null;
+// The item whose Remove button is out: one at a time, as on iOS.
+let out = null;
 
 // swiped slides a row to show its Remove button, or back.
-function swiped(li, out) {
-  if (out && open !== li) swiped(open, false);
-  li?.classList.toggle('open', out);
-  if (li) li.style.transform = '';
-  open = out ? li : open === li ? null : open;
+function swiped(li, show) {
+  out = show ? li.dataset.id : null;
+  for (const row of document.querySelectorAll('.items li')) row.classList.toggle('open', row.dataset.id === out);
+  li.style.transform = '';
 }
 
 // swipe lets a row be pushed to the left to bring out its Remove button. A tap on the row while it is out puts it
@@ -123,7 +122,7 @@ function swipe(li) {
   let sliding = false;
   li.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.remove')) return;
-    start = { x: e.clientX, y: e.clientY, base: open === li ? -width : 0 };
+    start = { x: e.clientX, y: e.clientY, base: li.classList.contains('open') ? -width : 0 };
     sliding = false;
   });
   li.addEventListener('pointermove', (e) => {
@@ -148,7 +147,7 @@ function swipe(li) {
   // The click that ends a swipe, or taps a row that is out, does nothing else.
   li.addEventListener('click', (e) => {
     if (e.target.closest('.remove')) return;
-    if (!sliding && open !== li) return;
+    if (!sliding && !li.classList.contains('open')) return;
     e.preventDefault();
     e.stopPropagation();
     if (!sliding) swiped(li, false);

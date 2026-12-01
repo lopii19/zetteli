@@ -2,32 +2,30 @@
 
 import { suggestions } from './model.js';
 import { h, t } from './ui.js';
-import { change, state } from './state.js';
+import { change, render, state } from './state.js';
 
-// productPicker searches the products from name on. onChoose gets the product, or null for none when noneLabel offers it.
-export function productPicker({ name, onChoose, noneLabel }) {
+// productPicker searches the products from name on, and keeps what is typed in kept.search while it shows. onChoose
+// gets the product, or null for none when noneLabel offers it.
+export function productPicker({ kept, name, onChoose, noneLabel }) {
+  const q = (kept.search ?? name).trim();
   const choose = (product) => {
-    // The screen shows the choice once the search field lets go of the focus.
-    document.activeElement?.blur();
+    delete kept.search;
     onChoose(product);
   };
-  const results = h('div', { class: 'picker-results' });
-  const search = h('input', { type: 'search', value: name, 'aria-label': t('add.search'), oninput: () => fill(search.value) });
-  function fill(q) {
-    const list = suggestions(state.data.products, q, 6);
-    results.replaceChildren(
-      ...list.map((p) => h('button', { class: 'chip', onclick: () => choose(p) }, p.name)),
-      ...[q.trim() && !list.some((p) => p.name.toLowerCase() === q.trim().toLowerCase()) && h('details', { class: 'new-product-picker' },
-        h('summary', { class: 'chip dashed-text' }, t('add.new', { name: q.trim() })),
+  const list = suggestions(state.data.products, q, 6);
+  return h('div', { class: 'picker' },
+    h('input', { type: 'search', value: kept.search ?? name, 'aria-label': t('add.search'), oninput: (e) => { kept.search = e.target.value; render(); } }),
+    h('div', { class: 'picker-results' },
+      list.map((p) => h('button', { class: 'chip', onclick: () => choose(p) }, p.name)),
+      q && !list.some((p) => p.name.toLowerCase() === q.toLowerCase()) && h('details', { class: 'new-product-picker' },
+        h('summary', { class: 'chip dashed-text' }, t('add.new', { name: q })),
         h('div', { class: 'chips wrap' }, state.data.categories.map((c) => h('button', {
           class: 'chip',
           onclick: () => {
             const id = crypto.randomUUID();
-            change({ entity: 'products', entity_id: id, fields: { name: q.trim(), category_id: c.id, store_ids: [] } });
+            change({ entity: 'products', entity_id: id, fields: { name: q, category_id: c.id, store_ids: [] } });
             choose(state.data.products.find((p) => p.id === id));
           },
-        }, c.name))))].filter(Boolean));
-  }
-  fill(name);
-  return h('div', { class: 'picker' }, search, results, noneLabel && h('button', { class: 'link small', onclick: () => choose(null) }, noneLabel));
+        }, c.name))))),
+    noneLabel && h('button', { class: 'link small', onclick: () => choose(null) }, noneLabel));
 }

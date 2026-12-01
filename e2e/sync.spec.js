@@ -65,3 +65,16 @@ test('with the session gone, changes stay on the phone and go to the server afte
   await anna.page.getByRole('button', { name: 'Anmelden' }).click();
   await expect(item(ben.page, 'Mehl')).toHaveClass(/checked/);
 });
+
+test('a change from the other phone shows while a field is being typed in, and takes nothing from it', async ({ browser }) => {
+  const [anna, ben] = await twoPhones(browser);
+  await anna.page.goto('/#/plan');
+  const field = anna.page.getByRole('textbox', { name: 'Idee hinzufügen' });
+  await field.pressSequentially('Pae');
+  await ben.page.goto('/#/plan');
+  await ben.page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('Risotto von Ben');
+  await ben.page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
+  await expect(anna.page.getByText('Risotto von Ben')).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Pae');
+});

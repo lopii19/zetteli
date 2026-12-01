@@ -72,12 +72,10 @@ export function entryScreen(id) {
     }, t('entry.delete')));
 }
 
-// The choices on the ingredients sheet, kept while it is open: the portions, the ingredients left out or added, and
-// the products chosen for ingredients, by their number.
-let sheet = null;
-
-// The sheet is for a plan entry's recipe, or for one of the household's own lists, "r:<id>", which needs no plan.
-export function ingredientsScreen(id, { fresh }) {
+// The sheet is for a plan entry's recipe, or for one of the household's own lists, "r:<id>", which needs no plan. It
+// keeps its choices while it is open: the portions, the ingredients left out or added, and the products chosen for
+// ingredients, by their number.
+export function ingredientsScreen(id, sheet) {
   const list = id.startsWith('r:') ? state.data.recipes.find((r) => r.id === id.slice(2)) : null;
   const entry = list ? null : state.data.plan_entries.find((e) => e.id === id);
   const recipe = list ?? (entry && state.data.recipes.find((r) => r.id === entry.recipe_id));
@@ -86,7 +84,7 @@ export function ingredientsScreen(id, { fresh }) {
     location.replace(id.startsWith('r:') ? '#/recipes' : '#/plan');
     return h('div');
   }
-  if (fresh || sheet?.id !== id) sheet = { id, portions: entry?.portions ?? recipe.portions ?? null, toggled: new Set(), picks: new Map(), picking: null };
+  if (!sheet.picks) Object.assign(sheet, { portions: entry?.portions ?? recipe.portions ?? null, toggled: new Set(), picks: new Map(), picking: null });
   const rows = recipe.ingredients.map((text, i) => {
     const ing = ingredient(text);
     const product = sheet.picks.has(i) ? sheet.picks.get(i) : productFor(state.data, ing.name);
@@ -130,8 +128,8 @@ export function ingredientsScreen(id, { fresh }) {
           item ? (item.amount != null ? t('ingredients.on_list', { amount: formatAmount(item.amount, item.unit) }) : t('ingredients.on_list_plain'))
             : r.product.package_amount && t('ingredients.package', { size: formatAmount(r.product.package_amount, r.product.package_unit) }),
           r.ing.optional && t('ingredients.optional')].filter(Boolean).join(' · ');
-    const pick = () => { sheet.picking = sheet.picking === r.i ? null : r.i; render(); };
-    return h('li', { class: 'ingredient' },
+    const pick = () => { sheet.picking = sheet.picking === r.i ? null : r.i; delete sheet.search; render(); };
+    return h('li', { class: 'ingredient', 'data-id': r.i },
       h('div', { class: 'pick' },
         h('input', { type: 'checkbox', id: `ing-${r.i}`, checked: r.on, disabled: !r.product, 'aria-label': r.ing.name,
           onchange: () => { sheet.toggled.has(r.i) ? sheet.toggled.delete(r.i) : sheet.toggled.add(r.i); render(); } }),
@@ -143,7 +141,17 @@ export function ingredientsScreen(id, { fresh }) {
             : h('button', { class: 'sub product', 'aria-label': t('ingredients.change_for', { name: r.ing.name }), onclick: pick },
               note || (r.product.staple ? t('ingredients.staple') : state.data.categories.find((c) => c.id === r.product.category_id)?.name))),
         h('span', { class: 'amount' }, formatAmount(r.amount, r.ing.unit))),
-      sheet.picking === r.i && picker(r));
+      sheet.picking === r.i && productPicker({
+        kept: sheet,
+        name: quickAdd(r.ing.name, state.data.products).text,
+        noneLabel: t('ingredients.never_buy'),
+        onChoose: (product) => {
+          sheet.picks.set(r.i, product);
+          sheet.picking = null;
+          sheet.toggled.delete(r.i);
+          render();
+        },
+      }));
   };
 
   return h('div', { class: 'screen ingredients-sheet' },
@@ -162,18 +170,4 @@ export function ingredientsScreen(id, { fresh }) {
     h('div', { class: 'bottombar wide' },
       h('button', { class: 'button primary grow', disabled: !entry && chosen.length === 0, onclick: add },
         chosen.length || !entry ? tn('ingredients.add', chosen.length) : t(`ingredients.mark_${next}`))));
-}
-
-// picker chooses the product an ingredient means: one of the household's, a new one, or none, as for water.
-function picker(r) {
-  return productPicker({
-    name: quickAdd(r.ing.name, state.data.products).text,
-    noneLabel: t('ingredients.never_buy'),
-    onChoose: (product) => {
-      sheet.picks.set(r.i, product);
-      sheet.picking = null;
-      sheet.toggled.delete(r.i);
-      render();
-    },
-  });
 }

@@ -2,72 +2,42 @@
 
 import { addToList, isChecked, quantity, quickAdd, suggestions } from './model.js';
 import { formatAmount, h, icon, t, toast } from './ui.js';
-import { change, state } from './state.js';
+import { change, render, state } from './state.js';
 
-export function addScreen() {
-  const added = new Set();
-  let picking = false;
-  const input = h('input', {
-    id: 'query', type: 'search', autofocus: true, enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences',
-    placeholder: t('add.placeholder'), 'aria-label': t('add.search'),
-    oninput: () => { picking = false; refresh(); },
-  });
-  const results = h('div', { class: 'results' });
-
+// The screen keeps what is typed, whether the categories for a new product show, and what it added.
+export function addScreen(arg, kept) {
+  kept.q ??= '';
+  kept.added ??= new Set();
+  const q = kept.q.trim();
+  const parsed = quickAdd(q, state.data.products);
+  const text = quantity(q).text;
+  const list = suggestions(state.data.products, parsed.product ? parsed.product.name : text);
+  const categories = new Map(state.data.categories.map((c) => [c.id, c.name]));
+  const stores = new Map(state.data.stores.map((s) => [s.id, s.name]));
   const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !isChecked(i));
+  // clear empties the field for the next product. The field keeps its focus, so its text is set here.
+  const clear = () => {
+    kept.q = '';
+    kept.picking = false;
+    document.getElementById('query').value = '';
+  };
 
   function add(product, parsed) {
+    kept.added.add(product.id);
     change(addToList(state.data, product, parsed));
-    added.add(product.id);
     const amount = formatAmount(parsed.amount, parsed.unit);
     toast(t('add.added', { name: amount ? `${product.name} (${amount})` : product.name }));
   }
 
-  function create(name, category, parsed) {
+  function create(category) {
     const id = crypto.randomUUID();
-    change({ entity: 'products', entity_id: id, fields: { name, category_id: category.id, store_ids: [] } });
+    clear();
+    change({ entity: 'products', entity_id: id, fields: { name: text, category_id: category.id, store_ids: [] } });
     add(state.data.products.find((p) => p.id === id), parsed);
-    input.value = '';
-    picking = false;
-    refresh();
-    input.focus();
+    document.getElementById('query').focus();
   }
 
-  function refresh() {
-    const q = input.value.trim();
-    const parsed = quickAdd(q, state.data.products);
-    const text = quantity(q).text;
-    const list = suggestions(state.data.products, parsed.product ? parsed.product.name : text);
-    const categories = new Map(state.data.categories.map((c) => [c.id, c.name]));
-    const stores = new Map(state.data.stores.map((s) => [s.id, s.name]));
-    results.replaceChildren(...[
-      h('h2', {}, t(q ? 'add.suggestions' : 'add.usual')),
-      list.length === 0 && !q && h('p', { class: 'hint' }, t('add.nothing_yet')),
-      h('ul', { class: 'cards' }, list.map((p) => {
-        const done = added.has(p.id);
-        const meta = [categories.get(p.category_id), p.store_ids.length ? p.store_ids.map((s) => stores.get(s)).join(', ') : null].filter(Boolean).join(' · ');
-        return h('li', { class: 'result' },
-          h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), h('span', { class: 'sub' }, meta)),
-          onList(p) && !done && h('span', { class: 'meta' }, t('add.on_list')),
-          h('button', {
-            class: done ? 'round small added' : 'round small accent',
-            'aria-label': t(done ? 'add.added' : 'add.add', { name: p.name }),
-            onclick: () => {
-              add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' });
-              refresh();
-            },
-          }, icon(done ? 'check' : 'plus', 20)));
-      })),
-      q && !parsed.product && h('div', { class: 'new' },
-        h('button', { class: 'new-product', 'aria-expanded': String(picking), onclick: () => { picking = !picking; refresh(); } },
-          icon('plus', 20), h('span', { class: 'grow' }, t('add.new', { name: text })), h('span', { class: 'meta' }, t('add.pick_category'))),
-        picking && h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('field.category') },
-          state.data.categories.map((c) => h('button', { class: 'chip', onclick: () => create(text, c, parsed) }, c.name)))),
-      h('p', { class: 'hint' }, t('add.hint'))].filter(Boolean));
-  }
-
-  refresh();
-  const screen = h('div', { class: 'screen add' },
+  return h('div', { class: 'screen add' },
     h('div', { class: 'topbar' },
       h('h1', { class: 'small' }, t('add.title')),
       h('a', { class: 'pill', href: '#/' }, t('action.done'))),
@@ -75,23 +45,40 @@ export function addScreen() {
       class: 'search',
       onsubmit: (e) => {
         e.preventDefault();
-        const q = input.value.trim();
         if (!q) {
           location.hash = '#/';
-          return;
-        }
-        const parsed = quickAdd(q, state.data.products);
-        if (parsed.product) {
+        } else if (parsed.product) {
+          clear();
           add(parsed.product, parsed);
-          input.value = '';
         } else {
-          picking = true;
+          kept.picking = true;
+          render();
         }
-        refresh();
       },
-    }, icon('search', 20), input),
-    results);
-  // What another phone changed shows in the results, without taking away what is being typed.
-  screen.refresh = refresh;
-  return screen;
+    }, icon('search', 20), h('input', {
+      id: 'query', type: 'search', autofocus: true, enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences',
+      placeholder: t('add.placeholder'), 'aria-label': t('add.search'), value: kept.q,
+      oninput: (e) => { kept.q = e.target.value; kept.picking = false; render(); },
+    })),
+    h('div', { class: 'results' },
+      h('h2', {}, t(q ? 'add.suggestions' : 'add.usual')),
+      list.length === 0 && !q && h('p', { class: 'hint' }, t('add.nothing_yet')),
+      h('ul', { class: 'cards' }, list.map((p) => {
+        const done = kept.added.has(p.id);
+        const meta = [categories.get(p.category_id), p.store_ids.length ? p.store_ids.map((s) => stores.get(s)).join(', ') : null].filter(Boolean).join(' · ');
+        return h('li', { class: 'result' },
+          h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), h('span', { class: 'sub' }, meta)),
+          onList(p) && !done && h('span', { class: 'meta' }, t('add.on_list')),
+          h('button', {
+            class: done ? 'round small added' : 'round small accent',
+            'aria-label': t(done ? 'add.added' : 'add.add', { name: p.name }),
+            onclick: () => add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' }),
+          }, icon(done ? 'check' : 'plus', 20)));
+      })),
+      q && !parsed.product && h('div', { class: 'new' },
+        h('button', { class: 'new-product', 'aria-expanded': String(!!kept.picking), onclick: () => { kept.picking = !kept.picking; render(); } },
+          icon('plus', 20), h('span', { class: 'grow' }, t('add.new', { name: text })), h('span', { class: 'meta' }, t('add.pick_category'))),
+        kept.picking && h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('field.category') },
+          state.data.categories.map((c) => h('button', { class: 'chip', onclick: () => create(c) }, c.name)))),
+      h('p', { class: 'hint' }, t('add.hint'))));
 }

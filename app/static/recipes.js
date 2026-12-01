@@ -17,33 +17,38 @@ const folders = () => [...state.data.folders].sort((a, b) => a.name.localeCompar
 const groupName = (g) => state.data.folders.find((f) => f.id === g)?.name ?? (g === ours ? t('recipes.ours') : g);
 
 export function recipesScreen() {
-  const input = h('input', {
-    type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
-    oninput: () => { shelf.query = input.value; draw(); },
-  });
-  const chips = h('div', { class: 'chips' });
-  const list = h('ul', { class: 'recipe-grid' });
-  const empty = h('div', { class: 'empty' }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint')));
-  const folder = () => state.data.folders.find((f) => f.id === shelf.group) ?? null;
-  function draw() {
-    const groups = [...folders().map((f) => f.id), ...[...new Set(state.data.recipes.map(group))].filter((g) => !state.data.folders.some((f) => f.id === g))
-      .sort((a, b) => (a === ours) - (b === ours) || a.localeCompare(b))];
-    if (!groups.includes(shelf.group)) shelf.group = null;
-    const planned = new Set(state.data.plan_entries.map((e) => e.recipe_id));
-    const q = normalize(shelf.query);
-    const shown = state.data.recipes
-      .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    chips.replaceChildren(...(groups.length > 1 ? [null, ...groups] : []).map((g) => h('button', {
-      class: 'chip', 'aria-pressed': String(shelf.group === g), onclick: () => { shelf.group = g; draw(); },
-    }, g === null ? t('recipes.all') : groupName(g))));
-    const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
-    staplesCard.hidden = staples === 0;
-    staplesCount.textContent = tn('staples.count', staples);
-    list.replaceChildren(...shown.map((r) => {
+  const groups = [...folders().map((f) => f.id), ...[...new Set(state.data.recipes.map(group))].filter((g) => !state.data.folders.some((f) => f.id === g))
+    .sort((a, b) => (a === ours) - (b === ours) || a.localeCompare(b))];
+  if (!groups.includes(shelf.group)) shelf.group = null;
+  const planned = new Set(state.data.plan_entries.map((e) => e.recipe_id));
+  const q = normalize(shelf.query);
+  const shown = state.data.recipes
+    .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
+  return h('div', { class: 'screen recipes' },
+    h('div', { class: 'topbar' },
+      h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
+      h('button', {
+        class: 'pill primary', 'aria-label': t('own.new'),
+        onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
+      }, icon('plus', 18), t('own.new_short'))),
+    h('h1', {}, t('recipes.title')),
+    h('a', { class: 'staples-card', href: '#/staples', hidden: staples === 0 },
+      h('span', { class: 'round small' }, icon('home', 20)),
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, t('staples.title')), h('span', { class: 'sub' }, tn('staples.count', staples))),
+      icon('chevron', 18)),
+    h('label', { class: 'search' }, icon('search', 18), h('input', {
+      type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
+      oninput: (e) => { shelf.query = e.target.value; render(); },
+    })),
+    h('div', { class: 'chips' }, (groups.length > 1 ? [null, ...groups] : []).map((g) => h('button', {
+      class: 'chip', 'aria-pressed': String(shelf.group === g), onclick: () => { shelf.group = g; render(); },
+    }, g === null ? t('recipes.all') : groupName(g)))),
+    h('ul', { class: 'recipe-grid' }, shown.map((r) => {
       const sub = [!r.url && t(`own.kind_${r.kind}`), r.minutes && t('plan.minutes', { n: r.minutes }),
         !shelf.group && groups.length > 1 && groupName(group(r)), r.note && t('recipes.with_note')].filter(Boolean).join(' · ');
-      return h('li', { class: 'recipe' },
+      return h('li', { class: 'recipe', 'data-id': r.id },
         h('a', { href: `#/recipe/${r.id}` },
           h('span', { class: 'cover' }, icon(r.kind === 'list' ? 'list' : 'book', 28), photo(r)),
           h('span', { class: 'name' }, r.name),
@@ -53,28 +58,8 @@ export function recipesScreen() {
           : planned.has(r.id)
             ? h('span', { class: 'planned corner' }, icon('check', 14), t('recipes.planned'))
             : h('button', { class: 'round small accent corner', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, icon('plus', 20)));
-    }));
-    empty.hidden = state.data.recipes.length > 0;
-  }
-  const staplesCount = h('span', { class: 'sub' });
-  const staplesCard = h('a', { class: 'staples-card', href: '#/staples' },
-    h('span', { class: 'round small' }, icon('home', 20)),
-    h('span', { class: 'grow' }, h('span', { class: 'name' }, t('staples.title')), staplesCount),
-    icon('chevron', 18));
-  draw();
-  const screen = h('div', { class: 'screen recipes' },
-    h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
-      h('button', {
-        class: 'pill primary', 'aria-label': t('own.new'),
-        onclick: () => newRecipe(folder()?.id ?? null),
-      }, icon('plus', 18), t('own.new_short'))),
-    h('h1', {}, t('recipes.title')),
-    staplesCard,
-    h('label', { class: 'search' }, icon('search', 18), input),
-    chips, list, empty);
-  screen.refresh = draw;
-  return screen;
+    })),
+    h('div', { class: 'empty', hidden: state.data.recipes.length > 0 }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint'))));
 }
 
 const isLink = (text) => /^https?:\/\//i.test(text);
@@ -313,95 +298,63 @@ export function noteField(recipe) {
 
 // ownScreen edits one of the household's own recipes or lists: its name, its lines, its folder and its note.
 function ownScreen(id) {
-  const find = () => state.data.recipes.find((r) => r.id === id && !r.url);
-  if (!find()) {
-    location.replace('#/recipes');
-    return h('div');
-  }
+  const recipe = state.data.recipes.find((r) => r.id === id);
   const save = (fields) => change({ entity: 'recipes', entity_id: id, fields });
-  const line = h('input', { autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') });
-  const action = h('span');
-  const kind = h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('own.kind') });
-  const portions = h('input', {
-    id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: find().portions ?? '',
-    onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }),
-  });
-  const portionsRow = h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')), portions));
-  const heading = h('h2');
-  // The row to add a line is made once and stays in place: moving its field on a redraw would take its focus, and an
-  // Enter pressed just then would add nothing.
-  const addRow = h('li', { class: 'row-field' }, h('form', {
-    class: 'grow add-line',
-    onsubmit: (e) => {
-      e.preventDefault();
-      const text = line.value.trim();
-      if (!text) return;
-      line.value = '';
-      save({ ingredients: [...find().ingredients, text] });
-    },
-  }, icon('plus', 18), line));
-  const lines = h('ul', { class: 'card rows' }, addRow);
-  let folder = h('section');
-
-  function draw() {
-    const recipe = find();
-    if (!recipe) {
-      location.replace('#/recipes');
-      return;
-    }
-    const list = recipe.kind === 'list';
-    action.replaceChildren(list
-      ? h('a', { class: 'pill', href: `#/ingredients/r:${id}` }, t('recipes.to_list'))
-      : h('button', { class: 'pill', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, t('recipes.plan')));
-    kind.replaceChildren(...['recipe', 'list'].map((k) => h('button', {
-      role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
-    }, t(`own.kind_${k}`))));
-    portionsRow.hidden = list;
-    const chips = folderChips(recipe);
-    folder.replaceWith(chips);
-    folder = chips;
-    heading.textContent = t(list ? 'own.items' : 'own.ingredients');
-    for (const row of [...lines.children]) if (row !== addRow) row.remove();
-    addRow.before(...recipe.ingredients.map((text, i) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow' }, text),
-      h('button', {
-        class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
-        onclick: () => save({ ingredients: recipe.ingredients.filter((_, j) => j !== i) }),
-      }, icon('close', 18)))));
-  }
-  draw();
-
-  const recipe = find();
-  const screen = h('div', { class: 'screen own' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title')), action),
+  const list = recipe.kind === 'list';
+  return h('div', { class: 'screen own' },
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title')),
+      list
+        ? h('a', { class: 'pill', href: `#/ingredients/r:${id}` }, t('recipes.to_list'))
+        : h('button', { class: 'pill', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, t('recipes.plan'))),
     photo(recipe, { class: 'hero' }),
     h('input', {
       class: 'title-field', value: recipe.name, required: true, 'aria-label': t('own.name'),
       onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
     }),
-    kind,
-    portionsRow,
-    folder,
-    h('section', {}, heading, lines),
+    h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('own.kind') }, ['recipe', 'list'].map((k) => h('button', {
+      role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
+    }, t(`own.kind_${k}`)))),
+    h('div', { class: 'card rows', hidden: list }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')),
+      h('input', {
+        id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: recipe.portions ?? '',
+        onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }),
+      }))),
+    folderChips(recipe),
+    h('section', {}, h('h2', {}, t(list ? 'own.items' : 'own.ingredients')),
+      h('ul', { class: 'card rows' },
+        recipe.ingredients.map((text, i) => h('li', { class: 'row-field' },
+          h('span', { class: 'grow' }, text),
+          h('button', {
+            class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
+            onclick: () => save({ ingredients: recipe.ingredients.filter((_, j) => j !== i) }),
+          }, icon('close', 18)))),
+        // The row that adds a line has an id, so that it stays in place with its focus when a line is added above it.
+        h('li', { class: 'row-field', id: 'add-line' }, h('form', {
+          class: 'grow add-line',
+          onsubmit: (e) => {
+            e.preventDefault();
+            const line = e.target.elements.line;
+            const text = line.value.trim();
+            if (!text) return;
+            line.value = '';
+            save({ ingredients: [...recipe.ingredients, text] });
+          },
+        }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
     noteField(recipe),
     h('button', {
       class: 'link danger',
       onclick: async () => {
-        if (!await sure({ title: `${t('own.delete')}: ${find().name}`, detail: t('own.delete_confirm') })) return;
+        if (!await sure({ title: `${t('own.delete')}: ${recipe.name}`, detail: t('own.delete_confirm') })) return;
         location.hash = '#/recipes';
         change({ entity: 'recipes', entity_id: id, delete: true });
       },
     }, t('own.delete')));
-  screen.refresh = draw;
-  return screen;
 }
 
-// The staples chosen to restock, kept while the screen is open.
-let restock = new Set();
-
-// staplesScreen lists everything usually at home, by category, to choose what is running low.
-export function staplesScreen(arg, { fresh }) {
-  if (fresh) restock = new Set();
+// staplesScreen lists everything usually at home, by category, to choose what is running low. It keeps the staples
+// chosen to restock.
+export function staplesScreen(arg, kept) {
+  const restock = kept.restock ??= new Set();
   const onList = new Set(state.data.items.filter((i) => !isChecked(i)).map((i) => i.product_id));
   const staples = state.data.products.filter((p) => isStaple(state.data, p)).sort((a, b) => a.name.localeCompare(b.name));
   const groups = state.data.categories.map((c) => ({ c, products: staples.filter((p) => p.category_id === c.id) })).filter((g) => g.products.length);
@@ -413,7 +366,6 @@ export function staplesScreen(arg, { fresh }) {
   const add = () => {
     let changes = [];
     for (const p of chosen) changes = [...changes, addToList(state.data, p, {})];
-    restock = new Set();
     location.hash = '#/';
     change(...changes);
     toast(tn('staples.added', chosen.length));

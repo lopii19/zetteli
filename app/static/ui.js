@@ -44,17 +44,54 @@ export async function api(method, path, body) {
   return res.status === 204 ? null : res.json();
 }
 
-// h builds an element: attributes starting with "on" are listeners, children are nodes, text or lists of them.
+// h builds an element: attributes starting with "on" are its handlers, children are nodes, text or lists of them.
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    if (k.startsWith('on')) (el.handlers ??= {})[k] = el[k] = v || null;
     else if (k === 'value') el.value = v;
     else if (v === true) el.setAttribute(k, '');
     else if (v !== false && v != null) el.setAttribute(k, v);
   }
   el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
   return el;
+}
+
+const key = (node) => node.id || node.dataset?.id || '';
+
+// morph makes the element shown look like next, the same screen built from newer data, and keeps what its user is in
+// the middle of: the field being typed in, what is scrolled or folded open. A handler therefore reads the element
+// from its event, never from the screen that built it: that one may never be shown. Children with an id or a
+// data-id are matched by it, the others by their place.
+export function morph(shown, next) {
+  if (shown.nodeName !== next.nodeName || key(shown) !== key(next) || (shown.nodeType === 1 && !(shown instanceof HTMLElement) && !shown.isEqualNode(next))) {
+    shown.replaceWith(next);
+    return;
+  }
+  if (shown.nodeType !== 1) {
+    if (shown.data !== next.data) shown.data = next.data;
+    return;
+  }
+  if (!(shown instanceof HTMLElement)) return;
+  for (const { name } of [...shown.attributes]) if (!next.hasAttribute(name) && !(name === 'open' && shown.nodeName === 'DETAILS')) shown.removeAttribute(name);
+  for (const { name, value } of next.attributes) if (shown.getAttribute(name) !== value) shown.setAttribute(name, value);
+  for (const k of Object.keys({ ...shown.handlers, ...next.handlers })) shown[k] = next.handlers?.[k] ?? null;
+  shown.handlers = next.handlers;
+  const kids = [...next.childNodes];
+  const keyed = new Map([...shown.children].filter(key).map((c) => [key(c), c]));
+  kids.forEach((kid, i) => {
+    const at = shown.childNodes[i] ?? null;
+    const match = key(kid) ? keyed.get(key(kid)) : at && !key(at) ? at : null;
+    if (!match) {
+      shown.insertBefore(kid, at);
+      return;
+    }
+    if (match !== at) shown.insertBefore(match, at);
+    morph(match, kid);
+  });
+  while (shown.childNodes.length > kids.length) shown.lastChild.remove();
+  if ('checked' in shown) shown.checked = next.checked;
+  if ('value' in shown && shown !== document.activeElement && shown.value !== next.value) shown.value = next.value;
 }
 
 const paths = {
@@ -179,10 +216,12 @@ export function fail(e) {
   toast(e instanceof APIError ? t(e.message) : t('error.network'), 'error');
 }
 
-// sortable lets the rows of list be dragged by their handle; onEnd gets the new order of the rows' data-id. Moves
-// are followed on the window: moving the row in the page would end a pointer capture on its handle.
-export function sortable(list, onEnd) {
-  list.addEventListener('pointerdown', (e) => {
+// sortable is the pointerdown handler of a list whose rows are dragged by their handle; onEnd gets the new order of
+// the rows' data-id. Moves are followed on the window: moving the row in the page would end a pointer capture on its
+// handle.
+export function sortable(onEnd) {
+  return (e) => {
+    const list = e.currentTarget;
     const handle = e.target.closest('.handle');
     if (!handle) return;
     const row = handle.closest('li');
@@ -209,7 +248,7 @@ export function sortable(list, onEnd) {
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
-  });
+  };
 }
 
 // nav is the bar on top of the main screens: the households, the sections and the household's settings, and below it

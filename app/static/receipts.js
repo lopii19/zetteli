@@ -56,16 +56,13 @@ export function receiptsScreen() {
     }));
 }
 
-// The line whose product is being chosen, kept while the receipt is shown.
-let picking = null;
-
-export function receiptScreen(id, { fresh }) {
+// The screen keeps the line whose product is being chosen.
+export function receiptScreen(id, kept) {
   const r = state.data.receipts.find((x) => x.id === id);
   if (!r) {
     location.replace('#/receipts');
     return h('div');
   }
-  if (fresh) picking = null;
   const products = new Map(state.data.products.map((p) => [p.id, p]));
   const store = state.data.stores.find((s) => s.id === r.store_id);
   const done = r.state === 'done';
@@ -80,7 +77,7 @@ export function receiptScreen(id, { fresh }) {
     const kind = l.ignored ? 'ignored' : !product ? 'open' : l.by === 'memory' ? 'memory' : l.by === 'member' ? 'confirmed' : 'suggestion';
     const amount = l.weighed ? formatAmount(l.quantity, 'kg') : l.quantity !== 1 ? `${formatAmount(l.quantity, '')} ×` : '';
     const name = product?.name ?? t(l.ignored ? 'receipts.ignored_line' : 'receipts.none');
-    return h('li', { class: `receipt-line ${kind}` },
+    return h('li', { class: `receipt-line ${kind}`, 'data-id': i },
       h('div', { class: 'line-head' },
         h('span', { class: 'dot', 'aria-hidden': 'true' }),
         h('span', { class: 'grow' },
@@ -90,16 +87,17 @@ export function receiptScreen(id, { fresh }) {
         h('span', { class: 'end' },
           h('span', { class: 'total' }, money(l.total, r.currency)),
           !done && h('span', { class: 'line-actions' },
-            h('button', { class: 'pill', 'aria-expanded': String(picking === i), onclick: () => { picking = picking === i ? null : i; render(); } },
+            h('button', { class: 'pill', 'aria-expanded': String(kept.picking === i), onclick: () => { kept.picking = kept.picking === i ? null : i; delete kept.search; render(); } },
               t(product ? 'receipts.change' : 'receipts.choose')),
             kind === 'suggestion' && h('button', {
               class: 'round confirm', 'aria-label': `${t('receipts.right')}: ${name}`, onclick: () => setLine(i, { by: 'member' }),
             }, icon('check', 16))))),
-      !done && picking === i && productPicker({
+      !done && kept.picking === i && productPicker({
+        kept,
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),
         noneLabel: t('receipts.ignore'),
         onChoose: (p) => {
-          picking = null;
+          kept.picking = null;
           setLine(i, p ? { product_id: p.id, by: 'member', ignored: false } : { product_id: null, by: 'member', ignored: true });
         },
       }));

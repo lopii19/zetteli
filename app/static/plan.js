@@ -2,7 +2,7 @@
 
 import { bought, normalize } from './model.js';
 import { api, day, fail, h, icon, locale, nav, sure, t, toast, tn, today } from './ui.js';
-import { change, path, state, sync } from './state.js';
+import { change, path, render, state, sync } from './state.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
 export function entryName(entry, recipe) {
@@ -47,7 +47,8 @@ export function cook(entry) {
     { entity: 'plan_entries', entity_id: entry.id, delete: true });
 }
 
-export function planScreen() {
+// The screen keeps what is typed into its field, and the recipe site an address turned out to be.
+export function planScreen(arg, kept) {
   const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
   const entries = [...state.data.plan_entries].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.created_at?.localeCompare(b.created_at ?? '') || 0);
   const week = weekOf(today());
@@ -61,58 +62,68 @@ export function planScreen() {
   const cooked = [...state.data.cooked].sort((a, b) => b.date.localeCompare(a.date));
   const busy = new Set(entries.filter((e) => e.state !== 'idea' && e.date).map((e) => e.date));
 
-  const input = h('input', {
-    id: 'idea', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('plan.placeholder'), 'aria-label': t('plan.add'),
-    oninput: () => refresh(),
-  });
-  const suggestions = h('ul', { class: 'cards suggestions' });
-  // The screen shows changes once the field lets go of the focus.
-  const plan = (recipe) => {
-    input.blur();
-    planRecipe(recipe);
-    input.value = '';
-    refresh();
+  const q = normalize(kept.q ?? '');
+  const found = q && !/^https?:/.test(q) ? state.data.recipes.filter((r) => normalize(r.name).includes(q)).slice(0, 6) : [];
+  // clear empties the field. It may keep its focus, so its text is set here.
+  const clear = () => {
+    kept.q = '';
+    document.getElementById('idea').value = '';
   };
-  const asLink = (url) => change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url, state: 'idea' } });
-  // A recipe site's address offers all its recipes, which only a household's admin may add, or the address as a link.
-  const site = h('div');
-  async function offerSite(url) {
-    let books;
+  const plan = (recipe) => {
+    clear();
+    planRecipe(recipe);
+  };
+  const asLink = (url) => {
+    kept.site = null;
+    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url, state: 'idea' } });
+  };
+  const admin = state.household.role === 'admin';
+  const addSite = async (url) => {
+    kept.site = null;
+    render();
+    toast(t('recipes.source_loading'));
     try {
-      ({ books } = await api('GET', path(`/sources/books?url=${encodeURIComponent(url)}`)));
-    } catch {
-      return false;
+      const { id } = await api('POST', path('/sources'), { url });
+      await sync();
+      toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
+      location.hash = '#/recipes';
+    } catch (e) {
+      fail(e);
     }
-    const admin = state.household.role === 'admin';
-    const add = async () => {
-      site.replaceChildren();
-      toast(t('recipes.source_loading'));
-      try {
-        const { id } = await api('POST', path('/sources'), { url });
-        await sync();
-        toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
-        location.hash = '#/recipes';
-      } catch (e) {
-        fail(e);
+  };
+  // add takes what was typed: a note, or a link, which becomes a recipe when its page has one, a recipe site's offer
+  // when it is one, and stays a link when it is neither or the phone is offline.
+  const add = async (e) => {
+    e.preventDefault();
+    const text = (kept.q ?? '').trim();
+    if (!text) return;
+    clear();
+    kept.site = null;
+    if (!/^https?:\/\//i.test(text)) {
+      change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
+      return;
+    }
+    render();
+    try {
+      const { id } = await api('POST', path('/recipes'), { url: text });
+      await sync();
+      plan(state.data.recipes.find((r) => r.id === id));
+    } catch (err) {
+      if (err.message === 'error.no_recipe') {
+        const { books } = await api('GET', path(`/sources/books?url=${encodeURIComponent(text)}`)).catch(() => ({}));
+        if (books) {
+          kept.site = { url: text, books };
+          render();
+          return;
+        }
+      } else if (state.online) {
+        fail(err);
       }
-    };
-    site.replaceChildren(h('div', { class: 'site-card' },
-      h('p', { class: 'name' }, t('plan.site_title')),
-      h('p', { class: 'hint' }, tn('plan.site_books', books.length, { site: new URL(url).hostname, books: books.join(', ') })),
-      admin ? h('button', { class: 'pill primary', onclick: add }, t('plan.site_add')) : h('p', { class: 'hint' }, t('plan.site_admin')),
-      h('button', { class: 'pill', onclick: () => { site.replaceChildren(); asLink(url); } }, t('plan.site_link')),
-      admin && h('p', { class: 'hint' }, t('plan.site_hint'))));
-    return true;
-  }
-  function refresh() {
-    const q = normalize(input.value);
-    const found = q && !/^https?:/.test(q) ? state.data.recipes.filter((r) => normalize(r.name).includes(q)).slice(0, 6) : [];
-    suggestions.replaceChildren(...found.map((r) => h('li', { class: 'result' },
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
-      h('button', { class: 'round small accent', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => plan(r) }, icon('plus', 20)))));
-  }
+      asLink(text);
+    }
+  };
 
-  const screen = h('div', { class: 'screen plan' },
+  return h('div', { class: 'screen plan' },
     nav('plan', state.household),
     h('div', { class: 'topbar' },
       h('h1', {}, t('plan.title')),
@@ -131,34 +142,23 @@ export function planScreen() {
         h('span', { class: 'name' }, t('plan.history')),
         h('span', { class: 'sub' }, tn('plan.history_sub', cooked.length, { name: cooked[0].name, day: day(cooked[0].date) }))),
       icon('chevron', 18)),
-    h('div', { class: 'bottombar composer' }, site, suggestions,
-      h('form', {
-        class: 'idea',
-        onsubmit: async (e) => {
-          e.preventDefault();
-          const text = input.value.trim();
-          if (!text) return;
-          input.value = '';
-          input.blur();
-          refresh();
-          if (!/^https?:\/\//i.test(text)) {
-            change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
-            return;
-          }
-          // A link becomes a recipe when its page has one, and stays a link when it hasn't or the phone is offline.
-          site.replaceChildren();
-          try {
-            const { id } = await api('POST', path('/recipes'), { url: text });
-            await sync();
-            plan(state.data.recipes.find((r) => r.id === id));
-          } catch (err) {
-            if (err.message === 'error.no_recipe' && await offerSite(text)) return;
-            if (err.message !== 'error.no_recipe' && state.online) fail(err);
-            asLink(text);
-          }
-        },
-      }, input, h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22)))));
-  return screen;
+    h('div', { class: 'bottombar composer' },
+      // A recipe site's address offers all its recipes, which only a household's admin may add, or the address as a link.
+      kept.site && h('div', { class: 'site-card' },
+        h('p', { class: 'name' }, t('plan.site_title')),
+        h('p', { class: 'hint' }, tn('plan.site_books', kept.site.books.length, { site: new URL(kept.site.url).hostname, books: kept.site.books.join(', ') })),
+        admin ? h('button', { class: 'pill primary', onclick: () => addSite(kept.site.url) }, t('plan.site_add')) : h('p', { class: 'hint' }, t('plan.site_admin')),
+        h('button', { class: 'pill', onclick: () => asLink(kept.site.url) }, t('plan.site_link')),
+        admin && h('p', { class: 'hint' }, t('plan.site_hint'))),
+      h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'result' },
+        h('span', { class: 'grow' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
+        h('button', { class: 'round small accent', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => plan(r) }, icon('plus', 20))))),
+      h('form', { class: 'idea', onsubmit: add },
+        h('input', {
+          id: 'idea', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('plan.placeholder'), 'aria-label': t('plan.add'), value: kept.q ?? '',
+          oninput: (e) => { kept.q = e.target.value; render(); },
+        }),
+        h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22)))));
 }
 
 // historyScreen is what the household cooked, newest first, to plan again or take out.
@@ -219,11 +219,7 @@ function when(entry, name) {
     h('input', {
       type: 'date', value: entry.date ?? '', 'aria-label': t('plan.date_for', { name }),
       onclick: (e) => e.target.showPicker?.(),
-      // The screen waits for a focused field to let go before it shows a change.
-      onchange: (e) => {
-        e.target.blur();
-        change({ entity: 'plan_entries', entity_id: entry.id, fields: { date: e.target.value || null } });
-      },
+      onchange: (e) => change({ entity: 'plan_entries', entity_id: entry.id, fields: { date: e.target.value || null } }),
     }));
 }
 
@@ -235,7 +231,7 @@ function row(entry, recipe) {
   if (!recipe && !entry.url) meta.push(t('plan.note'));
   const progress = entry.state === 'planned' && bought(state.data, entry);
   if (progress && !progress.of) meta.push(t('plan.nothing_on_list'));
-  return h('li', { class: 'entry' },
+  return h('li', { class: 'entry', 'data-id': entry.id },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
     h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
     h('a', { class: 'grow', href: `#/entry/${entry.id}` },
