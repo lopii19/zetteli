@@ -101,6 +101,11 @@ h2 {
   gap: 20px;
   padding: max(16px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
 }
+/* On the home screen, iOS blurs a band below the status bar that no page can reach
+   (https://bugs.webkit.org/show_bug.cgi?id=301994): the top of a screen starts below it. */
+@media (display-mode: standalone) {
+  .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 48px); }
+}
 
 .screen.list { padding-bottom: calc(120px + env(safe-area-inset-bottom)); gap: 22px; }
 
