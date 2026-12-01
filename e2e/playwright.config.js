@@ -1,5 +1,5 @@
 // The app on an iPhone: WebKit at its size, against a server with the development seed on an empty database, which
-// `make e2e` and CI create first.
+// `make e2e` creates first. It runs only locally, not in CI.
 import { defineConfig, devices } from '@playwright/test';
 
 const port = 8081;

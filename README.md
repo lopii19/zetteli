@@ -15,7 +15,7 @@ Needs Go, Docker and [watchexec](https://github.com/watchexec/watchexec).
 ```sh
 make dev   # Postgres on port 5433 and the app on http://localhost:8080, restarted on every change
 make test  # the Go and JavaScript tests, against the same Postgres
-make e2e   # the app in WebKit as an iPhone, on a new database with the seed (needs Node)
+make e2e   # the app in WebKit as an iPhone, on a new database with the seed (needs Node); not run in CI
 make reset # an empty development database
 ```
 
