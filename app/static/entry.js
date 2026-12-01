@@ -42,6 +42,8 @@ function page(recipe, entry, back, backTitle) {
   const portions = entry?.portions ?? recipe?.portions;
   const nutrition = recipe?.nutrition ?? {};
   const lines = recipe?.ingredients ?? [];
+  // A handler reads the lines as they are when it runs: the screen may not have been drawn again since the last change.
+  const current = () => state.data.recipes.find((r) => r.id === recipe.id).ingredients;
   const site = recipe?.url && (recipe.book ?? new URL(recipe.url).hostname.replace(/^www\./, ''));
 
   return h('div', { class: 'screen entry' },
@@ -112,7 +114,7 @@ function page(recipe, entry, back, backTitle) {
             tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)),
             own && h('button', {
               class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
-              onclick: () => save({ ingredients: lines.filter((_, j) => j !== i) }),
+              onclick: () => save({ ingredients: current().filter((_, j) => j !== i) }),
             }, icon('close', 18)));
         }),
         // The row that adds a line has an id, so that it stays in place with its focus when a line is added above it.
@@ -124,7 +126,7 @@ function page(recipe, entry, back, backTitle) {
             const text = line.value.trim();
             if (!text) return;
             line.value = '';
-            save({ ingredients: [...lines, text] });
+            save({ ingredients: [...current(), text] });
           },
         }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
     recipe && noteField(recipe),
@@ -211,7 +213,7 @@ export function ingredientsScreen(id, sheet) {
       h('div', { class: 'pick' },
         h('input', { type: 'checkbox', id: `ing-${r.i}`, checked: r.on, disabled: !r.product, 'aria-label': r.ing.name,
           onchange: () => { sheet.toggled.has(r.i) ? sheet.toggled.delete(r.i) : sheet.toggled.add(r.i); render(); } }),
-        h('span', { class: 'grow' },
+        h('span', { class: 'lines' },
           h('label', { class: 'name', for: `ing-${r.i}` }, r.ing.name),
           // The product is what the ingredient means: tapping it chooses another.
           r.product === undefined

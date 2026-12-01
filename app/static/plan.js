@@ -137,8 +137,8 @@ export function planScreen(arg, kept) {
       h('div', { class: 'section-head' }, h('h2', {}, t('plan.ideas')), h('span', { class: 'hint' }, ideas.length)),
       h('ul', { class: 'idea-cards' }, ideas.map((e) => ideaCard(e, recipes.get(e.recipe_id))))),
     entries.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('plan.empty')), h('p', { class: 'hint' }, t('plan.empty_hint'))),
-    cooked.length > 0 && h('a', { class: 'history-link', href: '#/history' },
-      h('span', { class: 'grow' },
+    cooked.length > 0 && h('a', { class: 'row card', href: '#/history' },
+      h('span', { class: 'lines' },
         h('span', { class: 'name' }, t('plan.history')),
         h('span', { class: 'sub' }, tn('plan.history_sub', cooked.length, { name: cooked[0].name, day: day(cooked[0].date) }))),
       icon('chevron', 18)),
@@ -150,8 +150,8 @@ export function planScreen(arg, kept) {
         admin ? h('button', { class: 'pill primary', onclick: () => addSite(kept.site.url) }, t('plan.site_add')) : h('p', { class: 'hint' }, t('plan.site_admin')),
         h('button', { class: 'pill', onclick: () => asLink(kept.site.url) }, t('plan.site_link')),
         admin && h('p', { class: 'hint' }, t('plan.site_hint'))),
-      h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'result' },
-        h('span', { class: 'grow' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
+      h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'row card result' },
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
         h('button', { class: 'round small accent', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => plan(r) }, icon('plus', 20))))),
       h('form', { class: 'idea', onsubmit: add },
         h('input', {
@@ -231,10 +231,10 @@ function row(entry, recipe) {
   if (!recipe && !entry.url) meta.push(t('plan.note'));
   const progress = entry.state === 'planned' && bought(state.data, entry);
   if (progress && !progress.of) meta.push(t('plan.nothing_on_list'));
-  return h('li', { class: 'entry', 'data-id': entry.id },
+  return h('li', { class: 'row card entry', 'data-id': entry.id },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
     h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
-    h('a', { class: 'grow', href: `#/entry/${entry.id}` },
+    h('a', { class: 'lines', href: `#/entry/${entry.id}` },
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
       progress?.of > 0 && h('span', { class: 'progress' },

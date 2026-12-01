@@ -238,8 +238,8 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   color: inherit;
 }
 .label .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.label .name { font-size: 17px; }
-.label .sub { margin-left: 8px; }
+.label .name { font-weight: 500; }
+.label .sub { margin-left: 8px; font-size: 14px; }
 
 .price { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .price .amount { font-size: 15px; color: var(--soft); }
@@ -249,8 +249,20 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .totals { display: flex; flex-direction: column; gap: 6px; }
 .totals .count { display: flex; justify-content: space-between; gap: 12px; }
 .vat-note { margin: 0; font-size: 13px; color: var(--info); }
-.name { font-size: 19px; font-weight: 500; overflow-wrap: anywhere; }
-.sub { font-size: 14px; color: var(--muted); }
+
+/* A row leads somewhere or holds a choice: an icon or a picture, a name over a line about it, and what follows. As a
+   card it stands alone; dashed, it adds something. Names come in two sizes: 17 px in a row, 15 px on a tile. */
+.row { width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border: 0; background: none; color: inherit; text-decoration: none; text-align: left; }
+.card.row { padding: 10px 16px; }
+.row.dashed { border: 1.5px dashed var(--strong-line); border-radius: var(--radius); cursor: pointer; }
+.row > svg { flex: none; color: var(--muted); }
+.row.dashed > svg, .row[aria-current] > svg { color: var(--accent-ink); }
+.row[aria-current] { box-shadow: inset 0 0 0 2px var(--accent); }
+.lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
+.name { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.sub { font-size: 13px; color: var(--muted); }
+.glyph { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--accent-ink); }
+.avatar { width: 48px; height: 48px; border-radius: 24px; flex: none; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
 
 .count { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
 
@@ -352,10 +364,6 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 .search input::-webkit-search-cancel-button { filter: grayscale(1); }
 
 .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.cards li { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: var(--radius); padding: 8px 8px 8px 16px; min-height: 60px; }
-.result .grow { display: flex; flex-direction: column; gap: 2px; }
-.result .name { font-size: 18px; }
-.result .sub { font-size: 13px; }
 
 /* Forms in cards */
 
@@ -407,7 +415,7 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .order li + li { border-top: 1px solid var(--line); }
 .order .handle { color: var(--muted); display: flex; padding: 12px 4px; touch-action: none; cursor: grab; }
 .order .pos { width: 22px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.order .name { flex: 1; font-size: 16px; font-weight: 400; }
+.order .name { flex: 1; font-weight: 400; }
 .order li.dragging { background: var(--raised); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); position: relative; z-index: 1; border-radius: 10px; }
 .link-row { background: none; border: 0; padding: 12px 0; text-align: left; }
 
@@ -461,10 +469,8 @@ dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-r
 .new-recipe .buttons button:disabled { opacity: 0.4; }
 .preview { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: var(--radius); background: var(--raised); }
 .preview .cover { width: 72px; height: 72px; flex: none; border-radius: 12px; overflow: hidden; background: var(--strong-line); }
-.preview .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .preview .found { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
-.preview .name { font-size: 16px; font-weight: 600; line-height: 1.25; }
-.preview .sub { font-size: 13px; color: var(--soft); }
+.preview .name { font-size: 15px; line-height: 1.25; }
 
 /* Server-rendered pages: sign-in, password and the instance */
 
@@ -497,7 +503,6 @@ td.actions { display: flex; gap: 8px; }
 .stepper-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: 20px; font-weight: 700; text-align: center; }
 .stepper-row select { height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 16px; }
 .note-field { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 17px; }
-.price-row .grow { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; }
 .price-row .store { display: flex; align-items: center; gap: 8px; }
 .price-row .amount { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; padding-right: 8px; }
 
@@ -533,7 +538,6 @@ td.actions { display: flex; gap: 8px; }
 .price-line select { height: 44px; }
 .sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .sheet-foot .link { text-decoration: none; display: inline-flex; align-items: center; }
-.badge { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #000; background: var(--info); border-radius: 6px; padding: 2px 6px; }
 details.more { border-radius: var(--radius); background: var(--card); }
 details.more summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
 details.more summary::-webkit-details-marker { display: none; }
@@ -566,15 +570,11 @@ nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 
 /* The plan */
 
-.cards li.entry { padding: 12px 10px 12px 16px; align-items: center; }
-.entry > a { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; }
-.entry .name { font-size: 18px; font-weight: 600; }
 .when { position: relative; width: 44px; height: 52px; flex: none; border-radius: 12px; border: 1.5px dashed var(--strong-line); color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .when.set { border: 0; background: var(--raised); color: var(--text); }
 .when .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--accent-ink); }
 .when .dom { font-size: 20px; font-weight: 800; line-height: 1.1; }
 .when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.cards li.entry:has(> .when) { padding-left: 10px; }
 .thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; overflow: hidden; }
 .thumb .cover { width: 100%; height: 100%; }
 /* A picture's place: the photo over an icon of what it is, which shows when there is no photo. */
@@ -593,14 +593,9 @@ nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 .idea-card { flex: none; width: 150px; border-radius: var(--radius); background: var(--card); overflow: hidden; display: flex; flex-direction: column; scroll-snap-align: start; }
 .idea-card > a:first-child { flex: 1; display: flex; flex-direction: column; gap: 3px; padding-bottom: 10px; color: inherit; text-decoration: none; }
 .idea-card .cover { height: 96px; margin-bottom: 7px; }
-.idea-card .name { padding: 0 12px; font-size: 15px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.idea-card .sub { padding: 0 12px; font-size: 12px; color: var(--soft); }
+.idea-card .name { padding: 0 12px; font-size: 15px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.idea-card .sub { padding: 0 12px; }
 .idea-card .pill { margin: 0 12px 12px; min-height: 34px; justify-content: center; background: var(--raised); font-size: 14px; }
-.history-link { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
-.history-link .grow { display: flex; flex-direction: column; gap: 2px; }
-.history-link .name { font-size: 17px; font-weight: 600; }
-.history-link .sub { font-size: 13px; color: var(--soft); }
-.history-link > svg { color: var(--muted); }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .new-label { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--soft); }
@@ -654,8 +649,7 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .stepper .round { background: var(--raised); font-size: 22px; }
 .ingredient { display: flex; flex-direction: column; padding: 4px 16px 8px; }
 .ingredient .pick { display: flex; align-items: center; gap: 14px; min-height: 52px; }
-.ingredient .pick .grow { display: flex; flex-direction: column; gap: 2px; }
-.ingredient .name { font-size: 17px; font-weight: 400; }
+.ingredient .name { font-weight: 400; }
 .ingredient .amount { font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ingredient .link.small { min-height: 28px; font-size: 14px; }
 .ingredient .product { background: none; border: 0; padding: 0; text-align: left; font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
@@ -677,13 +671,6 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 /* Receipts */
 
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.import-card { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--radius); border: 1.5px dashed var(--strong-line); cursor: pointer; }
-.import-card .round { flex: none; }
-.import-card .grow, .receipt-row .grow { display: flex; flex-direction: column; gap: 2px; }
-.import-card .name, .receipt-row .name { font-size: 17px; font-weight: 600; }
-.import-card .sub, .receipt-row .sub { font-size: 13px; color: var(--soft); }
-.receipt-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.receipt-row { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
 .when.done .dow { color: var(--muted); }
 .open-count { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: #ff9f0a; color: #000; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; }
 .done-mark { flex: none; display: inline-flex; color: var(--ok); }
@@ -693,11 +680,12 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .receipt-line + .receipt-line { border-top: 1px solid var(--line); }
 .line-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px 8px 16px; border: 0; background: none; text-align: left; }
 .line-head:disabled { opacity: 1; }
-.line-head .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .line-head svg { color: var(--muted); flex: none; }
 .receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); }
 .receipt-line.open .raw { font-size: 15px; color: var(--text); }
 .receipt-line .product-name { font-size: 17px; font-weight: 600; }
+.price-row .lines { padding: 6px 0; }
+.card.row.entry { padding: 10px 10px 10px 10px; }
 .receipt-line .product-name.ignored { color: var(--muted); font-weight: 400; }
 .line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
 .receipt-line .picker { margin: 0 16px 12px; }
@@ -707,10 +695,8 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 
 /* The recipes */
 
-.result .planned { display: inline-flex; align-items: center; gap: 4px; padding: 0 12px; font-size: 14px; font-weight: 600; color: var(--ok); flex: none; }
 .site-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius); background: var(--card); }
 .site-card p { margin: 0; }
-.site-card .name { font-size: 18px; font-weight: 600; }
 .site-card .pill { align-self: stretch; justify-content: center; }
 
 .swatches { display: flex; gap: 10px; }
@@ -727,17 +713,6 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 
 /* The settings' overview: the account, a row per part of the household, and this phone's look */
 
-.account-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
-.account-card .avatar { width: 48px; height: 48px; border-radius: 24px; flex: none; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
-.account-card .grow, .nav-rows .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.account-card .name { font-size: 18px; font-weight: 600; }
-.account-card .sub, .nav-rows .sub { font-size: 13px; color: var(--muted); }
-.account-card > svg, .nav-rows a > svg { color: var(--muted); flex: none; }
-.nav-rows { list-style: none; margin: 0; padding: 0; }
-.nav-rows li + li { border-top: 1px solid var(--line); }
-.nav-rows a { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; color: inherit; text-decoration: none; }
-.nav-rows .name { font-size: 17px; }
-.nav-rows .glyph { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--accent-ink); }
 form.logout { align-self: center; }
 
 /* The recipes as cards with their photos, and a recipe's page */
@@ -747,8 +722,7 @@ form.logout { align-self: center; }
 .recipe > a { height: 100%; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; color: inherit; text-decoration: none; }
 .recipe .cover { aspect-ratio: 4 / 3; margin-bottom: 7px; }
 .recipe .name, .recipe .sub { padding: 0 12px; }
-.recipe .name { font-size: 16px; font-weight: 600; line-height: 1.25; }
-.recipe .sub { font-size: 12px; color: var(--soft); }
+.recipe .name { font-size: 15px; line-height: 1.25; }
 .recipe .corner { position: absolute; top: 8px; right: 8px; }
 .recipe .planned { height: 28px; padding: 0 10px 0 8px; border-radius: 14px; background: rgb(0 0 0 / 0.72); color: var(--ok); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
 .hero { width: calc(100% + 40px); margin: 0 -20px; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised); }
@@ -758,17 +732,6 @@ form.logout { align-self: center; }
 .screen.staples { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .screen.recipes { gap: 16px; }
 .screen.recipes .search { height: 48px; }
-.screen.recipes .result { padding: 10px 8px 10px 16px; min-height: 64px; }
-.screen.recipes .result .name { font-size: 17px; }
-.screen.recipes .result .pill:not(.primary) { min-height: 36px; padding: 0 14px; background: var(--raised); font-size: 15px; }
-.screen.recipes .result .planned { min-height: 36px; }
-.result a.grow { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
-.result a.pill { flex: none; }
-.staples-card { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
-.staples-card .round { color: var(--accent-ink); background: var(--raised); flex: none; }
-.staples-card .grow { display: flex; flex-direction: column; gap: 2px; }
-.staples-card .name { font-size: 18px; font-weight: 600; }
-.staples-card > svg { color: var(--muted); }
 .segmented.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
 .add-line { display: flex; align-items: center; gap: 10px; color: var(--accent-ink); }
@@ -780,13 +743,6 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 /* The household the screen is of, right above its title. */
 .household-name { margin-bottom: -18px; align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 
-.household { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border: 2px solid transparent; border-radius: var(--radius); background: var(--card); text-align: left; }
-.household[aria-current] { border-color: var(--accent); }
-.household[aria-current] svg { color: var(--accent-ink); }
-.household .grow { display: flex; flex-direction: column; gap: 2px; }
-.household .name { font-size: 18px; font-weight: 600; }
-.cards li:has(> .household) { padding: 0; background: none; min-height: 0; }
-
 .entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .entry .actions .pill { min-height: 34px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; }
 .entry .actions .pill:not(.primary) { background: var(--raised); }
@@ -796,7 +752,6 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 
 /* The instance's pages, which the server renders without script: a link to a sheet's id opens it. */
 
-a.household, a.new-product { color: inherit; text-decoration: none; }
 a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .tag.accent { background: color-mix(in srgb, var(--accent) 22%, var(--card)); color: var(--accent-ink); }

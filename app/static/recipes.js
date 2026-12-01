@@ -34,9 +34,9 @@ export function recipesScreen() {
         onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
       }, icon('plus', 18), t('own.new_short'))),
     h('h1', {}, t('recipes.title')),
-    h('a', { class: 'staples-card', href: '#/staples', hidden: staples === 0 },
-      h('span', { class: 'round small' }, icon('home', 20)),
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, t('staples.title')), h('span', { class: 'sub' }, tn('staples.count', staples))),
+    h('a', { class: 'row card', href: '#/staples', hidden: staples === 0 },
+      h('span', { class: 'glyph' }, icon('home', 18)),
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, t('staples.title')), h('span', { class: 'sub' }, tn('staples.count', staples))),
       icon('chevron', 18)),
     h('label', { class: 'search' }, icon('search', 18), h('input', {
       type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
@@ -138,12 +138,12 @@ function newRecipe(shown) {
       link && loading ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t('recipes.reading')))
       : recipe ? h('div', { class: 'preview' },
         h('span', { class: 'cover' }, icon('fork', 24), photo(recipe)),
-        h('span', { class: 'grow' },
+        h('span', { class: 'lines' },
           h('span', { class: 'found' }, icon('check', 14), t('recipes.found')),
           h('span', { class: 'name' }, recipe.name),
           h('span', { class: 'sub' }, [host(recipe.url), recipe.minutes && t('plan.minutes', { n: recipe.minutes }),
             recipe.ingredients.length > 0 && tn('recipes.ingredient_count', recipe.ingredients.length)].filter(Boolean).join(' · '))))
-      : link && books ? h('div', { class: 'preview' }, h('span', { class: 'grow' },
+      : link && books ? h('div', { class: 'preview' }, h('span', { class: 'lines' },
         h('span', { class: 'name' }, t('plan.site_title')),
         h('span', { class: 'sub' }, tn('plan.site_books', books.length, { site: host(text), books: books.join(', ') })),
         h('span', { class: 'sub' }, t(admin ? 'plan.site_hint' : 'plan.site_admin'))))

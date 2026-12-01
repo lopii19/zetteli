@@ -24,8 +24,8 @@
   </nav>
   {{if eq .View "households"}}
   <ul class="cards">{{range .Households}}
-    <li><a class="household" href="/instance/households/{{.ID}}">
-      <span class="grow">
+    <li><a class="row card" href="/instance/households/{{.ID}}">
+      <span class="lines">
         <span class="name">{{.Name}}</span>
         <span class="sub">{{.Currency}} · {{.TimeZone}}</span>
         {{with .Admins}}<span class="tags">{{range .}}<span class="tag accent">{{.}}</span>{{end}}</span>{{end}}
@@ -33,13 +33,13 @@
       {{template "chevron"}}
     </a></li>{{end}}
   </ul>
-  <a class="new-product" href="#new-household">{{template "plus"}}{{t .Lang "instance.add_household"}}</a>
+  <a class="row dashed" href="#new-household">{{template "plus"}}{{t .Lang "instance.add_household"}}</a>
   <p class="hint">{{t .Lang "instance.households_hint"}}</p>
   {{template "new-household" .}}
   {{else}}
   <ul class="cards">{{range .Users}}
-    <li>{{if and $.Local .Local}}<a class="household" href="/instance/users/{{.ID}}">{{else}}<div class="household">{{end}}
-      <span class="grow{{if not .Active}} dimmed{{end}}">
+    <li>{{if and $.Local .Local}}<a class="row card" href="/instance/users/{{.ID}}">{{else}}<div class="row card">{{end}}
+      <span class="lines{{if not .Active}} dimmed{{end}}">
         <span class="name">{{.Name}}</span>
         {{with .Email}}<span class="sub">{{.}}</span>{{end}}
         {{if or .Admin (not .Active)}}<span class="tags">
@@ -49,7 +49,7 @@
       </span>
     {{if and $.Local .Local}}{{template "chevron"}}</a>{{else}}</div>{{end}}</li>{{end}}
   </ul>
-  {{if .Local}}<a class="new-product" href="#new-user">{{template "plus"}}{{t .Lang "instance.add_user"}}</a>{{end}}
+  {{if .Local}}<a class="row dashed" href="#new-user">{{template "plus"}}{{t .Lang "instance.add_user"}}</a>{{end}}
   <p class="hint">{{if .Local}}{{t .Lang "instance.users_local_hint"}}{{else}}{{t .Lang "instance.users_sso_hint"}}{{end}}</p>
   {{if .Local}}{{template "new-user" .}}{{end}}
   {{end}}

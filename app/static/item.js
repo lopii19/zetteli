@@ -159,7 +159,7 @@ function latestPrices(product) {
     h('h2', {}, t('item.prices', { currency: state.household.currency })),
     latest.length === 0 && h('p', { class: 'hint' }, t('item.no_price')),
     latest.length > 0 && h('ul', { class: 'card rows' }, latest.map((x, i) => h('li', { class: 'row-field price-row' },
-      h('span', { class: 'grow' },
+      h('span', { class: 'lines' },
         h('span', { class: 'store' }, x.store.name, i === 0 && latest.length > 1 && h('span', { class: 'tag on_list' }, t('item.cheapest'))),
         h('span', { class: 'sub' }, [x.unit != null && perUnit(x.unit, per[x.row.package_unit]), date(x.row.at),
           x.store.vat_refund && t('item.without_vat')].filter(Boolean).join(' · '))),

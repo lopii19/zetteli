@@ -12,9 +12,9 @@ export function receiptsScreen() {
   const row = (r) => {
     const open = r.lines.filter((l) => !l.product_id && !l.ignored).length;
     const priced = r.lines.filter((l) => l.product_id && !l.ignored).length;
-    return h('li', {}, h('a', { class: 'receipt-row', href: `#/receipt/${r.id}` },
+    return h('li', {}, h('a', { class: 'row card', href: `#/receipt/${r.id}` },
       h('span', { class: r.state === 'review' ? 'when set' : 'when set done' }, dayTile(r.at)),
-      h('span', { class: 'grow' },
+      h('span', { class: 'lines' },
         h('span', { class: 'name' }, stores.get(r.store_id) ?? r.chain),
         h('span', { class: 'sub' }, [tn('receipts.lines', r.lines.length), money(r.total, r.currency), r.state === 'done' && tn('receipts.prices', priced)]
           .filter(Boolean).join(' · '))),
@@ -46,13 +46,13 @@ export function receiptsScreen() {
   return h('div', { class: 'screen receipts' },
     nav('receipts', state.household),
     h('h1', {}, t('receipts.title')),
-    h('label', { class: 'import-card', for: 'receipt-file' },
+    h('label', { class: 'row dashed', for: 'receipt-file' },
       h('span', { class: 'round small accent' }, icon('plus', 20)),
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, t('receipts.import')), h('span', { class: 'sub' }, t('receipts.import_hint')))),
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, t('receipts.import')), h('span', { class: 'sub' }, t('receipts.import_hint')))),
     input,
     [['review', 'receipts.to_review'], ['done', 'receipts.done']].map(([s, title]) => {
       const list = receipts.filter((r) => r.state === s);
-      return list.length > 0 && h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'receipt-rows' }, list.map(row)));
+      return list.length > 0 && h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'cards' }, list.map(row)));
     }));
 }
 
@@ -84,9 +84,9 @@ export function receiptScreen(id, kept) {
     return h('li', { class: product || l.ignored ? 'receipt-line' : 'receipt-line open', 'data-id': i },
       product || l.ignored
         ? h('button', { class: 'line-head', disabled: done, 'aria-expanded': String(picking), onclick: () => { kept.picking = kept.picking === i ? null : i; render(); } },
-          h('span', { class: 'grow' }, h('span', { class: l.ignored ? 'product-name ignored' : 'product-name' }, product?.name ?? t('receipts.ignored_line')), raw),
+          h('span', { class: 'lines' }, h('span', { class: l.ignored ? 'product-name ignored' : 'product-name' }, product?.name ?? t('receipts.ignored_line')), raw),
           total, !done && icon('chevron', 16))
-        : h('div', { class: 'line-head' }, h('span', { class: 'grow' }, raw), total),
+        : h('div', { class: 'line-head' }, h('span', { class: 'lines' }, raw), total),
       picking && productPicker({
         kept: (kept.lines ??= {})[i] ??= {},
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),

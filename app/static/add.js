@@ -49,8 +49,8 @@ export function composer(kept, done) {
     kept.adding && h('h2', {}, t(q ? 'add.suggestions' : 'add.usual')),
     kept.adding && h('ul', { class: 'cards suggestions' }, list.map((p) => {
       const added = kept.added.has(p.id);
-      return h('li', { class: 'result' },
-        h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), h('span', { class: 'sub' }, categories.get(p.category_id))),
+      return h('li', { class: 'row card result' },
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, p.name), h('span', { class: 'sub' }, categories.get(p.category_id))),
         onList(p) && !added && h('span', { class: 'meta' }, t('add.on_list')),
         h('button', {
           class: added ? 'round small added' : 'round small accent',

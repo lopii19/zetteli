@@ -39,7 +39,7 @@ test('a planned recipe goes on the list, turns ready once bought, and is cooked 
 
   await ready.getByRole('button', { name: 'Gekocht' }).click();
   await expect(page.locator('.entry', { hasText: 'Paella' })).toHaveCount(0);
-  await expect(page.locator('.history-link')).toContainText('Zuletzt Paella');
+  await expect(page.locator('a[href="#/history"]')).toContainText('Zuletzt Paella');
 });
 
 test('an idea is text, or a recipe found by its name', async ({ page }) => {

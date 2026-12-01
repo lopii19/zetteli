@@ -29,23 +29,23 @@ export async function settingsScreen(arg, kept) {
 
 // overview leads to each part of the settings, with what it holds, and has what this phone alone keeps.
 function overview() {
-  const row = (href, glyph, title, sub) => h('li', {}, h('a', { href },
+  const row = (href, glyph, title, sub) => h('li', {}, h('a', { class: 'row', href },
     h('span', { class: 'glyph' }, icon(glyph, 18)),
-    h('span', { class: 'grow' }, h('span', { class: 'name' }, title), sub && h('span', { class: 'sub' }, sub)),
+    h('span', { class: 'lines' }, h('span', { class: 'name' }, title), sub && h('span', { class: 'sub' }, sub)),
     icon('chevron', 16)));
   const staples = state.data.categories.filter((c) => c.staple).map((c) => c.name);
   return h('div', { class: 'screen settings' },
     nav('settings', state.household),
     h('h1', {}, t('settings.title')),
-    h('a', { class: 'account-card', href: '#/settings/account' },
+    h('a', { class: 'row card', href: '#/settings/account' },
       h('span', { class: 'avatar' }, state.me.name.slice(0, 1).toUpperCase()),
-      h('span', { class: 'grow' },
+      h('span', { class: 'lines' },
         h('span', { class: 'name' }, state.me.name),
         h('span', { class: 'sub' }, [t(`role.${state.household.role}`), t('settings.account_sub')].join(' · '))),
       icon('chevron', 18)),
     h('section', {},
       h('h2', {}, t('settings.household')),
-      h('ul', { class: 'card nav-rows' },
+      h('ul', { class: 'card rows' },
         row('#/settings/stores', 'store', t('settings.stores_aisles'), tn('settings.store_count', state.data.stores.length)),
         row('#/settings/categories', 'grid', t('settings.categories'),
           [tn('settings.category_count', state.data.categories.length), staples.length > 0 && t('settings.staples_named', { names: staples.join(', ') })].filter(Boolean).join(' · ')),
@@ -104,8 +104,8 @@ function products() {
       type: 'search', autocomplete: 'off', placeholder: t('products.search'), 'aria-label': t('products.search'), value: productQuery,
       oninput: (e) => { productQuery = e.target.value; render(); },
     })),
-    h('ul', { class: 'card nav-rows', hidden: shown.length === 0 }, shown.map((p) => h('li', {}, h('a', { href: `#/product/${p.id}` },
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name),
+    h('ul', { class: 'card rows', hidden: shown.length === 0 }, shown.map((p) => h('li', {}, h('a', { class: 'row', href: `#/product/${p.id}` },
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, p.name),
         h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
       icon('chevron', 16))))),
     state.data.products.length === 0 && h('p', { class: 'hint' }, t('products.empty')),
@@ -425,14 +425,14 @@ export function householdsScreen() {
     h('ul', { class: 'cards' }, listed(state.me.households).map((x) => {
       const current = x.id === state.household?.id;
       return h('li', {}, h('button', {
-        class: 'household', 'aria-current': current ? 'true' : null,
+        class: 'row card', 'aria-current': current ? 'true' : null,
         onclick: async () => {
           if (!current) await chooseHousehold(x);
           members = null;
           location.hash = '#/';
         },
       },
-      h('span', { class: 'grow' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, t(`role.${x.role}`))),
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, t(`role.${x.role}`))),
       icon(current ? 'check' : 'chevron', 20)));
     })),
     h('button', { class: 'pill', onclick: newHousehold }, icon('plus', 18), t('households.new')),
