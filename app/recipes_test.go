@@ -82,13 +82,15 @@ func recipeSite(t *testing.T) *httptest.Server {
 			{"@context": "https://schema.org", "@type": "Recipe", "name": "Flammkuchen", "recipeYield": "4 Flammkuchen",
 			 "recipeIngredient": ["400g Crème fraîche", "4 Zwiebeln rot", "1 Prise Salz"], "image": "recipes/anna/Flammkuchen.jpg",
 			 "nutrition": {"@type": "NutritionInformation", "calories": "790 kcal"}}</script></head></html>`,
-		"/r/anna/Pizza": `<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "Pizza", "recipeYield": "2 Bleche", "recipeIngredient": ["500g Mehl"]}</script></head></html>`,
+		"/recipes/anna/Flammkuchen.jpg": "\xff\xd8\xff\xe0 a photo",
+		"/r/anna/Pizza":                 `<html><head><script type="application/ld+json">{"@type": "Recipe", "name": "Pizza", "recipeYield": "2 Bleche", "recipeIngredient": ["500g Mehl"]}</script></head></html>`,
 		// Another site, with the recipe in a graph and the time and nutrition schema.org knows.
 		"/elsewhere/curry": `<html><head><script type="application/ld+json">{"@context": "https://schema.org", "@graph": [
-			{"@type": "WebPage", "name": "Curry"},
 			{"@type": ["Recipe"], "name": "Grünes Curry", "recipeYield": ["4", "4 Portionen"], "totalTime": "PT1H5M",
-			 "recipeIngredient": ["2 EL Currypaste", "400 ml Kokosmilch"], "image": {"@type": "ImageObject", "url": "https://img.example/curry.jpg"},
-			 "nutrition": {"calories": "520 kcal", "carbohydrateContent": "30 g", "proteinContent": "18 g", "fatContent": "36 g"}}]}
+			 "recipeIngredient": ["2 EL Currypaste", "400 ml Kokosmilch"], "image": {"@id": "#photo"},
+			 "nutrition": {"calories": "520 kcal", "carbohydrateContent": "30 g", "proteinContent": "18 g", "fatContent": "36 g"}},
+			{"@type": "WebPage", "name": "Curry"},
+			{"@type": "ImageObject", "@id": "#photo", "url": "https://img.example/curry.jpg"}]}
 			</script></head></html>`,
 		"/elsewhere/no-recipe": `<html><head><title>A blog</title></head></html>`,
 	}
@@ -189,6 +191,20 @@ func TestRecipes(t *testing.T) {
 		t.Fatalf("refused: %+v", r)
 	}
 
+	// A recipe's photo comes through Ration, as long as it is one.
+	image := func(id string) response {
+		t.Helper()
+		return requestJSON(t, h, "GET", fmt.Sprintf("/api/households/%d/recipes/%s/image", muster, id), "", anna)
+	}
+	if resp := image(flammkuchen); resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/jpeg" || resp.body != "\xff\xd8\xff\xe0 a photo" {
+		t.Errorf("photo: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET image = $1 WHERE id = $2", site.URL+"/r/anna/Pizza", curry); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, image(curry), http.StatusBadGateway, "error.fetch")
+	expect(t, image(newUUID()), http.StatusNotFound, "error.not_found")
+
 	// The plan: an entry for the recipe, its ingredients on the list with the entry they are for, and a mapping
 	// remembered for the next time. Water is never bought.
 	cat := annas.pull(-1).Categories[0].ID
@@ -278,8 +294,20 @@ func TestRecipes(t *testing.T) {
 		t.Errorf("deleting a source's recipe: %+v", r)
 	}
 
+	// A site's recipe made the household's own takes edits, and the refresh leaves it alone.
+	post("/recipes/"+curry+"/own", "", http.StatusNoContent, "")
+	annas.send(set("recipes", curry, 9, map[string]any{"name": "Unser Curry"}))
+	if err := a.refreshRecipes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range annas.plan(-1).Recipes {
+		if r.ID == curry && (r.Name != "Unser Curry" || r.URL != "" || r.FolderID == nil) {
+			t.Errorf("own curry: %+v", r)
+		}
+	}
+
 	// A folder deleted leaves its recipes without one; a recipe added by its link can be deleted.
-	if r := annas.send(del("folders", folder, 9), del("recipes", curry, 9)); len(r.Refused) != 0 {
+	if r := annas.send(del("folders", folder, 10), del("recipes", curry, 10)); len(r.Refused) != 0 {
 		t.Fatalf("refused: %+v", r)
 	}
 	d = annas.plan(-1)

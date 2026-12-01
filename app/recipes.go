@@ -108,7 +108,7 @@ func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
 			continue
 		}
 		if node := findRecipe(v); node != nil {
-			return readRecipe(node, base), nil
+			return readRecipe(node, v, base), nil
 		}
 	}
 	return nil, errNoRecipe
@@ -141,7 +141,26 @@ func findRecipe(v any) map[string]any {
 	return nil
 }
 
-func readRecipe(node map[string]any, base *url.URL) *recipe {
+// findNode is the node of a JSON-LD document with the given @id: itself, in a list, or in its @graph.
+func findNode(v any, id string) map[string]any {
+	switch v := v.(type) {
+	case []any:
+		for _, x := range v {
+			if n := findNode(x, id); n != nil {
+				return n
+			}
+		}
+	case map[string]any:
+		if v["@id"] == id {
+			return v
+		}
+		return findNode(v["@graph"], id)
+	}
+	return nil
+}
+
+// readRecipe reads a Recipe node of the JSON-LD document doc, in which it may refer to its image by the image's @id.
+func readRecipe(node map[string]any, doc any, base *url.URL) *recipe {
 	text := func(v any) string {
 		s, _ := v.(string)
 		return strings.TrimSpace(html.UnescapeString(s))
@@ -201,6 +220,9 @@ func readRecipe(node map[string]any, base *url.URL) *recipe {
 		image = list[0]
 	}
 	if obj, ok := image.(map[string]any); ok {
+		if id, _ := obj["@id"].(string); obj["url"] == nil && id != "" {
+			obj = findNode(doc, id)
+		}
 		image = obj["url"]
 	}
 	if s := text(image); s != "" {
@@ -490,6 +512,47 @@ func (a *app) deleteSourceRow(ctx context.Context, id string) error {
 		}
 		return s.touch(s.tx, "sources", id, true)
 	})
+}
+
+// recipeImage serves a recipe's photo from its site, so that pages load images from Ration alone. Only the usual
+// photo formats pass: an SVG could carry script.
+func (a *app) recipeImage(w http.ResponseWriter, r *http.Request, m *member) {
+	var image *string
+	err := a.db.QueryRow(r.Context(), "SELECT image FROM recipes WHERE id::text = $1", r.PathValue("id")).Scan(&image)
+	if err == nil && image == nil {
+		err = pgx.ErrNoRows
+	}
+	if err != nil {
+		answer(w, err, nil)
+		return
+	}
+	// ponytail: fetched from the site on every request a phone's cache misses; keep a copy if sites start refusing.
+	body, err := a.fetch(r.Context(), *image)
+	kind := http.DetectContentType(body)
+	if len(body) > 12 && string(body[4:12]) == "ftypavif" {
+		kind = "image/avif"
+	}
+	if err != nil || !slices.Contains([]string{"image/jpeg", "image/png", "image/gif", "image/webp", "image/avif"}, kind) {
+		writeError(w, http.StatusBadGateway, "error.fetch")
+		return
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Write(body)
+}
+
+// ownRecipe makes a recipe from a site the household's own, to edit as it likes. It no longer follows the site; a
+// recipe-book's recipe comes back from the next refresh as the site has it.
+func (a *app) ownRecipe(w http.ResponseWriter, r *http.Request, m *member) {
+	err := a.write(r.Context(), func(s *syncTx) error {
+		var id string
+		if err := s.tx.QueryRow(r.Context(), "UPDATE recipes SET url = NULL, source_id = NULL, book = NULL WHERE id::text = $1 RETURNING id::text",
+			r.PathValue("id")).Scan(&id); err != nil {
+			return err
+		}
+		return s.touch(s.tx, "recipes", id, false)
+	})
+	answer(w, err, func() { w.WriteHeader(http.StatusNoContent) })
 }
 
 func fetchAnswer(w http.ResponseWriter, err error, id string) {

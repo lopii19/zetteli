@@ -1,10 +1,10 @@
-// The household's recipes in their folders, its own recipes and lists, its notes on recipes, the recipe sites it
-// reads, and its staples to restock.
+// The household's recipes in their folders, its own recipes and lists, its notes on recipes, and its staples to
+// restock.
 
 import { addToList, isChecked, isStaple, normalize } from './model.js';
 import { api, ask, fail, h, icon, sure, t, toast, tn } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
-import { cookedLine, planRecipe } from './plan.js';
+import { cookedLine, photo, planRecipe } from './plan.js';
 
 // The recipes screen shows one group at a time: a folder, by its ID, a book or a site, by its name, or the household's own.
 const ours = 'ours';
@@ -22,8 +22,7 @@ export function recipesScreen() {
     oninput: () => { shelf.query = input.value; draw(); },
   });
   const chips = h('div', { class: 'chips' });
-  const list = h('ul', { class: 'cards' });
-  const sources = h('div');
+  const list = h('ul', { class: 'recipe-grid' });
   const empty = h('div', { class: 'empty' }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint')));
   const folder = () => state.data.folders.find((f) => f.id === shelf.group) ?? null;
   function draw() {
@@ -35,37 +34,27 @@ export function recipesScreen() {
     const shown = state.data.recipes
       .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
       .sort((a, b) => a.name.localeCompare(b.name));
-    const f = folder();
-    // The folder shown is edited by tapping its chip again.
-    chips.replaceChildren(...[null, ...groups].map((g) => h('button', {
-      class: 'chip', 'aria-pressed': String(shelf.group === g),
-      onclick: () => (f && g === f.id ? editFolder(f) : (shelf.group = g, draw())),
-    }, g === null ? t('recipes.all') : groupName(g), f && g === f.id && icon('pencil', 16))),
-    h('button', {
-      class: 'chip dashed', 'aria-label': t('recipes.new_folder'),
-      onclick: async () => {
-        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
-        if (r.action !== 'ok' || !r.value) return;
-        shelf.group = crypto.randomUUID();
-        change({ entity: 'folders', entity_id: shelf.group, fields: { name: r.value } });
-      },
-    }, icon('plus', 18)));
+    chips.replaceChildren(...(groups.length > 1 ? [null, ...groups] : []).map((g) => h('button', {
+      class: 'chip', 'aria-pressed': String(shelf.group === g), onclick: () => { shelf.group = g; draw(); },
+    }, g === null ? t('recipes.all') : groupName(g))));
     const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
     staplesCard.hidden = staples === 0;
     staplesCount.textContent = tn('staples.count', staples);
     list.replaceChildren(...shown.map((r) => {
-      const sub = [!shelf.group && groups.length > 1 && groupName(group(r)), !r.url && t(`own.kind_${r.kind}`),
-        r.note && t('recipes.with_note'), cookedLine(r)].filter(Boolean).join(' · ');
-      return h('li', { class: 'result' },
-        h('a', { class: 'grow', href: r.url ? `#/recipe/${r.id}` : `#/own/${r.id}` }, h('span', { class: 'name' }, r.name), sub && h('span', { class: 'sub' }, sub)),
+      const sub = [!r.url && t(`own.kind_${r.kind}`), r.minutes && t('plan.minutes', { n: r.minutes }),
+        !shelf.group && groups.length > 1 && groupName(group(r)), r.note && t('recipes.with_note')].filter(Boolean).join(' · ');
+      return h('li', { class: 'recipe' },
+        h('a', { href: `#/recipe/${r.id}` },
+          h('span', { class: 'cover' }, icon(r.kind === 'list' ? 'list' : 'book', 28), photo(r)),
+          h('span', { class: 'name' }, r.name),
+          sub && h('span', { class: 'sub' }, sub)),
         r.kind === 'list'
-          ? h('a', { class: 'pill', href: `#/ingredients/r:${r.id}`, 'aria-label': t('recipes.to_list_name', { name: r.name }) }, t('recipes.to_list'))
+          ? h('a', { class: 'round small accent corner', href: `#/ingredients/r:${r.id}`, 'aria-label': t('recipes.to_list_name', { name: r.name }) }, icon('arrowright', 20))
           : planned.has(r.id)
-            ? h('span', { class: 'planned' }, icon('check', 16), t('recipes.planned'))
-            : h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, t('recipes.plan')));
+            ? h('span', { class: 'planned corner' }, icon('check', 14), t('recipes.planned'))
+            : h('button', { class: 'round small accent corner', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, icon('plus', 20)));
     }));
     empty.hidden = state.data.recipes.length > 0;
-    sources.replaceChildren(state.household.role === 'admin' && state.data.sources.length > 0 ? sourcesSection() : '');
   }
   const staplesCount = h('span', { class: 'sub' });
   const staplesCard = h('a', { class: 'staples-card', href: '#/staples' },
@@ -88,23 +77,15 @@ export function recipesScreen() {
           }
           const id = crypto.randomUUID();
           change({ entity: 'recipes', entity_id: id, fields: { name: r.value, kind: 'recipe', ingredients: [], folder_id: folderID } });
-          location.hash = `#/own/${id}`;
+          location.hash = `#/recipe/${id}`;
         },
       }, icon('plus', 18), t('own.new_short'))),
     h('h1', {}, t('recipes.title')),
     staplesCard,
     h('label', { class: 'search' }, icon('search', 18), input),
-    chips, list, empty, sources);
+    chips, list, empty);
   screen.refresh = draw;
   return screen;
-}
-
-async function editFolder(f) {
-  const r = await ask({ title: t('recipes.edit_folder'), value: f.name, del: t('action.delete') });
-  if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: f.id, fields: { name: r.value } });
-  if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${f.name}`, detail: t('recipes.delete_folder') })) {
-    change({ entity: 'folders', entity_id: f.id, delete: true });
-  }
 }
 
 // addLink adds the recipe at a link, into the folder shown. A recipe site's address adds all its recipes, which only
@@ -134,81 +115,77 @@ async function addLink(url, folderID) {
   }
 }
 
-// sourcesSection lists the recipe sites whose recipes the household sees, to read again or remove.
-function sourcesSection() {
-  const count = (source) => state.data.recipes.filter((r) => r.source_id === source.id).length;
-  const name = (s) => s.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+// folderChips put a recipe into one of the household's folders, or a new one; the chosen one tapped again takes it out.
+function folderChips(recipe) {
+  const put = (id) => change({ entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });
   return h('section', {},
-    h('h2', {}, t('recipes.sources')),
-    h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow source' }, name(s)),
-      h('span', { class: 'meta' }, tn('recipes.source_recipes', count(s))),
+    h('h2', {}, t('recipes.folder')),
+    h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('recipes.folder') },
+      folders().map((f) => h('button', {
+        class: 'chip', 'aria-pressed': String(f.id === recipe.folder_id), onclick: () => put(f.id === recipe.folder_id ? null : f.id),
+      }, f.name)),
       h('button', {
-        class: 'icon', 'aria-label': t('recipes.refresh_source'),
+        class: 'chip dashed', 'aria-label': t('recipes.new_folder'),
         onclick: async () => {
-          toast(t('recipes.source_loading'));
-          try {
-            await api('POST', path(`/sources/${s.id}/refresh`));
-            await sync();
-            toast(tn('recipes.source_added', count(s)));
-          } catch (e) {
-            fail(e);
-          }
+          const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+          if (r.action !== 'ok' || !r.value) return;
+          const id = crypto.randomUUID();
+          change({ entity: 'folders', entity_id: id, fields: { name: r.value } }, { entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });
         },
-      }, icon('refresh', 18)),
-      h('button', {
-        class: 'icon danger', 'aria-label': t('recipes.delete_source'),
-        onclick: async () => {
-          if (!await sure({ title: `${t('recipes.delete_source')}: ${name(s)}`, detail: tn('recipes.delete_source_confirm', count(s)) })) return;
-          try {
-            await api('DELETE', path(`/sources/${s.id}`));
-            await sync();
-          } catch (e) {
-            fail(e);
-          }
-        },
-      }, icon('trash', 18))))),
-    h('p', { class: 'hint' }, t('recipes.sources_hint')));
+      }, icon('plus', 18))));
 }
 
-// folderField chooses the folder a recipe shows in; without one, it shows under its book or site.
-function folderField(recipe) {
-  return h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'folder' }, t('recipes.folder')),
-    h('select', { id: 'folder', onchange: (e) => change({ entity: 'recipes', entity_id: recipe.id, fields: { folder_id: e.target.value || null } }) },
-      h('option', { value: '', selected: !recipe.folder_id }, '–'),
-      folders().map((f) => h('option', { value: f.id, selected: f.id === recipe.folder_id }, f.name)))));
-}
-
-// recipeScreen shows a recipe from the web: its ingredients, the household's note and folder. Its content follows the site.
+// recipeScreen shows a recipe: the household's own to edit, or one from the web as its site has it.
 export function recipeScreen(id) {
-  const recipe = state.data.recipes.find((r) => r.id === id && r.url);
+  const recipe = state.data.recipes.find((r) => r.id === id);
   if (!recipe) {
     location.replace('#/recipes');
     return h('div');
   }
-  const planned = state.data.plan_entries.some((e) => e.recipe_id === id);
+  return recipe.url ? webScreen(recipe) : ownScreen(id);
+}
+
+// webScreen shows a recipe from the web: its content follows the site, its folder and note are the household's.
+// Editing it makes it the household's own.
+function webScreen(recipe) {
+  const planned = state.data.plan_entries.some((e) => e.recipe_id === recipe.id);
+  const site = recipe.book ?? host(recipe.url);
   return h('div', { class: 'screen entry' },
     h('div', { class: 'topbar' },
       h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title')),
-      !planned && h('button', { class: 'pill', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, t('recipes.plan'))),
+      h('button', {
+        class: 'pill',
+        onclick: async () => {
+          if (!await sure({ title: t('recipes.edit_title', { name: recipe.name }), detail: t('recipes.edit_detail', { site }), ok: t('recipes.edit') })) return;
+          try {
+            await api('POST', path(`/recipes/${recipe.id}/own`));
+            await sync();
+          } catch (e) {
+            fail(e);
+          }
+        },
+      }, t('recipes.edit'))),
+    photo(recipe, { class: 'hero' }),
     h('header', {},
       h('h1', {}, recipe.name),
       h('p', { class: 'hint' },
-        h('a', { class: 'link', href: recipe.url, target: '_blank', rel: 'noopener' }, recipe.book ?? host(recipe.url), icon('external', 14)),
+        h('a', { class: 'link', href: recipe.url, target: '_blank', rel: 'noopener' }, site, icon('external', 14)),
         cookedLine(recipe) && ` · ${cookedLine(recipe)}`)),
-    folderField(recipe),
-    noteField(recipe),
+    folderChips(recipe),
     recipe.ingredients.length > 0 && h('section', {},
       h('h2', {}, t('entry.ingredients')),
       h('ul', { class: 'card rows' }, recipe.ingredients.map((text) => h('li', { class: 'row-field' }, h('span', { class: 'grow' }, text))))),
+    noteField(recipe),
     !recipe.source_id && h('button', {
       class: 'link danger',
       onclick: async () => {
         if (!await sure({ title: `${t('own.delete')}: ${recipe.name}`, detail: t('own.delete_confirm') })) return;
         location.hash = '#/recipes';
-        change({ entity: 'recipes', entity_id: id, delete: true });
+        change({ entity: 'recipes', entity_id: recipe.id, delete: true });
       },
-    }, t('own.delete')));
+    }, t('own.delete')),
+    !planned && h('div', { class: 'bottombar wide' },
+      h('button', { class: 'button primary grow', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))));
 }
 
 // noteField is the household's note on a recipe, its own or a site's.
@@ -221,8 +198,8 @@ export function noteField(recipe) {
     }));
 }
 
-// ownScreen edits one of the household's own recipes or lists: its name, its lines and its note.
-export function ownScreen(id) {
+// ownScreen edits one of the household's own recipes or lists: its name, its lines, its folder and its note.
+function ownScreen(id) {
   const find = () => state.data.recipes.find((r) => r.id === id && !r.url);
   if (!find()) {
     location.replace('#/recipes');
@@ -251,6 +228,7 @@ export function ownScreen(id) {
     },
   }, icon('plus', 18), line));
   const lines = h('ul', { class: 'card rows' }, addRow);
+  let folder = h('section');
 
   function draw() {
     const recipe = find();
@@ -266,6 +244,9 @@ export function ownScreen(id) {
       role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
     }, t(`own.kind_${k}`))));
     portionsRow.hidden = list;
+    const chips = folderChips(recipe);
+    folder.replaceWith(chips);
+    folder = chips;
     heading.textContent = t(list ? 'own.items' : 'own.ingredients');
     for (const row of [...lines.children]) if (row !== addRow) row.remove();
     addRow.before(...recipe.ingredients.map((text, i) => h('li', { class: 'row-field' },
@@ -280,13 +261,14 @@ export function ownScreen(id) {
   const recipe = find();
   const screen = h('div', { class: 'screen own' },
     h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title')), action),
+    photo(recipe, { class: 'hero' }),
     h('input', {
       class: 'title-field', value: recipe.name, required: true, 'aria-label': t('own.name'),
       onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
     }),
     kind,
     portionsRow,
-    folderField(recipe),
+    folder,
     h('section', {}, heading, lines),
     noteField(recipe),
     h('button', {

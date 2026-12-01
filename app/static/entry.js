@@ -25,7 +25,7 @@ export function entryScreen(id) {
     h('div', { class: 'topbar' },
       h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
       link && h('a', { class: 'pill', href: link, target: '_blank', rel: 'noopener' }, t(recipe ? 'entry.on_site' : 'entry.open_link'), icon('external', 16)),
-      recipe && !recipe.url && h('a', { class: 'pill', href: `#/own/${recipe.id}` }, t('entry.edit'))),
+      recipe && !recipe.url && h('a', { class: 'pill', href: `#/recipe/${recipe.id}` }, t('entry.edit'))),
     h('header', {},
       h('h1', {}, entryName(entry, recipe)),
       recipe && h('p', { class: 'hint' }, [recipe.book, cookedLine(recipe)].filter(Boolean).join(' · '))),

@@ -2,7 +2,7 @@
 
 import { categoryOrder } from './model.js';
 import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
-import { change, chooseHousehold, path, render, setView, state } from './state.js';
+import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -15,6 +15,8 @@ export async function settingsScreen(arg, { fresh }) {
     h('h1', {}, t('settings.title')),
     stores(admin),
     admin && staples(),
+    recipeFolders(),
+    admin && state.data.sources.length > 0 && sourcesSection(),
     membersSection(admin),
     account());
 }
@@ -130,6 +132,71 @@ function staples() {
         onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
       }, c.name))),
     h('p', { class: 'hint' }, t('settings.staples_hint')));
+}
+
+// recipeFolders are the folders the household sorts its recipes into. A recipe goes into one on its own page.
+function recipeFolders() {
+  const count = (f) => state.data.recipes.filter((r) => r.folder_id === f.id).length;
+  const folders = [...state.data.folders].sort((a, b) => a.name.localeCompare(b.name));
+  return h('section', {},
+    h('h2', {}, t('recipes.folders')),
+    folders.length > 0 && h('ul', { class: 'card rows' }, folders.map((f) => h('li', { class: 'row-field' },
+      h('button', { class: 'grow link-row', onclick: () => editFolder(f) }, f.name),
+      h('span', { class: 'meta' }, tn('recipes.source_recipes', count(f)))))),
+    h('button', {
+      class: 'pill',
+      onclick: async () => {
+        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+        if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: crypto.randomUUID(), fields: { name: r.value } });
+      },
+    }, icon('plus', 18), t('recipes.new_folder')),
+    h('p', { class: 'hint' }, t('recipes.folders_hint')));
+}
+
+async function editFolder(f) {
+  const r = await ask({ title: t('recipes.edit_folder'), value: f.name, del: t('action.delete') });
+  if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: f.id, fields: { name: r.value } });
+  if (r.action === 'delete' && await sure({ title: `${t('action.delete')}: ${f.name}`, detail: t('recipes.delete_folder') })) {
+    change({ entity: 'folders', entity_id: f.id, delete: true });
+  }
+}
+
+// sourcesSection lists the recipe sites whose recipes the household sees, to read again or remove. They are added on
+// the recipes screen.
+function sourcesSection() {
+  const count = (source) => state.data.recipes.filter((r) => r.source_id === source.id).length;
+  const name = (s) => s.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  return h('section', {},
+    h('h2', {}, t('recipes.sources')),
+    h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
+      h('span', { class: 'grow source' }, name(s)),
+      h('span', { class: 'meta' }, tn('recipes.source_recipes', count(s))),
+      h('button', {
+        class: 'icon', 'aria-label': t('recipes.refresh_source'),
+        onclick: async () => {
+          toast(t('recipes.source_loading'));
+          try {
+            await api('POST', path(`/sources/${s.id}/refresh`));
+            await sync();
+            toast(tn('recipes.source_added', count(s)));
+          } catch (e) {
+            fail(e);
+          }
+        },
+      }, icon('refresh', 18)),
+      h('button', {
+        class: 'icon danger', 'aria-label': t('recipes.delete_source'),
+        onclick: async () => {
+          if (!await sure({ title: `${t('recipes.delete_source')}: ${name(s)}`, detail: tn('recipes.delete_source_confirm', count(s)) })) return;
+          try {
+            await api('DELETE', path(`/sources/${s.id}`));
+            await sync();
+          } catch (e) {
+            fail(e);
+          }
+        },
+      }, icon('trash', 18))))),
+    h('p', { class: 'hint' }, t('recipes.sources_hint')));
 }
 
 async function editCategory(c) {

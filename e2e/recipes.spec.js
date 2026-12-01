@@ -58,9 +58,9 @@ test('the recipes screen finds a recipe by an ingredient and plans it', async ({
   await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
   await expect(page.getByText('Noch keine Rezepte.')).toBeHidden();
   await page.getByRole('searchbox', { name: 'Rezepte oder Zutaten suchen' }).fill('blätterteig');
-  await expect(page.locator('.result')).toHaveCount(1);
+  await expect(page.locator('.recipe')).toHaveCount(1);
   await page.getByRole('button', { name: 'In den Plan: Hacktäschli' }).click();
-  await expect(page.locator('.result', { hasText: 'Hacktäschli' })).toContainText('Geplant');
+  await expect(page.locator('.recipe', { hasText: 'Hacktäschli' })).toContainText('Geplant');
 
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Hacktäschli' })).toBeVisible();
@@ -98,7 +98,7 @@ test("a recipe's note is kept and shows on the recipes screen", async ({ page })
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'Unsere Notiz' })).toHaveValue('Mit Burgunder');
   await page.goto('/#/recipes');
-  await expect(page.locator('.result', { hasText: 'Coq au Vin' })).toContainText('mit Notiz');
+  await expect(page.locator('.recipe', { hasText: 'Coq au Vin' })).toContainText('mit Notiz');
 });
 
 test('staples are restocked from one screen', async ({ page }) => {
@@ -192,30 +192,54 @@ test('deleting asks first, in a sheet that cancels or deletes', async ({ page })
   await expect(page.getByText('Resteessen')).toHaveCount(0);
 });
 
-test('a recipe goes into a folder, which is renamed, and back to its book when the folder is deleted', async ({ page }) => {
-  await page.goto('/#/recipes');
+test('a recipe goes into a folder made in the settings, which are renamed and deleted there', async ({ page }) => {
+  await page.goto('/#/settings');
   await page.getByRole('button', { name: 'Neuer Ordner' }).click();
   await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Gäste');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
-  await expect(page.getByRole('button', { name: 'Gäste' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.result')).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Hinzufügen' }).click();
 
-  await page.getByRole('button', { name: 'Alle' }).click();
+  await page.goto('/#/recipes');
   await page.getByRole('link', { name: /^Paella/ }).click();
-  await page.getByRole('combobox', { name: 'Ordner' }).selectOption('Gäste');
+  await page.getByRole('group', { name: 'Ordner' }).getByRole('button', { name: 'Gäste' }).click();
+  await expect(page.getByRole('button', { name: 'Gäste' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
   await page.getByRole('button', { name: 'Gäste' }).click();
-  await expect(page.locator('.result')).toHaveText([/Paella/]);
+  await expect(page.locator('.recipe')).toHaveText([/Paella/]);
 
+  await page.goto('/#/settings');
+  await expect(page.locator('li', { hasText: 'Gäste' })).toContainText('1 Rezept');
   await page.getByRole('button', { name: 'Gäste' }).click();
   await page.getByRole('textbox', { name: 'Ordner bearbeiten' }).fill('Besuch');
   await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.getByRole('button', { name: 'Besuch' })).toHaveAttribute('aria-pressed', 'true');
-
   await page.getByRole('button', { name: 'Besuch' }).click();
   await page.getByRole('button', { name: 'Löschen' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByRole('button', { name: 'Besuch' })).toHaveCount(0);
+
+  await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Annas Rezepte' }).click();
-  await expect(page.locator('.result', { hasText: 'Paella' })).toBeVisible();
+  await expect(page.locator('.recipe', { hasText: 'Paella' })).toBeVisible();
+});
+
+test("a planned entry's day is chosen by tapping it", async ({ page }) => {
+  await page.goto('/#/plan');
+  await page.getByLabel('Datum: Flammkuchen').fill('2026-12-10');
+  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.when')).toContainText('10');
+  await page.reload();
+  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.when')).toContainText('10');
+});
+
+test("editing a site's recipe makes it the household's own", async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('link', { name: /^Pizza/ }).click();
+  await page.getByRole('button', { name: 'Bearbeiten' }).click();
+  await expect(page.getByRole('dialog')).toContainText('nicht mehr von Annas Rezepte aufgefrischt');
+  await page.getByRole('dialog').getByRole('button', { name: 'Bearbeiten' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Pizza Margherita');
+  await page.getByRole('textbox', { name: 'Name' }).blur();
+  await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill('Basilikum');
+  await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).press('Enter');
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Pizza Margherita');
+  await expect(page.locator('.screen.own .card.rows li', { hasText: 'Basilikum' })).toBeVisible();
 });

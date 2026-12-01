@@ -1,7 +1,7 @@
 // The plan: what the household intends to cook, ready first, and what it cooked.
 
 import { bought, normalize } from './model.js';
-import { api, ask, day, fail, h, icon, nav, sure, t, toast, tn, today } from './ui.js';
+import { api, day, fail, h, icon, locale, nav, sure, t, toast, tn, today } from './ui.js';
 import { change, path, state, sync } from './state.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
@@ -19,6 +19,12 @@ export function entryName(entry, recipe) {
 export function cookedLine(recipe) {
   const dates = state.data.cooked.filter((c) => c.recipe_id === recipe.id).map((c) => c.date).sort();
   return dates.length ? t('plan.cooked_times', { n: dates.length, last: day(dates.at(-1)) }) : null;
+}
+
+// photo is a recipe's picture, which the server fetches from its site, or nothing when it has none or it fails.
+export function photo(recipe, attrs = {}) {
+  if (!recipe?.image) return null;
+  return h('img', { src: path(`/recipes/${recipe.id}/image`), alt: '', loading: 'lazy', ...attrs, onerror: (e) => e.target.remove() });
 }
 
 // planRecipe puts a recipe into the plan as an idea.
@@ -150,9 +156,25 @@ export function planScreen() {
   return screen;
 }
 
+// when is a planned entry's day, or an empty one to choose it: tapping it opens the phone's date picker.
+function when(entry, name) {
+  const date = entry.date && new Date(`${entry.date}T12:00:00`);
+  return h('label', { class: date ? 'when set' : 'when' },
+    date ? [h('span', { class: 'dow' }, date.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')), h('span', { class: 'dom' }, date.getDate())]
+      : icon('calendar', 20),
+    h('input', {
+      type: 'date', value: entry.date ?? '', 'aria-label': t('plan.date_for', { name }),
+      onclick: (e) => e.target.showPicker?.(),
+      // The screen waits for a focused field to let go before it shows a change.
+      onchange: (e) => {
+        e.target.blur();
+        change({ entity: 'plan_entries', entity_id: entry.id, fields: { date: e.target.value || null } });
+      },
+    }));
+}
+
 function row(entry, recipe) {
   const meta = [];
-  if (entry.state !== 'idea' && entry.date) meta.push(day(entry.date));
   if (recipe && entry.portions) meta.push(recipe.yield?.replace(/\d+([.,]\d+)?/, String(entry.portions)) ?? String(entry.portions));
   if (recipe?.minutes) meta.push(t('plan.minutes', { n: recipe.minutes }));
   if (entry.state === 'idea' && recipe) meta.push(...[recipe.book, cookedLine(recipe)].filter(Boolean));
@@ -161,6 +183,8 @@ function row(entry, recipe) {
   const progress = entry.state === 'planned' && bought(state.data, entry);
   if (progress && !progress.of) meta.push(t('plan.nothing_on_list'));
   return h('li', { class: 'entry' },
+    entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
+    photo(recipe, { class: 'thumb' }),
     h('a', { class: 'grow', href: `#/entry/${entry.id}` },
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
