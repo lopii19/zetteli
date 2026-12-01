@@ -91,7 +91,6 @@
   "list.empty_view": "Hier gibt es nichts zu kaufen.",
   "list.empty_hint": "Mit + kommt etwas dazu.",
   "list.open": "{n} offen",
-  "list.cart": "Im Wagen",
   "list.done_label": "Einkauf beenden",
   "list.done": "Einkauf beenden ({n})",
   "list.check": "Abhaken: {name}",

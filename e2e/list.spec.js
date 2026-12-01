@@ -32,11 +32,16 @@ test('a store shows its aisles in order and done shopping takes what was checked
 });
 
 test('quick add reads the amount and the note, with the field across the screen', async ({ page }) => {
-  await page.getByRole('searchbox', { name: 'Produkt suchen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   const field = page.getByRole('searchbox', { name: 'Produkt suchen' });
   await expect(field).toBeFocused();
   // The add screen once took the round add button's look and squeezed everything into a 64 px circle.
   expect((await field.boundingBox()).width).toBeGreaterThan(250);
+
+  // The keyboard once went away while typing: the field was built anew when the line for a new product came or went.
+  await page.keyboard.type('Zitronen');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Zitronen');
 
   await field.fill('3 Zitronen gelb');
   await expect(page.locator('.result .name')).toHaveText(['Zitronen']);
@@ -50,7 +55,7 @@ test('quick add reads the amount and the note, with the field across the screen'
 });
 
 test('a new product gets its category and goes on the list', async ({ page }) => {
-  await page.getByRole('searchbox', { name: 'Produkt suchen' }).click();
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await page.getByRole('searchbox').fill('Rüebli');
   await page.getByRole('searchbox').press('Enter');
   await page.getByRole('button', { name: 'Obst & Gemüse' }).click();

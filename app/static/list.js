@@ -3,7 +3,7 @@
 import { composer } from './add.js';
 import { itemSheet } from './item.js';
 import { doneShopping, groups, isChecked, prices } from './model.js';
-import { formatAmount, h, icon, locale, money, nav, t, tn, toast } from './ui.js';
+import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store } from './state.js';
 
 export function listScreen(arg, kept) {
@@ -13,10 +13,7 @@ export function listScreen(arg, kept) {
   const checked = visible.filter((e) => isChecked(e.item));
   const pricing = prices(state.data, state.household.currency);
   const sum = pricing.total(visible, view);
-  const cart = pricing.total(checked, view);
   const amount = (s) => s.total > 0 && money(s.total, s.currency);
-  const open = gs.map((g) => ({ ...g, entries: g.entries.filter((e) => !isChecked(e.item)) })).filter((g) => g.entries.length);
-  const rows = (entries) => h('ul', { class: 'card rows items' }, entries.map((e) => row(e, pricing, view, kept)));
   const shown = visible.find((e) => e.item.id === kept.item);
 
   return h('div', { class: 'screen list' },
@@ -33,18 +30,19 @@ export function listScreen(arg, kept) {
     visible.length === 0 && h('div', { class: 'empty' },
       h('p', {}, t(state.data.items.length ? 'list.empty_view' : 'list.empty')),
       h('p', { class: 'hint' }, t('list.empty_hint'))),
-    open.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name), rows(g.entries))),
-    // What is checked off waits in the cart until the trip is done; a tap on its circle puts it back.
-    checked.length > 0 && h('section', { class: 'cart' },
-      h('h2', {}, [t('list.cart'), checked.length, amount(cart)].filter(Boolean).join(' · ')), rows(checked)),
+    gs.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name),
+      h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view, kept))))),
     sum.refund && h('div', { class: 'totals' },
       h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
       h('p', { class: 'vat-note' }, sum.refund.missing > 0
         ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
         : t('list.vat_ok'))),
-    composer(kept, checked.length > 0 && h('button', {
-      type: 'button', class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length),
-    }, t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length))),
+    h('div', { class: 'bottombar' },
+      checked.length > 0 && h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length) },
+        t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length)),
+      // The field is focused within the tap: an iPhone shows the keyboard only then.
+      h('button', { class: 'fab', 'aria-label': t('add.title'), onclick: () => { kept.adding = true; render(); document.getElementById('query').focus(); } }, icon('plus', 28))),
+    composer(kept),
     shown && itemSheet(shown.item, shown.product, kept));
 }
 
@@ -151,15 +149,15 @@ function swipe(li) {
   }, true);
 }
 
-// price is what an item costs in the view, after where it is cheaper, or the store the price is from when it is not
-// the view's.
+// price is what an item costs in the view, and below it where it is cheaper, or else its unit price and where it is
+// from when not from the store of the view: two lines, as many as the item's name and amount take.
 function price(s) {
   if (!s) return null;
   return h('span', { class: 'price' },
+    h('span', { class: 'amount' }, money(s.cost, s.currency)),
     s.hint
       ? h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.cost, s.currency)}`)
-      : s.from && h('span', { class: 'unit' }, s.from.name),
-    h('span', { class: 'amount' }, money(s.cost, s.currency)));
+      : h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)));
 }
 
 function done(view, n) {

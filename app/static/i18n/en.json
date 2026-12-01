@@ -91,7 +91,6 @@
   "list.empty_view": "Nothing to buy here.",
   "list.empty_hint": "Tap + to add something.",
   "list.open": "{n} left",
-  "list.cart": "In the cart",
   "list.done_label": "Done shopping",
   "list.done": "Done shopping ({n})",
   "list.check": "Check off: {name}",

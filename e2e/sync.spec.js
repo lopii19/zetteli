@@ -28,7 +28,7 @@ test('changes made offline stay through a reload and reach the other phone once 
 
   await anna.context.setOffline(true);
   await anna.page.getByRole('button', { name: 'Abhaken: Gurke' }).click();
-  await anna.page.getByRole('searchbox', { name: 'Produkt suchen' }).click();
+  await anna.page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await anna.page.getByRole('searchbox').fill('2 Eier');
   await anna.page.getByRole('searchbox').press('Enter');
   await anna.page.getByRole('button', { name: 'Fertig' }).click();
