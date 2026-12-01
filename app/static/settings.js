@@ -324,7 +324,7 @@ function membersSection(admin) {
 // The accents a phone can choose; app.css has their shades.
 const accents = ['yellow', 'orange', 'blue', 'purple'];
 
-// setLook keeps the phone's theme or accent, which theme.js applies.
+// setLook keeps the phone's theme, accent or hand, which theme.js applies.
 function setLook(key, value) {
   localStorage.setItem(key, value);
   dispatchEvent(new Event('themechange'));
@@ -342,7 +342,7 @@ function account() {
     state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)));
 }
 
-// look is what this phone shows: light or dark, and its accent.
+// look is what this phone shows: light or dark, its accent, and on which side the thumb finds its buttons.
 function look() {
   return [
     h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'theme' }, t('field.theme')),
@@ -355,6 +355,8 @@ function look() {
         'aria-checked': String(name === (accents.includes(localStorage.getItem('accent')) ? localStorage.getItem('accent') : 'yellow')),
         onclick: () => { setLook('accent', name); render(); },
       }, icon('check', 18))))),
+    h('li', { class: 'row-field switch' }, h('label', { class: 'grow', for: 'hand' }, t('field.left_handed')),
+      h('input', { id: 'hand', type: 'checkbox', role: 'switch', checked: localStorage.getItem('hand') === 'left', onchange: (e) => setLook('hand', e.target.checked ? 'left' : 'right') })),
   ];
 }
 

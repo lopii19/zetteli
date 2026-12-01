@@ -193,6 +193,13 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .items li.open { transform: translateX(-96px); }
 .items .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
 .items li.checked { opacity: 0.45; }
+/* Left-handed, what the thumb taps is on the left: the circle leads the row and Remove comes out from the left. */
+:root[data-hand="left"] .items li { flex-direction: row-reverse; padding: 0 16px 0 0; }
+:root[data-hand="left"] .items li.open { transform: translateX(96px); }
+:root[data-hand="left"] .items .remove { left: auto; right: calc(100% + 8px); }
+:root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] form.idea, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
+:root[data-hand="left"] .fab { margin: 0 auto 0 0; }
+:root[data-hand="left"] .bottombar .done { margin: 0 0 0 12px; }
 .items li.checked .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* The circle sits on the right, where the thumb is, and takes the row's whole height. */

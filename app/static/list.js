@@ -107,27 +107,31 @@ function swiped(li, show) {
   li.style.transform = '';
 }
 
-// swipe lets a row be pushed to the left to bring out its Remove button. A tap on the row while it is out puts it
-// back instead of opening the item. Vertical moves scroll the list, which the row's touch-action leaves to the browser.
+// swipe lets a row be pushed away from the thumb's side, to the left unless the phone is set left-handed, to bring out
+// its Remove button. A tap on the row while it is out puts it back instead of opening the item. Vertical moves scroll
+// the list, which the row's touch-action leaves to the browser.
 function swipe(li) {
   const width = 96;
+  // 1, or -1 when left-handed: the row then moves to the right, and what follows reckons as if mirrored.
+  let side = 1;
   let start = null;
   let dx = 0;
   let sliding = false;
   li.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.remove')) return;
+    side = document.documentElement.dataset.hand === 'left' ? -1 : 1;
     start = { x: e.clientX, y: e.clientY, base: li.classList.contains('open') ? -width : 0 };
     sliding = false;
   });
   li.addEventListener('pointermove', (e) => {
     if (!start) return;
-    dx = e.clientX - start.x;
+    dx = (e.clientX - start.x) * side;
     if (!sliding && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - start.y)) {
       sliding = true;
       li.setPointerCapture(e.pointerId);
       li.classList.add('sliding');
     }
-    if (sliding) li.style.transform = `translateX(${Math.min(0, Math.max(-width - 24, start.base + dx))}px)`;
+    if (sliding) li.style.transform = `translateX(${side * Math.min(0, Math.max(-width - 24, start.base + dx))}px)`;
   });
   const end = () => {
     if (sliding) {

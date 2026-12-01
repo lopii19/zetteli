@@ -134,6 +134,24 @@ test('a row pushed to the left shows Remove, and a tap on the row puts it back',
   await expect(row).toHaveCount(0);
 });
 
+test('left-handed, the circle leads the row and Remove comes out from the left', async ({ page }) => {
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('switch', { name: 'Linkshändig' }).check();
+  await page.reload();
+  await page.goto('/#/');
+  const row = item(page, 'Teelichter');
+  await row.hover();
+  const box = await row.boundingBox();
+  expect((await row.locator('.check').boundingBox()).x).toBeLessThan(box.x + 10);
+  expect((await page.getByRole('button', { name: 'Hinzufügen', exact: true }).boundingBox()).x).toBeLessThan(100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(row).toHaveClass(/open/);
+  await page.getByRole('button', { name: 'Entfernen: Teelichter' }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test('an instance admin in no household finds the instance page', async ({ page }) => {
   await page.goto('/instance');
   await page.getByRole('link', { name: 'Benutzer', exact: true }).click();
