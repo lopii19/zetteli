@@ -1,6 +1,6 @@
 // The plan: what the household intends to cook, ready first, and what it cooked.
 
-import { bought, isStaple, normalize } from './model.js';
+import { bought, normalize } from './model.js';
 import { api, ask, day, fail, h, icon, nav, sure, t, toast, tn, today } from './ui.js';
 import { change, path, state, sync } from './state.js';
 
@@ -74,11 +74,11 @@ export function planScreen() {
     const admin = state.household.role === 'admin';
     const add = async () => {
       site.replaceChildren();
-      toast(t('settings.source_loading'));
+      toast(t('recipes.source_loading'));
       try {
         const { id } = await api('POST', path('/sources'), { url });
         await sync();
-        toast(tn('settings.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
+        toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
         location.hash = '#/recipes';
       } catch (e) {
         fail(e);
@@ -176,74 +176,4 @@ function row(entry, recipe) {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),
       }, t('plan.cooked'))));
-}
-
-// The recipes screen lists the household's recipes, its own or one book's or all, to search through and plan, with its
-// staples to restock on top.
-const ours = 'ours';
-const shelf = { book: null, query: '' };
-
-export function recipesScreen() {
-  const input = h('input', {
-    type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
-    oninput: () => { shelf.query = input.value; draw(); },
-  });
-  const chips = h('div', { class: 'chips' });
-  const list = h('ul', { class: 'cards' });
-  const empty = h('div', { class: 'empty' }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint')));
-  function draw() {
-    const own = state.data.recipes.some((r) => !r.url);
-    const books = [...(own ? [ours] : []), ...[...new Set(state.data.recipes.map((r) => r.book).filter(Boolean))].sort()];
-    if (!books.includes(shelf.book)) shelf.book = null;
-    const inShelf = (r) => !shelf.book || (shelf.book === ours ? !r.url : r.book === shelf.book);
-    const planned = new Set(state.data.plan_entries.map((e) => e.recipe_id));
-    const q = normalize(shelf.query);
-    const shown = state.data.recipes
-      .filter((r) => inShelf(r) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    chips.replaceChildren(...(books.length > 1 ? [null, ...books] : []).map((b) => h('button', {
-      class: 'chip', 'aria-pressed': String(shelf.book === b), onclick: () => { shelf.book = b; draw(); },
-    }, b === null ? t('recipes.all') : b === ours ? t('recipes.ours') : b)));
-    const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
-    staplesCard.hidden = staples === 0;
-    staplesCount.textContent = tn('staples.count', staples);
-    list.replaceChildren(...shown.map((r) => {
-      const sub = [!shelf.book && books.length > 1 && (r.url ? r.book : t('recipes.ours')), !r.url && t(`own.kind_${r.kind}`),
-        r.note && t('recipes.with_note'), cookedLine(r)].filter(Boolean).join(' · ');
-      const text = [h('span', { class: 'name' }, r.name), sub && h('span', { class: 'sub' }, sub)];
-      return h('li', { class: 'result' },
-        r.url ? h('span', { class: 'grow' }, text) : h('a', { class: 'grow', href: `#/own/${r.id}` }, text),
-        r.kind === 'list'
-          ? h('a', { class: 'pill', href: `#/ingredients/r:${r.id}`, 'aria-label': t('recipes.to_list_name', { name: r.name }) }, t('recipes.to_list'))
-          : planned.has(r.id)
-            ? h('span', { class: 'planned' }, icon('check', 16), t('recipes.planned'))
-            : h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, t('recipes.plan')));
-    }));
-    empty.hidden = state.data.recipes.length > 0;
-  }
-  const staplesCount = h('span', { class: 'sub' });
-  const staplesCard = h('a', { class: 'staples-card', href: '#/staples' },
-    h('span', { class: 'round small' }, icon('home', 20)),
-    h('span', { class: 'grow' }, h('span', { class: 'name' }, t('staples.title')), staplesCount),
-    icon('chevron', 18));
-  draw();
-  const screen = h('div', { class: 'screen recipes' },
-    h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
-      h('button', {
-        class: 'pill primary', 'aria-label': t('own.new'),
-        onclick: async () => {
-          const r = await ask({ title: t('own.new'), placeholder: t('own.name_placeholder'), ok: t('action.add') });
-          if (r.action !== 'ok' || !r.value) return;
-          const id = crypto.randomUUID();
-          change({ entity: 'recipes', entity_id: id, fields: { name: r.value, kind: 'recipe', ingredients: [] } });
-          location.hash = `#/own/${id}`;
-        },
-      }, icon('plus', 18), t('own.new_short'))),
-    h('h1', {}, t('recipes.title')),
-    staplesCard,
-    h('label', { class: 'search' }, icon('search', 18), input),
-    chips, list, empty);
-  screen.refresh = draw;
-  return screen;
 }

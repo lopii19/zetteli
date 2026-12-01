@@ -69,8 +69,8 @@ test('the recipes screen finds a recipe by an ingredient and plans it', async ({
 test('an own list goes onto the shopping list without a plan', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
-  await page.getByRole('button', { name: 'Neues Rezept oder neue Liste' }).click();
-  await page.getByRole('textbox', { name: 'Neues Rezept oder neue Liste' }).fill('Brunch');
+  await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
+  await page.getByRole('textbox', { name: 'Neues Rezept, Liste oder Link' }).fill('Brunch');
   await page.getByRole('button', { name: 'Hinzufügen' }).click();
   await page.getByRole('radio', { name: 'Liste' }).click();
   for (const line of ['2 Toastbrot', '1l Milch']) {
@@ -166,8 +166,8 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
 
 test('an own recipe in the plan opens its editor', async ({ page }) => {
   await page.goto('/#/recipes');
-  await page.getByRole('button', { name: 'Neues Rezept oder neue Liste' }).click();
-  await page.getByRole('textbox', { name: 'Neues Rezept oder neue Liste' }).fill('Ofengemüse');
+  await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
+  await page.getByRole('textbox', { name: 'Neues Rezept, Liste oder Link' }).fill('Ofengemüse');
   await page.getByRole('button', { name: 'Hinzufügen' }).click();
   await page.getByRole('button', { name: 'Planen' }).click();
   await page.goto('/#/plan');
@@ -178,8 +178,8 @@ test('an own recipe in the plan opens its editor', async ({ page }) => {
 
 test('deleting asks first, in a sheet that cancels or deletes', async ({ page }) => {
   await page.goto('/#/recipes');
-  await page.getByRole('button', { name: 'Neues Rezept oder neue Liste' }).click();
-  await page.getByRole('textbox', { name: 'Neues Rezept oder neue Liste' }).fill('Resteessen');
+  await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
+  await page.getByRole('textbox', { name: 'Neues Rezept, Liste oder Link' }).fill('Resteessen');
   await page.getByRole('button', { name: 'Hinzufügen' }).click();
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   const sheet = page.getByRole('dialog');
@@ -190,4 +190,32 @@ test('deleting asks first, in a sheet that cancels or deletes', async ({ page })
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   await sheet.getByRole('button', { name: 'Löschen' }).click();
   await expect(page.getByText('Resteessen')).toHaveCount(0);
+});
+
+test('a recipe goes into a folder, which is renamed, and back to its book when the folder is deleted', async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
+  await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Gäste');
+  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(page.getByRole('button', { name: 'Gäste' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.result')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Alle' }).click();
+  await page.getByRole('link', { name: /^Paella/ }).click();
+  await page.getByRole('combobox', { name: 'Ordner' }).selectOption('Gäste');
+  await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
+  await page.getByRole('button', { name: 'Gäste' }).click();
+  await expect(page.locator('.result')).toHaveText([/Paella/]);
+
+  await page.getByRole('button', { name: 'Ordner bearbeiten' }).click();
+  await page.getByRole('textbox', { name: 'Ordner bearbeiten' }).fill('Besuch');
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('button', { name: 'Besuch' })).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: 'Ordner bearbeiten' }).click();
+  await page.getByRole('button', { name: 'Löschen' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
+  await expect(page.getByRole('button', { name: 'Besuch' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Annas Rezepte' }).click();
+  await expect(page.locator('.result', { hasText: 'Paella' })).toBeVisible();
 });

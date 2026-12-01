@@ -121,7 +121,8 @@ const defaults = {
   prices: { created_by: null },
   trips: { by: null, items: [] },
   sources: {},
-  recipes: { source_id: null, url: null, book: null, kind: 'recipe', note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], image: null },
+  folders: {},
+  recipes: { source_id: null, url: null, book: null, folder_id: null, kind: 'recipe', note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], image: null },
   plan_entries: { recipe_id: null, url: null, text: null, state: 'idea', date: null, portions: null, added: 0 },
   cooked: { recipe_id: null },
   ingredient_mappings: { product_id: null },
@@ -145,6 +146,7 @@ function remove(d, entity, id) {
     d.plan_entries = d.plan_entries.map((e) => (e.recipe_id === id ? { ...e, recipe_id: null, text: e.text ?? gone.name } : e));
     d.cooked = d.cooked.map((c) => (c.recipe_id === id ? { ...c, recipe_id: null } : c));
   }
+  if (entity === 'folders') d.recipes = d.recipes.map((r) => (r.folder_id === id ? { ...r, folder_id: null } : r));
   if (entity === 'products') {
     d.items = d.items.filter((i) => i.product_id !== id);
     d.prices = d.prices.filter((p) => p.product_id !== id);

@@ -111,13 +111,20 @@ var entities = map[string]entity{
 		table: "recipe_sources", readOnly: true,
 		json: "json_build_object('id', id, 'url', url, 'fetched_at', fetched_at)",
 	},
+	"folders": {
+		table: "recipe_folders", key: "name",
+		fields: map[string]string{"name": "text"},
+		json:   "json_build_object('id', id, 'name', name)",
+	},
 	"recipes": {
-		table:   "recipes",
-		fields:  map[string]string{"name": "text", "kind": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "note": "text"},
+		table: "recipes",
+		fields: map[string]string{"name": "text", "kind": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "note": "text",
+			"folder_id": "uuid"},
+		refs:    map[string]string{"folder_id": "folders"},
 		ownOnly: []string{"name", "kind", "yield", "portions", "ingredients"},
 		json: "json_build_object('id', id, 'source_id', source_id, 'url', url, 'book', book, 'name', name, 'description', description, " +
 			"'yield', yield, 'portions', portions, 'minutes', minutes, 'nutrition', nutrition, 'ingredients', ingredients, 'image', image, " +
-			"'language', language, 'kind', kind, 'note', note)",
+			"'language', language, 'kind', kind, 'note', note, 'folder_id', folder_id)",
 	},
 	"plan_entries": {
 		table:  "plan_entries",
@@ -520,9 +527,10 @@ func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 			return err
 		}
 	case "recipes":
-		// Only the household's own recipes go; the sites' stay while their source does. Plans and history keep the name.
+		// A source's recipes stay while their source does; the household's own and those added by their link go.
+		// Plans and history keep the name.
 		var own bool
-		if err := tx.QueryRow(s.ctx, "SELECT url IS NULL FROM recipes WHERE id = $1", id).Scan(&own); err != nil || !own {
+		if err := tx.QueryRow(s.ctx, "SELECT source_id IS NULL FROM recipes WHERE id = $1", id).Scan(&own); err != nil || !own {
 			return errNoMatch
 		}
 		if err := touchAll("plan_entries", false, `UPDATE plan_entries p SET recipe_id = NULL, text = coalesce(p.text, r.name)
@@ -530,6 +538,10 @@ func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 			return err
 		}
 		if err := touchAll("cooked", false, "UPDATE cooked SET recipe_id = NULL WHERE recipe_id = $1 RETURNING id::text"); err != nil {
+			return err
+		}
+	case "folders":
+		if err := touchAll("recipes", false, "UPDATE recipes SET folder_id = NULL WHERE folder_id = $1 RETURNING id::text"); err != nil {
 			return err
 		}
 	case "stores":

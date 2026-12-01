@@ -32,6 +32,7 @@ type planned struct {
 		Ingredients []string `json:"ingredients"`
 		Kind        string   `json:"kind"`
 		Note        string   `json:"note"`
+		FolderID    *string  `json:"folder_id"`
 		Image       *string  `json:"image"`
 		Nutrition   *struct {
 			Kcal    *float64 `json:"kcal"`
@@ -40,6 +41,10 @@ type planned struct {
 			Fat     *float64 `json:"fat"`
 		} `json:"nutrition"`
 	} `json:"recipes"`
+	Folders []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"folders"`
 	PlanEntries []struct {
 		ID       string  `json:"id"`
 		RecipeID *string `json:"recipe_id"`
@@ -174,6 +179,16 @@ func TestRecipes(t *testing.T) {
 		}
 	}
 
+	// Any recipe goes into one of the household's folders.
+	folder := newUUID()
+	if r := annas.send(
+		set("folders", folder, 1, map[string]any{"name": "Wochenende"}),
+		set("recipes", flammkuchen, 2, map[string]any{"folder_id": folder}),
+		set("recipes", curry, 2, map[string]any{"folder_id": folder}),
+	); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+
 	// The plan: an entry for the recipe, its ingredients on the list with the entry they are for, and a mapping
 	// remembered for the next time. Water is never bought.
 	cat := annas.pull(-1).Categories[0].ID
@@ -227,8 +242,8 @@ func TestRecipes(t *testing.T) {
 		if r.Name == "stale" {
 			t.Errorf("not refreshed: %+v", r)
 		}
-		if r.ID == flammkuchen && r.Note != "Dünner Teig" {
-			t.Errorf("the refresh took the note: %+v", r)
+		if r.ID == flammkuchen && (r.Note != "Dünner Teig" || r.FolderID == nil || *r.FolderID != folder) {
+			t.Errorf("the refresh took the note or the folder: %+v", r)
 		}
 	}
 
@@ -260,7 +275,21 @@ func TestRecipes(t *testing.T) {
 		t.Errorf("after deleting the own recipe: %+v", d.PlanEntries)
 	}
 	if r := annas.send(del("recipes", flammkuchen, 8)); !slices.Equal(refusals(r), []string{"error.invalid"}) {
-		t.Errorf("deleting a site's recipe: %+v", r)
+		t.Errorf("deleting a source's recipe: %+v", r)
+	}
+
+	// A folder deleted leaves its recipes without one; a recipe added by its link can be deleted.
+	if r := annas.send(del("folders", folder, 9), del("recipes", curry, 9)); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	d = annas.plan(-1)
+	for _, r := range d.Recipes {
+		if r.ID == curry || r.FolderID != nil {
+			t.Errorf("after deleting the folder and the curry: %+v", r)
+		}
+	}
+	if len(d.Folders) != 0 {
+		t.Errorf("folders: %+v", d.Folders)
 	}
 }
 

@@ -18,6 +18,7 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 | Trip | One shopping trip, created by "Done shopping" or the morning cleanup, one for each store its items were checked off in (none for the "All" view): store, date, who, and the items bought with the price shown at the time, which is recorded again as the store's price. |
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
+| Recipe folder | A name the household groups recipes under. A recipe in a folder shows there instead of under its book or site; a refresh from the site leaves the folder alone. |
 | Plan entry | A recipe, a link or free text the household intends to cook, with a state (idea, planned, ready), an optional date and a number of portions. |
 | Cooked | A plan entry that was cooked: the recipe or text, and the date. |
 | Receipt | An imported PDF receipt: store, chain, date and time, total, and its lines: the text, the quantity or weight, the total paid, and the product each line was matched to, how (remembered, by name, by the language model, by a member) or that it is ignored. In review until a member confirms it. |

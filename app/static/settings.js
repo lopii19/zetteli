@@ -2,7 +2,7 @@
 
 import { categoryOrder } from './model.js';
 import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
-import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
+import { change, chooseHousehold, path, render, setView, state } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -15,7 +15,6 @@ export async function settingsScreen(arg, { fresh }) {
     h('h1', {}, t('settings.title')),
     stores(admin),
     admin && staples(),
-    admin && sources(),
     membersSection(admin),
     account());
 }
@@ -132,60 +131,6 @@ function staples() {
       }, c.name))),
     h('p', { class: 'hint' }, t('settings.staples_hint')));
 }
-
-// sources are the recipe-books whose recipes the household sees.
-function sources() {
-  const count = (source) => state.data.recipes.filter((r) => r.source_id === source.id).length;
-  return h('section', {},
-    h('h2', {}, t('settings.sources')),
-    state.data.sources.length > 0 && h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow source' }, sourceName(s)),
-      h('span', { class: 'meta' }, tn('settings.source_recipes', count(s))),
-      h('button', {
-        class: 'icon', 'aria-label': t('settings.refresh_source'),
-        onclick: async () => {
-          toast(t('settings.source_loading'));
-          try {
-            await api('POST', path(`/sources/${s.id}/refresh`));
-            await sync();
-            toast(tn('settings.source_added', count(s)));
-          } catch (e) {
-            fail(e);
-          }
-        },
-      }, icon('refresh', 18)),
-      h('button', {
-        class: 'icon danger', 'aria-label': t('settings.delete_source'),
-        onclick: async () => {
-          if (!await sure({ title: `${t('settings.delete_source')}: ${sourceName(s)}`, detail: tn('settings.delete_source_confirm', count(s)) })) return;
-          try {
-            await api('DELETE', path(`/sources/${s.id}`));
-            await sync();
-          } catch (e) {
-            fail(e);
-          }
-        },
-      }, icon('trash', 18))))),
-    h('button', {
-      class: 'pill',
-      onclick: async () => {
-        const r = await ask({ title: t('settings.add_source'), placeholder: 'https://', ok: t('action.add') });
-        if (r.action !== 'ok' || !r.value) return;
-        toast(t('settings.source_loading'));
-        try {
-          const { id } = await api('POST', path('/sources'), { url: r.value });
-          await sync();
-          toast(tn('settings.source_added', count({ id })));
-        } catch (e) {
-          fail(e);
-        }
-      },
-    }, icon('plus', 18), t('settings.add_source')),
-    h('p', { class: 'hint' }, t('settings.sources_hint')));
-}
-
-// sourceName is a recipe source's address without its scheme and trailing slash.
-const sourceName = (s) => s.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 async function editCategory(c) {
   const r = await ask({ title: t('settings.rename_category'), value: c.name, del: t('action.delete') });
