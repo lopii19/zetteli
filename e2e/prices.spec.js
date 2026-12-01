@@ -34,10 +34,10 @@ test('done shopping records the price shown for the store, and the next trip fin
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
   await expect(item(page, 'Mozzarella')).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Hinzufügen' }).click();
+  await page.getByRole('searchbox', { name: 'Produkt suchen' }).click();
   await page.getByRole('searchbox').fill('Mozzarella');
   await page.getByRole('searchbox').press('Enter');
-  await page.getByRole('link', { name: 'Fertig' }).click();
+  await page.getByRole('button', { name: 'Fertig' }).click();
   await page.getByRole('link', { name: /Mozzarella/ }).click();
   await page.locator('.history summary').click();
   // Today's, not the seed's from an earlier trip.

@@ -28,10 +28,10 @@ test('changes made offline stay through a reload and reach the other phone once 
 
   await anna.context.setOffline(true);
   await anna.page.getByRole('button', { name: 'Abhaken: Gurke' }).click();
-  await anna.page.getByRole('link', { name: 'Hinzufügen' }).click();
+  await anna.page.getByRole('searchbox', { name: 'Produkt suchen' }).click();
   await anna.page.getByRole('searchbox').fill('2 Eier');
   await anna.page.getByRole('searchbox').press('Enter');
-  await anna.page.getByRole('link', { name: 'Fertig' }).click();
+  await anna.page.getByRole('button', { name: 'Fertig' }).click();
   await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Offline · zuletzt verbunden \d\d:\d\d · 2 Änderungen warten/);
 
   // The app starts without the network, from what the phone keeps.

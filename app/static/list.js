@@ -1,10 +1,11 @@
 // The list in the view of a store, or of all stores: checking off, and "Done shopping".
 
+import { composer } from './add.js';
 import { doneShopping, groups, isChecked, prices } from './model.js';
 import { formatAmount, h, icon, locale, money, nav, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store } from './state.js';
 
-export function listScreen() {
+export function listScreen(arg, kept) {
   const view = store();
   const gs = groups(state.data, view);
   const visible = gs.flatMap((g) => g.entries);
@@ -39,17 +40,9 @@ export function listScreen() {
       h('p', { class: 'vat-note' }, sum.refund.missing > 0
         ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
         : t('list.vat_ok'))),
-    h('div', { class: 'bottombar' },
-      checked.length > 0 && h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length) },
-        t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length)),
-      h('a', {
-        class: 'fab', href: '#/add', 'aria-label': t('add.title'),
-        onclick: (e) => {
-          e.preventDefault();
-          location.hash = '#/add';
-          render();
-        },
-      }, icon('plus', 28))));
+    composer(kept, checked.length > 0 && h('button', {
+      type: 'button', class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length),
+    }, t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length))));
 }
 
 // since is when the phone last reached the server: the time today, else the day and the time.

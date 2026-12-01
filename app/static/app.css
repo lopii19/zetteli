@@ -107,7 +107,7 @@ h2 {
   .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 24px); }
 }
 
-.screen.list { padding-bottom: calc(120px + env(safe-area-inset-bottom)); gap: 14px; }
+.screen.list { padding-bottom: calc(96px + env(safe-area-inset-bottom)); gap: 14px; }
 
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 
@@ -272,40 +272,21 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 }
 .bottombar > * { pointer-events: auto; }
 
-.fab {
-  margin-left: auto;
+/* Done shopping ends the trip: outlined in the accent, with how many are checked off, beside the field that adds. */
+.composer .done {
   flex: none;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
-}
-
-/* Done shopping ends the trip: wide, raised and outlined in the accent, with how many are checked off, so that it
-   stands out from the cards behind it. As tall as the add button beside it. */
-.bottombar .done {
-  flex: 1;
-  min-width: 0;
-  height: 56px;
-  margin-right: 12px;
-  padding: 0 20px;
-  border-radius: 28px;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: var(--radius);
   border: 2px solid var(--accent);
   background: var(--raised);
   color: var(--text);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 700;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  gap: 8px;
   white-space: nowrap;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
 }
 .count-badge { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--accent); color: var(--on-accent); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
 
@@ -368,27 +349,11 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 }
 .search input::-webkit-search-cancel-button { filter: grayscale(1); }
 
-.results { display: flex; flex-direction: column; gap: 8px; }
-
 .cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .cards li { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: var(--radius); padding: 8px 8px 8px 16px; min-height: 60px; }
 .result .grow { display: flex; flex-direction: column; gap: 2px; }
 .result .name { font-size: 18px; }
 .result .sub { font-size: 13px; }
-
-.new { display: flex; flex-direction: column; gap: 12px; }
-.new-product {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 1.5px dashed var(--strong-line);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-  background: none;
-  text-align: left;
-  min-height: 56px;
-}
-.new-product svg { color: var(--accent-ink); flex: none; }
 
 /* Forms in cards */
 
@@ -616,6 +581,11 @@ nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 .history-link .sub { font-size: 13px; color: var(--soft); }
 .history-link > svg { color: var(--muted); }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.composer h2 { margin: 4px 0 -2px; font-size: 12px; }
+.new-label { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--soft); }
+.new-label svg { color: var(--accent-ink); flex: none; }
+.composer .chips { flex: none; }
+.composer .pill { align-self: center; background: none; padding: 0 6px; }
 .bottombar.composer { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 20px max(16px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); pointer-events: auto; }
 .composer > :empty { display: none; }
 .composer .suggestions { max-height: 40vh; overflow-y: auto; }
@@ -626,7 +596,7 @@ progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 .pill.primary { background: var(--accent); color: var(--on-accent); }
 form.idea { display: flex; gap: 8px; }
-form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--card); padding: 0 16px; font-size: 16px; }
+form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--card); padding: 0 16px; font-size: 16px; -webkit-appearance: none; appearance: none; }
 .history-list .row-field { min-height: 48px; }
 
 /* An entry of the plan */

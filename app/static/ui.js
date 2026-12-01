@@ -62,7 +62,7 @@ const key = (node) => node.id || node.dataset?.id || '';
 // morph makes the element shown look like next, the same screen built from newer data, and keeps what its user is in
 // the middle of: the field being typed in, what is scrolled or folded open. A handler therefore reads the element
 // from its event, never from the screen that built it: that one may never be shown. Children with an id or a
-// data-id are matched by it, the others by their place.
+// data-id are matched by it, the others by their place and kind.
 export function morph(shown, next) {
   if (shown.nodeName !== next.nodeName || key(shown) !== key(next) || (shown.nodeType === 1 && !(shown instanceof HTMLElement) && !shown.isEqualNode(next))) {
     shown.replaceWith(next);
@@ -79,9 +79,16 @@ export function morph(shown, next) {
   shown.handlers = next.handlers;
   const kids = [...next.childNodes];
   const keyed = new Map([...shown.children].filter(key).map((c) => [key(c), c]));
+  const wanted = new Set(kids.map(key));
   kids.forEach((kid, i) => {
-    const at = shown.childNodes[i] ?? null;
-    const match = key(kid) ? keyed.get(key(kid)) : at && !key(at) ? at : null;
+    let at = shown.childNodes[i] ?? null;
+    // What stands before a child that stays, and is not needed later, goes: moving the child instead would take its focus.
+    while (key(kid) && keyed.has(key(kid)) && at !== keyed.get(key(kid)) && !(key(at) && wanted.has(key(at)))) {
+      at.remove();
+      at = shown.childNodes[i];
+    }
+    // A child of another kind is put before the one that stands there, which a later child may be.
+    const match = key(kid) ? keyed.get(key(kid)) : at && !key(at) && at.nodeName === kid.nodeName ? at : null;
     if (!match) {
       shown.insertBefore(kid, at);
       return;
