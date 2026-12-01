@@ -1,8 +1,8 @@
 // Adding to the list, from a sheet over it: type a product, with an amount and a note if need be, and pick it
 // or create it.
 
-import { addToList, isChecked, quantity, quickAdd, suggestions } from './model.js';
-import { formatAmount, h, icon, t, toast } from './ui.js';
+import { addToList, isChecked, isStaple, quantity, quickAdd, suggestions } from './model.js';
+import { formatAmount, h, icon, t, toast, tn } from './ui.js';
 import { change, render, state } from './state.js';
 
 // composer is the sheet that the list's add button opens over it: it offers the products usually bought, or those that
@@ -17,6 +17,7 @@ export function composer(kept) {
   const text = quantity(q).text;
   const list = suggestions(state.data.products, parsed.product ? parsed.product.name : text, 5);
   const categories = new Map(state.data.categories.map((c) => [c.id, c.name]));
+  const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
   const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !isChecked(i));
   // clear empties the field for the next product. The field keeps its focus, so its text is set here.
   const clear = () => {
@@ -60,6 +61,11 @@ export function composer(kept) {
             onclick: () => add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' }),
           }, icon(added ? 'check' : 'plus', 20)));
       })),
+      // Restocking what is usually at home starts here, on its own screen.
+      !q && staples > 0 && h('a', { class: 'row card', href: '#/staples' },
+        h('span', { class: 'glyph' }, icon('home', 18)),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, t('staples.restock')), h('span', { class: 'sub' }, tn('staples.count', staples))),
+        icon('chevron', 18)),
       // A product the household does not have yet is made by choosing its category.
       q && !parsed.product && [
         h('p', { class: 'new-label' }, icon('plus', 16), t('add.new', { name: text })),

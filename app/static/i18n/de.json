@@ -413,5 +413,6 @@
   "error.not_a_receipt": "Das ist kein Beleg von Migros, Coop oder Kaufland.",
   "action.undo": "Rückgängig",
   "undo.removed": "{name} entfernt",
-  "undo.deleted": "{name} gelöscht"
+  "undo.deleted": "{name} gelöscht",
+  "staples.restock": "Grundvorrat auffüllen"
 }

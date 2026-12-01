@@ -413,5 +413,6 @@
   "error.not_a_receipt": "This is no receipt from Migros, Coop or Kaufland.",
   "action.undo": "Undo",
   "undo.removed": "{name} removed",
-  "undo.deleted": "{name} deleted"
+  "undo.deleted": "{name} deleted",
+  "staples.restock": "Restock staples"
 }

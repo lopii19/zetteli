@@ -624,7 +624,7 @@ nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
-.item-sheet.composer :is(.result, .chip, form.idea input) { background: var(--raised); }
+.item-sheet.composer :is(.card, .chip, form.idea input) { background: var(--raised); }
 .new-label { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--soft); }
 .new-label svg { color: var(--accent-ink); flex: none; }
 .composer .chips { flex: none; }

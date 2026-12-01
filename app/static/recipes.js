@@ -25,7 +25,6 @@ export function recipesScreen() {
   const shown = state.data.recipes
     .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
   return h('div', { class: 'screen recipes' },
     nav('recipes', state.household),
     h('div', { class: 'topbar' },
@@ -34,10 +33,6 @@ export function recipesScreen() {
         class: 'pill primary', 'aria-label': t('own.new'),
         onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
       }, icon('plus', 18), t('own.new_short'))),
-    h('a', { class: 'row card', href: '#/staples', hidden: staples === 0 },
-      h('span', { class: 'glyph' }, icon('home', 18)),
-      h('span', { class: 'lines' }, h('span', { class: 'name' }, t('staples.title')), h('span', { class: 'sub' }, tn('staples.count', staples))),
-      icon('chevron', 18)),
     h('label', { class: 'search' }, icon('search', 18), h('input', {
       type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
       oninput: (e) => { shelf.query = e.target.value; render(); },
@@ -264,7 +259,7 @@ export function staplesScreen(arg, kept) {
   };
 
   return h('div', { class: 'screen staples' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title'))),
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
     h('header', {}, h('h1', {}, t('staples.title')), h('p', { class: 'hint' }, t('staples.hint'))),
     groups.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('staples.empty')), h('p', { class: 'hint' }, t('staples.empty_hint'))),
     groups.map((g) => h('section', {},

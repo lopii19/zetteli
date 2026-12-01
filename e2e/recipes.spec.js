@@ -102,10 +102,9 @@ test("a recipe's note is kept and shows on the recipes screen", async ({ page })
   await expect(page.locator('.recipe', { hasText: 'Coq au Vin' })).toContainText('mit Notiz');
 });
 
-test('staples are restocked from one screen', async ({ page }) => {
-  await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
-  await page.getByRole('link', { name: /Grundvorrat/ }).click();
+test('staples are restocked from a screen the add sheet leads to', async ({ page }) => {
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await page.getByRole('link', { name: /^Grundvorrat auffüllen/ }).click();
   await page.getByRole('checkbox', { name: 'Salz' }).check();
   await page.getByRole('button', { name: '1 auf die Liste' }).click();
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
