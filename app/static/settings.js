@@ -448,5 +448,5 @@ export function householdsScreen() {
         h('button', { class: 'pill', onclick: () => setHousehold(x, x.archived ? 'archived' : 'hidden', false) },
           t(x.archived ? 'households.restore' : 'households.show')))))),
     state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)),
-    !state.household && h('form', { method: 'post', action: '/logout' }, h('button', { class: 'pill' }, t('nav.logout'))));
+    !state.household && h('form', { method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'pill' }, t('nav.logout'))));
 }
