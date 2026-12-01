@@ -259,19 +259,19 @@ export function sortable(onEnd) {
   };
 }
 
-// nav is the bar on top of the main screens: the households, the sections and the household's settings, and below it
-// the household the screen is of.
+// nav is the bar on top of the main screens: the settings, and the sections with the list on the right, where the
+// thumb is; below it the household the screen is of.
 export function nav(current, household) {
   const tab = (name, href, label, glyph) => h('a', { href, 'aria-label': label, 'aria-current': current === name ? 'page' : null },
     current === name && h('span', { class: 'indicator' }), icon(glyph));
   return [
     h('div', { class: 'topbar' },
-      h('a', { class: 'round', href: '#/households', 'aria-label': t('households.title') }, icon('home')),
+      h('a', { class: 'round', href: '#/settings', 'aria-label': t('settings.title'), 'aria-current': current === 'settings' ? 'page' : null }, icon('gear')),
       h('nav', { class: 'tabs', 'aria-label': t('nav.sections') },
-        tab('list', '#/', t('list.title'), 'list'),
-        tab('plan', '#/plan', t('plan.title'), 'calendar'),
         tab('receipts', '#/receipts', t('receipts.title'), 'receipt'),
-        tab('settings', '#/settings', t('settings.title'), 'gear'))),
+        tab('recipes', '#/recipes', t('recipes.title'), 'book'),
+        tab('plan', '#/plan', t('plan.title'), 'calendar'),
+        tab('list', '#/', t('list.title'), 'list'))),
     h('a', { class: 'household-name', href: '#/households' }, household.name),
   ];
 }

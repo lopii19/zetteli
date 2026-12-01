@@ -125,6 +125,7 @@ header { display: flex; flex-direction: column; gap: 12px; }
 .round.accent { background: var(--accent); color: var(--on-accent); }
 .round.added { background: var(--ok); color: #000; }
 .round.danger { color: var(--danger); }
+.round[aria-current] { color: var(--accent-ink); }
 
 .pill {
   min-height: 44px;

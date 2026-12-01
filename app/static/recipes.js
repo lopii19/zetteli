@@ -2,7 +2,7 @@
 // restock.
 
 import { addToList, isChecked, isStaple, normalize } from './model.js';
-import { api, ask, fail, h, icon, t, toast, tn } from './ui.js';
+import { api, ask, fail, h, icon, nav, t, toast, tn } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { photo, planRecipe } from './plan.js';
 
@@ -27,13 +27,13 @@ export function recipesScreen() {
     .sort((a, b) => a.name.localeCompare(b.name));
   const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
   return h('div', { class: 'screen recipes' },
+    nav('recipes', state.household),
     h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
+      h('h1', {}, t('recipes.title')),
       h('button', {
         class: 'pill primary', 'aria-label': t('own.new'),
         onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
       }, icon('plus', 18), t('own.new_short'))),
-    h('h1', {}, t('recipes.title')),
     h('a', { class: 'row card', href: '#/staples', hidden: staples === 0 },
       h('span', { class: 'glyph' }, icon('home', 18)),
       h('span', { class: 'lines' }, h('span', { class: 'name' }, t('staples.title')), h('span', { class: 'sub' }, tn('staples.count', staples))),

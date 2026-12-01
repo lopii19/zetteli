@@ -46,6 +46,7 @@ function overview() {
     h('section', {},
       h('h2', {}, t('settings.household')),
       h('ul', { class: 'card rows' },
+        row('#/households', 'home', t('households.title'), state.household.name),
         row('#/settings/stores', 'store', t('settings.stores_aisles'), tn('settings.store_count', state.data.stores.length)),
         row('#/settings/categories', 'grid', t('settings.categories'),
           [tn('settings.category_count', state.data.categories.length), staples.length > 0 && t('settings.staples_named', { names: staples.join(', ') })].filter(Boolean).join(' · ')),
@@ -420,7 +421,7 @@ function newHousehold() {
 export function householdsScreen() {
   const away = state.me.households.filter((x) => x.hidden || x.archived);
   return h('div', { class: 'screen households' },
-    state.household && h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
+    state.household && h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title'))),
     h('h1', {}, t('households.title')),
     !state.household && h('p', { class: 'hint' }, t('household.none')),
     h('ul', { class: 'cards' }, listed(state.me.households).map((x) => {

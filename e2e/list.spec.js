@@ -15,7 +15,9 @@ async function openSettings(page) {
 
 test('a store shows its aisles in order and done shopping takes what was checked off there', async ({ page }) => {
   await page.getByRole('button', { name: 'Coop' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Coop');
+  // The title stays the list's; the store shows in its button.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einkaufsliste');
+  await expect(page.getByRole('button', { name: 'Coop' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.group h2')).toHaveText(['Obst & Gemüse', 'Milchprodukte & Eier', 'Fleisch & Fisch', 'Vorrat', 'Getränke', 'Haushalt']);
   await expect(item(page, 'Haferdrink')).toBeVisible();
   await expect(item(page, 'Teelichter')).toHaveCount(0);
@@ -29,7 +31,7 @@ test('a store shows its aisles in order and done shopping takes what was checked
 
   // The view is remembered.
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Coop');
+  await expect(page.getByRole('button', { name: 'Coop' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('quick add reads the amount and the note, with the field across the screen', async ({ page }) => {
@@ -110,7 +112,7 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
   await page.goto('/#/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Migros');
+  await expect(page.getByRole('button', { name: 'Migros' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('done shopping and a removed item are taken back from the toast', async ({ page }) => {
@@ -192,9 +194,11 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await expect(page.getByRole('heading', { name: 'Instanz' })).toBeVisible();
 });
 
-test('the house opens the households and the gear the settings', async ({ page }) => {
+test('the gear opens the settings, which lead to the households', async ({ page }) => {
   await expect(page.locator('.household-name')).toHaveText('Muster');
-  await page.getByRole('link', { name: 'Haushalte' }).click();
+  expect(await page.locator('nav.tabs a').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label')))).toEqual(['Belege', 'Rezepte', 'Plan', 'Einkaufsliste']);
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('link', { name: /^Haushalte/ }).click();
   await expect(page.getByRole('heading', { name: 'Haushalte' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Muster/ })).toHaveAttribute('aria-current', 'true');
   await page.getByRole('button', { name: /Muster/ }).click();

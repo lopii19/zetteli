@@ -13,7 +13,7 @@ test('a user creates a household, hides it, archives it and brings it back', asy
     await page.goto('/#/settings');
     await page.getByRole('button', { name: button }).click();
     await page.getByRole('dialog').getByRole('button', { name: ok ?? button }).click();
-    await expect(page.getByRole('link', { name: 'Muster' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Muster', exact: true })).toBeVisible();
     await page.goto('/#/households');
   };
   const away = page.locator('section', { hasText: 'Ausgeblendet und archiviert' });

@@ -125,9 +125,7 @@ export function planScreen(arg, kept) {
 
   return h('div', { class: 'screen plan' },
     nav('plan', state.household),
-    h('div', { class: 'topbar' },
-      h('h1', {}, t('plan.title')),
-      h('a', { class: 'pill', href: '#/recipes' }, icon('book', 20), t('recipes.title'))),
+    h('h1', {}, t('plan.title')),
     h('ol', { class: 'week', 'aria-label': t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
       dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') })))),
     sections.map(([title, list]) => h('section', {},

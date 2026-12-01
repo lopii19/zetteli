@@ -19,7 +19,7 @@ export function listScreen(arg, kept) {
   return h('div', { class: 'screen list' },
     nav('list', state.household),
     h('header', {},
-      h('h1', {}, view?.name ?? t('list.title')),
+      h('h1', {}, t('list.title')),
       status(visible.length > 0 && [tn('list.open', visible.length - checked.length), amount(sum)]),
       state.data.stores.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('list.view') },
         [{ id: '', name: t('list.all') }, ...state.data.stores].map((s) => h('button', {
