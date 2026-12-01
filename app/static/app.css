@@ -720,12 +720,6 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .screen.receipt .chip-select { align-self: flex-start; }
 .screen.receipt { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 
-/* The recipes */
-
-.site-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius); background: var(--card); }
-.site-card p { margin: 0; }
-.site-card .pill { align-self: stretch; justify-content: center; }
-
 .swatches { display: flex; gap: 10px; }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: var(--swatch); display: grid; place-content: center; color: #000; }
 .swatch[aria-checked="false"] svg { display: none; }

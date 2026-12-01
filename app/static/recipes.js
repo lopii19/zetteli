@@ -59,10 +59,11 @@ export function recipesScreen() {
 
 const isLink = (text) => /^https?:\/\//i.test(text);
 
-// newRecipe is the sheet that adds a recipe. A name makes one of the household's own. A link fetches the recipe there
-// and shows it before it is kept: closing the sheet takes out a recipe only the preview brought. A recipe site's
-// address adds all its recipes, which only the household's admins may. It goes into the folder chosen.
-function newRecipe(shown) {
+// newRecipe is the sheet that adds a recipe, from the recipes screen or a link typed on the plan. A name makes one of
+// the household's own. A link fetches the recipe there and shows it before it is kept: closing the sheet takes out a
+// recipe only the preview brought. A recipe site's address adds all its recipes, which only the household's admins may.
+// A link that is neither, or can't be read offline, can go into the plan as a link. It goes into the folder chosen.
+export function newRecipe(shown, text = '') {
   const admin = state.household.role === 'admin';
   let folderID = shown;
   let asked = '';
@@ -73,7 +74,7 @@ function newRecipe(shown) {
   let kept = false;
   let timer;
   const input = h('input', {
-    id: 'new-recipe', autocomplete: 'off', placeholder: t('own.name_placeholder'),
+    id: 'new-recipe', autocomplete: 'off', placeholder: t('own.name_placeholder'), value: text,
     oninput: () => {
       clearTimeout(timer);
       timer = setTimeout(look, 500);
@@ -160,10 +161,11 @@ function newRecipe(shown) {
         },
       }, icon('plus', 18)));
     const ready = text && (!link || recipe);
-    buttons.replaceChildren(...(link && books
-      ? [admin && h('button', { type: 'button', class: 'primary grow', onclick: addSite }, t('plan.site_add'))]
-      : [h('button', { type: 'submit', disabled: !ready }, t('action.save')),
-        h('button', { type: 'button', class: 'primary grow', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]));
+    const asLink = h('button', { type: 'button', class: 'grow', onclick: planLink }, t('plan.site_link'));
+    buttons.replaceChildren(...(link && books ? [admin && h('button', { type: 'button', class: 'primary grow', onclick: addSite }, t('plan.site_add')), asLink]
+      : link && problem ? [asLink]
+        : [h('button', { type: 'submit', disabled: !ready }, t('action.save')),
+          h('button', { type: 'button', class: 'primary grow', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]));
   }
 
   function save(andPlan) {
@@ -182,6 +184,12 @@ function newRecipe(shown) {
     change({ entity: 'recipes', entity_id: id, fields: { name: text, kind: 'recipe', ingredients: [], folder_id: folderID } });
     if (andPlan) planRecipe({ id, portions: null });
     location.hash = `#/recipe/${id}`;
+  }
+
+  function planLink() {
+    kept = true;
+    dialog.close();
+    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url: input.value.trim(), state: 'idea' } });
   }
 
   async function addSite() {
@@ -206,6 +214,7 @@ function newRecipe(shown) {
   document.body.append(dialog);
   dialog.showModal();
   input.focus();
+  if (text) look();
 }
 
 // folderChips put a recipe into one of the household's folders, or a new one; the chosen one tapped again takes it out.

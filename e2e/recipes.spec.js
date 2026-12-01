@@ -115,7 +115,7 @@ test.describe(() => {
   // Requests through the service worker can't be answered by the test.
   test.use({ serviceWorkers: 'block' });
 
-  test("a recipe site's address offers all its recipes instead of a link", async ({ page }) => {
+  test("a recipe site's address on the plan offers all its recipes, or the address as a link", async ({ page }) => {
     // The server reads recipe sites, which this test has none of: it answers for one.
     await page.route('**/api/households/*/recipes', (r) => r.fulfill({ status: 422, json: { error: 'error.no_recipe' } }));
     await page.route((u) => u.pathname.endsWith('/sources/books'), (r) => r.fulfill({ json: { books: ['Claras Rezepte', 'Davids Rezepte'] } }));
@@ -128,12 +128,16 @@ test.describe(() => {
     await page.getByRole('link', { name: 'Plan', exact: true }).click();
     await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('https://recipes.example.org/');
     await page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
-    await expect(page.locator('.site-card')).toContainText('recipes.example.org hat 2 Bücher: Claras Rezepte, Davids Rezepte.');
+    // The plan opens the recipes screen's sheet, with the address in it.
+    await expect(page.locator('.new-recipe .preview')).toContainText('recipes.example.org hat 2 Bücher: Claras Rezepte, Davids Rezepte.');
     await page.getByRole('button', { name: 'Alle Rezepte hinzufügen' }).click();
-    await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
-    expect(added).toBe('https://recipes.example.org/');
-    await page.getByRole('link', { name: 'Plan', exact: true }).click();
-    await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toHaveCount(0);
+    await expect.poll(() => added).toBe('https://recipes.example.org/');
+    await expect(page.locator('.entry, .idea-card', { hasText: 'recipes.example.org' })).toHaveCount(0);
+
+    await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('https://recipes.example.org/');
+    await page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
+    await page.getByRole('button', { name: 'Als Link planen' }).click();
+    await expect(page.locator('.idea-card', { hasText: 'recipes.example.org' })).toContainText('Link');
   });
 
   test('a link in the new recipe sheet shows its recipe, which is kept in the folder chosen and planned', async ({ page }) => {

@@ -1,8 +1,9 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
 import { bought, normalize, recipeCost } from './model.js';
-import { api, day, fail, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
-import { change, path, render, state, sync, undoable } from './state.js';
+import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
+import { change, path, render, state, undoable } from './state.js';
+import { newRecipe } from './recipes.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
 export function entryName(entry, recipe) {
@@ -47,7 +48,7 @@ export function cook(entry) {
     { entity: 'plan_entries', entity_id: entry.id, delete: true });
 }
 
-// The screen keeps what is typed into its field, and the recipe site an address turned out to be.
+// The screen keeps what is typed into its field.
 export function planScreen(arg, kept) {
   const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
   const entries = [...state.data.plan_entries].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.created_at?.localeCompare(b.created_at ?? '') || 0);
@@ -73,54 +74,14 @@ export function planScreen(arg, kept) {
     clear();
     planRecipe(recipe);
   };
-  const asLink = (url) => {
-    kept.site = null;
-    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url, state: 'idea' } });
-  };
-  const admin = state.household.role === 'admin';
-  const addSite = async (url) => {
-    kept.site = null;
-    render();
-    toast(t('recipes.source_loading'));
-    try {
-      const { id } = await api('POST', path('/sources'), { url });
-      await sync();
-      toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
-      location.hash = '#/recipes';
-    } catch (e) {
-      fail(e);
-    }
-  };
-  // add takes what was typed: a note, or a link, which becomes a recipe when its page has one, a recipe site's offer
-  // when it is one, and stays a link when it is neither or the phone is offline.
-  const add = async (e) => {
+  // add takes what was typed: a note, or a link, which the new recipe sheet reads.
+  const add = (e) => {
     e.preventDefault();
     const text = (kept.q ?? '').trim();
     if (!text) return;
     clear();
-    kept.site = null;
-    if (!/^https?:\/\//i.test(text)) {
-      change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
-      return;
-    }
-    render();
-    try {
-      const { id } = await api('POST', path('/recipes'), { url: text });
-      await sync();
-      plan(state.data.recipes.find((r) => r.id === id));
-    } catch (err) {
-      if (err.message === 'error.no_recipe') {
-        const { books } = await api('GET', path(`/sources/books?url=${encodeURIComponent(text)}`)).catch(() => ({}));
-        if (books) {
-          kept.site = { url: text, books };
-          render();
-          return;
-        }
-      } else if (state.online) {
-        fail(err);
-      }
-      asLink(text);
-    }
+    if (/^https?:\/\//i.test(text)) newRecipe(null, text);
+    else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
   };
 
   return h('div', { class: 'screen plan' },
@@ -141,13 +102,6 @@ export function planScreen(arg, kept) {
         h('span', { class: 'sub' }, tn('plan.history_sub', cooked.length, { name: cooked[0].name, day: day(cooked[0].date) }))),
       icon('chevron', 18)),
     h('div', { class: 'bottombar composer' },
-      // A recipe site's address offers all its recipes, which only a household's admin may add, or the address as a link.
-      kept.site && h('div', { class: 'site-card' },
-        h('p', { class: 'name' }, t('plan.site_title')),
-        h('p', { class: 'hint' }, tn('plan.site_books', kept.site.books.length, { site: new URL(kept.site.url).hostname, books: kept.site.books.join(', ') })),
-        admin ? h('button', { class: 'pill primary', onclick: () => addSite(kept.site.url) }, t('plan.site_add')) : h('p', { class: 'hint' }, t('plan.site_admin')),
-        h('button', { class: 'pill', onclick: () => asLink(kept.site.url) }, t('plan.site_link')),
-        admin && h('p', { class: 'hint' }, t('plan.site_hint'))),
       h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'row card result' },
         h('span', { class: 'lines' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
         h('button', { class: 'round small accent', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => plan(r) }, icon('plus', 20))))),
