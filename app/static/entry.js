@@ -1,43 +1,94 @@
-// One entry of the plan, with its recipe, and the sheet that puts its ingredients on the list.
+// The page of a recipe or a plan entry, and the sheet that puts a recipe's ingredients on the list.
 
 import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, scale } from './model.js';
 import { productPicker } from './picker.js';
-import { formatAmount, h, icon, sure, t, tn, toast } from './ui.js';
-import { change, render, state } from './state.js';
-import { cook, cookedLine, entryName } from './plan.js';
-import { noteField } from './recipes.js';
+import { api, fail, formatAmount, h, icon, sure, t, tn, toast } from './ui.js';
+import { change, path, render, state, sync } from './state.js';
+import { cook, cookedLine, entryName, photo, planRecipe } from './plan.js';
+import { folderChips, noteField } from './recipes.js';
 
 const states = ['idea', 'planned', 'ready'];
 
+// A plan entry shows as its recipe's page, or as a page of its own when it is a link or a note.
 export function entryScreen(id) {
   const entry = state.data.plan_entries.find((e) => e.id === id);
   if (!entry) {
     location.replace('#/plan');
     return h('div');
   }
-  const recipe = state.data.recipes.find((r) => r.id === entry.recipe_id);
-  const save = (fields) => change({ entity: 'plan_entries', entity_id: entry.id, fields });
-  const link = recipe?.url ?? entry.url;
-  const portions = entry.portions ?? recipe?.portions;
+  return page(state.data.recipes.find((r) => r.id === entry.recipe_id), entry, '#/plan', t('plan.title'));
+}
+
+// A recipe opened from the recipes shows with its plan entry, if it has one.
+export function recipeScreen(id) {
+  const recipe = state.data.recipes.find((r) => r.id === id);
+  if (!recipe) {
+    location.replace('#/recipes');
+    return h('div');
+  }
+  return page(recipe, state.data.plan_entries.find((e) => e.recipe_id === id), '#/recipes', t('recipes.title'));
+}
+
+// page is the one page of a recipe, whichever way it is reached: how it is planned, what it takes, the household's
+// folder and note. One of the household's own is edited in place; one from the web follows its site until "Edit"
+// makes it the household's own. Without a recipe it is a plan entry that is a link or a note.
+function page(recipe, entry, back, backTitle) {
+  const own = recipe && !recipe.url;
+  const list = recipe?.kind === 'list';
+  const name = recipe?.name ?? entryName(entry);
+  const save = (fields) => change({ entity: 'recipes', entity_id: recipe.id, fields });
+  const plan = (fields) => change({ entity: 'plan_entries', entity_id: entry.id, fields });
+  const link = recipe?.url ?? entry?.url;
+  const portions = entry?.portions ?? recipe?.portions;
   const nutrition = recipe?.nutrition ?? {};
+  const lines = recipe?.ingredients ?? [];
+  const site = recipe?.url && (recipe.book ?? new URL(recipe.url).hostname.replace(/^www\./, ''));
 
   return h('div', { class: 'screen entry' },
     h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
-      link && h('a', { class: 'pill', href: link, target: '_blank', rel: 'noopener' }, t(recipe ? 'entry.on_site' : 'entry.open_link'), icon('external', 16)),
-      recipe && !recipe.url && h('a', { class: 'pill', href: `#/recipe/${recipe.id}` }, t('entry.edit'))),
+      h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle),
+      link && !recipe && h('a', { class: 'pill', href: link, target: '_blank', rel: 'noopener' }, t('entry.open_link'), icon('external', 16)),
+      recipe?.url && h('button', {
+        class: 'pill',
+        onclick: async () => {
+          if (!await sure({ title: t('recipes.edit_title', { name }), detail: t('recipes.edit_detail', { site }), ok: t('recipes.edit') })) return;
+          try {
+            await api('POST', path(`/recipes/${recipe.id}/own`));
+            await sync();
+          } catch (err) {
+            fail(err);
+          }
+        },
+      }, t('recipes.edit'))),
+    photo(recipe, { class: 'hero' }),
     h('header', {},
-      h('h1', {}, entryName(entry, recipe)),
-      recipe && h('p', { class: 'hint' }, [recipe.book, cookedLine(recipe)].filter(Boolean).join(' · '))),
-    h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t('entry.state') },
-      states.map((s) => h('button', { role: 'radio', 'aria-checked': String(entry.state === s), onclick: () => save({ state: s }) }, t(`entry.${s}`)))),
-    h('p', { class: 'hint' }, t(`entry.${entry.state}_hint`)),
-    h('div', { class: 'card rows' },
-      h('div', { class: 'row-field' }, h('label', { for: 'date' }, t('entry.date')),
-        h('input', { id: 'date', type: 'date', value: entry.date ?? '', onchange: (e) => save({ date: e.target.value || null }) })),
-      recipe && h('div', { class: 'row-field' }, h('label', { for: 'portions' }, recipe.yield?.replace(/^[\d.,\s]+/, '') || t('entry.portions')),
-        h('input', { id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: portions ?? '',
-          onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }) }))),
+      own
+        ? h('input', {
+          class: 'title-field', value: name, required: true, 'aria-label': t('own.name'),
+          onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
+        })
+        : h('h1', {}, name),
+      recipe && h('p', { class: 'hint' },
+        recipe.url && h('a', { class: 'link', href: recipe.url, target: '_blank', rel: 'noopener' }, site, icon('external', 14)),
+        recipe.url && cookedLine(recipe) && ' · ', cookedLine(recipe))),
+    own && h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('own.kind') }, ['recipe', 'list'].map((k) => h('button', {
+      role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
+    }, t(`own.kind_${k}`)))),
+    entry && [
+      h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t('entry.state') },
+        states.map((s) => h('button', { role: 'radio', 'aria-checked': String(entry.state === s), onclick: () => plan({ state: s }) }, t(`entry.${s}`)))),
+      h('p', { class: 'hint' }, t(`entry.${entry.state}_hint`)),
+      h('div', { class: 'card rows' },
+        h('div', { class: 'row-field' }, h('label', { for: 'date' }, t('entry.date')),
+          h('input', { id: 'date', type: 'date', value: entry.date ?? '', onchange: (e) => plan({ date: e.target.value || null }) })),
+        recipe && h('div', { class: 'row-field' }, h('label', { for: 'planned' }, recipe.yield?.replace(/^[\d.,\s]+/, '') || t('entry.portions')),
+          h('input', { id: 'planned', type: 'text', inputmode: 'decimal', class: 'amount', value: portions ?? '',
+            onchange: (e) => plan({ portions: Number(e.target.value.replace(',', '.')) || null }) })))],
+    own && !list && !entry && h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')),
+      h('input', {
+        id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: recipe.portions ?? '',
+        onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }),
+      }))),
     recipe && (recipe.minutes || recipe.yield) && h('div', { class: 'tiles two' },
       recipe.minutes && h('div', { class: 'tile' }, h('span', { class: 'label' }, t('entry.time')), h('span', { class: 'value' }, t('plan.minutes', { n: recipe.minutes }))),
       recipe.yield && h('div', { class: 'tile' }, h('span', { class: 'label' }, t('entry.makes')), h('span', { class: 'value' }, recipe.yield),
@@ -46,30 +97,57 @@ export function entryScreen(id) {
       h('div', { class: 'tiles four' }, ['kcal', 'carbs', 'protein', 'fat'].filter((k) => nutrition[k] != null).map((k) => h('div', { class: 'tile' },
         h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`), h('span', { class: 'sub' }, t(`entry.${k}`))))),
       h('p', { class: 'hint' }, t('entry.per_portion'))],
+    recipe && folderChips(recipe),
+    (lines.length > 0 || own) && h('section', {},
+      h('h2', {}, t(list ? 'own.items' : 'entry.ingredients')),
+      h('ul', { class: 'card rows ingredients' },
+        lines.map((text, i) => {
+          const ing = ingredient(text);
+          const product = productFor(state.data, ing.name);
+          const item = product && state.data.items.find((x) => x.product_id === product.id);
+          const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : isStaple(state.data, product) ? 'staple' : ing.optional ? 'optional' : null;
+          return h('li', { class: 'row-field' },
+            h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
+            h('span', { class: 'grow' }, ing.name),
+            tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)),
+            own && h('button', {
+              class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
+              onclick: () => save({ ingredients: lines.filter((_, j) => j !== i) }),
+            }, icon('close', 18)));
+        }),
+        // The row that adds a line has an id, so that it stays in place with its focus when a line is added above it.
+        own && h('li', { class: 'row-field', id: 'add-line' }, h('form', {
+          class: 'grow add-line',
+          onsubmit: (e) => {
+            e.preventDefault();
+            const line = e.target.elements.line;
+            const text = line.value.trim();
+            if (!text) return;
+            line.value = '';
+            save({ ingredients: [...lines, text] });
+          },
+        }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
     recipe && noteField(recipe),
-    recipe?.ingredients.length > 0 && h('section', {},
-      h('h2', {}, t('entry.ingredients')),
-      h('ul', { class: 'card rows ingredients' }, recipe.ingredients.map((text) => {
-        const ing = ingredient(text);
-        const product = productFor(state.data, ing.name);
-        const item = product && state.data.items.find((i) => i.product_id === product.id);
-        const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : isStaple(state.data, product) ? 'staple' : ing.optional ? 'optional' : null;
-        return h('li', { class: 'row-field' },
-          h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
-          h('span', { class: 'grow' }, ing.name),
-          tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)));
-      }))),
-    h('div', { class: 'bottombar wide' },
-      recipe?.ingredients.length > 0 && h('a', { class: 'button primary grow', href: `#/ingredients/${entry.id}` }, icon('plus', 20), t('entry.to_list')),
-      h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); toast(t('entry.cooked_done')); } }, t('plan.cooked'))),
-    h('button', {
+    entry && h('button', {
       class: 'link danger',
       onclick: async () => {
-        if (!await sure({ title: `${t('entry.delete')}: ${entryName(entry, recipe)}` })) return;
-        location.hash = '#/plan';
+        if (!await sure({ title: `${t('entry.delete')}: ${name}` })) return;
+        if (!recipe) location.hash = '#/plan';
         change({ entity: 'plan_entries', entity_id: entry.id, delete: true });
       },
-    }, t('entry.delete')));
+    }, t('entry.delete')),
+    recipe && !recipe.source_id && h('button', {
+      class: 'link danger',
+      onclick: async () => {
+        if (!await sure({ title: `${t('own.delete')}: ${name}`, detail: t('own.delete_confirm') })) return;
+        location.hash = '#/recipes';
+        change({ entity: 'recipes', entity_id: recipe.id, delete: true });
+      },
+    }, t('own.delete')),
+    h('div', { class: 'bottombar wide' },
+      lines.length > 0 && (entry || list) && h('a', { class: 'button primary grow', href: `#/ingredients/${entry ? entry.id : `r:${recipe.id}`}` }, icon('plus', 20), t('entry.to_list')),
+      entry && h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); toast(t('entry.cooked_done')); } }, t('plan.cooked')),
+      recipe && !entry && !list && h('button', { class: 'button primary grow', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))));
 }
 
 // The sheet is for a plan entry's recipe, or for one of the household's own lists, "r:<id>", which needs no plan. It

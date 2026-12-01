@@ -2,9 +2,9 @@
 // restock.
 
 import { addToList, isChecked, isStaple, normalize } from './model.js';
-import { api, ask, fail, h, icon, sure, t, toast, tn } from './ui.js';
+import { api, ask, fail, h, icon, t, toast, tn } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
-import { cookedLine, photo, planRecipe } from './plan.js';
+import { photo, planRecipe } from './plan.js';
 
 // The recipes screen shows one group at a time: a folder, by its ID, a book or a site, by its name, or the household's own.
 const ours = 'ours';
@@ -214,7 +214,7 @@ function newRecipe(shown) {
 }
 
 // folderChips put a recipe into one of the household's folders, or a new one; the chosen one tapped again takes it out.
-function folderChips(recipe) {
+export function folderChips(recipe) {
   const put = (id) => change({ entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });
   return h('section', {},
     h('h2', {}, t('recipes.folder')),
@@ -233,59 +233,6 @@ function folderChips(recipe) {
       }, icon('plus', 18))));
 }
 
-// recipeScreen shows a recipe: the household's own to edit, or one from the web as its site has it.
-export function recipeScreen(id) {
-  const recipe = state.data.recipes.find((r) => r.id === id);
-  if (!recipe) {
-    location.replace('#/recipes');
-    return h('div');
-  }
-  return recipe.url ? webScreen(recipe) : ownScreen(id);
-}
-
-// webScreen shows a recipe from the web: its content follows the site, its folder and note are the household's.
-// Editing it makes it the household's own.
-function webScreen(recipe) {
-  const planned = state.data.plan_entries.some((e) => e.recipe_id === recipe.id);
-  const site = recipe.book ?? host(recipe.url);
-  return h('div', { class: 'screen entry' },
-    h('div', { class: 'topbar' },
-      h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title')),
-      h('button', {
-        class: 'pill',
-        onclick: async () => {
-          if (!await sure({ title: t('recipes.edit_title', { name: recipe.name }), detail: t('recipes.edit_detail', { site }), ok: t('recipes.edit') })) return;
-          try {
-            await api('POST', path(`/recipes/${recipe.id}/own`));
-            await sync();
-          } catch (e) {
-            fail(e);
-          }
-        },
-      }, t('recipes.edit'))),
-    photo(recipe, { class: 'hero' }),
-    h('header', {},
-      h('h1', {}, recipe.name),
-      h('p', { class: 'hint' },
-        h('a', { class: 'link', href: recipe.url, target: '_blank', rel: 'noopener' }, site, icon('external', 14)),
-        cookedLine(recipe) && ` · ${cookedLine(recipe)}`)),
-    folderChips(recipe),
-    recipe.ingredients.length > 0 && h('section', {},
-      h('h2', {}, t('entry.ingredients')),
-      h('ul', { class: 'card rows' }, recipe.ingredients.map((text) => h('li', { class: 'row-field' }, h('span', { class: 'grow' }, text))))),
-    noteField(recipe),
-    !recipe.source_id && h('button', {
-      class: 'link danger',
-      onclick: async () => {
-        if (!await sure({ title: `${t('own.delete')}: ${recipe.name}`, detail: t('own.delete_confirm') })) return;
-        location.hash = '#/recipes';
-        change({ entity: 'recipes', entity_id: recipe.id, delete: true });
-      },
-    }, t('own.delete')),
-    !planned && h('div', { class: 'bottombar wide' },
-      h('button', { class: 'button primary grow', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))));
-}
-
 // noteField is the household's note on a recipe, its own or a site's.
 export function noteField(recipe) {
   return h('section', {},
@@ -294,61 +241,6 @@ export function noteField(recipe) {
       id: 'note', class: 'note', rows: 3, placeholder: t('recipes.note_placeholder'), value: recipe.note ?? '',
       onchange: (e) => change({ entity: 'recipes', entity_id: recipe.id, fields: { note: e.target.value.trim() } }),
     }));
-}
-
-// ownScreen edits one of the household's own recipes or lists: its name, its lines, its folder and its note.
-function ownScreen(id) {
-  const recipe = state.data.recipes.find((r) => r.id === id);
-  const save = (fields) => change({ entity: 'recipes', entity_id: id, fields });
-  const list = recipe.kind === 'list';
-  return h('div', { class: 'screen own' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/recipes' }, icon('back', 22), t('recipes.title')),
-      list
-        ? h('a', { class: 'pill', href: `#/ingredients/r:${id}` }, t('recipes.to_list'))
-        : h('button', { class: 'pill', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, t('recipes.plan'))),
-    photo(recipe, { class: 'hero' }),
-    h('input', {
-      class: 'title-field', value: recipe.name, required: true, 'aria-label': t('own.name'),
-      onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
-    }),
-    h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('own.kind') }, ['recipe', 'list'].map((k) => h('button', {
-      role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
-    }, t(`own.kind_${k}`)))),
-    h('div', { class: 'card rows', hidden: list }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')),
-      h('input', {
-        id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: recipe.portions ?? '',
-        onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }),
-      }))),
-    folderChips(recipe),
-    h('section', {}, h('h2', {}, t(list ? 'own.items' : 'own.ingredients')),
-      h('ul', { class: 'card rows' },
-        recipe.ingredients.map((text, i) => h('li', { class: 'row-field' },
-          h('span', { class: 'grow' }, text),
-          h('button', {
-            class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
-            onclick: () => save({ ingredients: recipe.ingredients.filter((_, j) => j !== i) }),
-          }, icon('close', 18)))),
-        // The row that adds a line has an id, so that it stays in place with its focus when a line is added above it.
-        h('li', { class: 'row-field', id: 'add-line' }, h('form', {
-          class: 'grow add-line',
-          onsubmit: (e) => {
-            e.preventDefault();
-            const line = e.target.elements.line;
-            const text = line.value.trim();
-            if (!text) return;
-            line.value = '';
-            save({ ingredients: [...recipe.ingredients, text] });
-          },
-        }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
-    noteField(recipe),
-    h('button', {
-      class: 'link danger',
-      onclick: async () => {
-        if (!await sure({ title: `${t('own.delete')}: ${recipe.name}`, detail: t('own.delete_confirm') })) return;
-        location.hash = '#/recipes';
-        change({ entity: 'recipes', entity_id: id, delete: true });
-      },
-    }, t('own.delete')));
 }
 
 // staplesScreen lists everything usually at home, by category, to choose what is running low. It keeps the staples

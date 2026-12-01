@@ -1,12 +1,12 @@
 // The app: finds the user and their household, from the server or from what the phone kept, and shows the screen the
 // address names.
 
-import { entryScreen, ingredientsScreen } from './entry.js';
+import { entryScreen, ingredientsScreen, recipeScreen } from './entry.js';
 import * as db from './db.js';
 import { productScreen } from './item.js';
 import { listScreen } from './list.js';
 import { historyScreen, planScreen } from './plan.js';
-import { recipeScreen, recipesScreen, staplesScreen } from './recipes.js';
+import { recipesScreen, staplesScreen } from './recipes.js';
 import { receiptScreen, receiptsScreen } from './receipts.js';
 import { householdsScreen, settingsScreen } from './settings.js';
 import { api, APIError, h, languages, loadStrings, morph, t } from './ui.js';

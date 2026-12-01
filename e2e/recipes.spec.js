@@ -77,7 +77,7 @@ test('an own list goes onto the shopping list without a plan', async ({ page }) 
     await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill(line);
     await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).press('Enter');
   }
-  await expect(page.locator('.screen.own .card.rows li')).toHaveCount(3);
+  await expect(page.locator('.screen.entry .ingredients li')).toHaveCount(3);
 
   await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
   await page.getByRole('button', { name: 'Eigene' }).click();
@@ -188,15 +188,14 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
 });
 
-test('an own recipe in the plan opens its editor', async ({ page }) => {
+test('an own recipe in the plan is edited on its page', async ({ page }) => {
   await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
   await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Ofengemüse');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-  await page.getByRole('button', { name: 'Planen', exact: true }).click();
+  await page.getByRole('button', { name: 'In den Plan' }).click();
   await page.goto('/#/plan');
   await page.getByRole('link', { name: /^Ofengemüse/ }).click();
-  await page.getByRole('link', { name: 'Bearbeiten' }).click();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
 });
 
@@ -269,5 +268,5 @@ test("editing a site's recipe makes it the household's own", async ({ page }) =>
   await sent;
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Pizza Margherita');
-  await expect(page.locator('.screen.own .card.rows li', { hasText: 'Basilikum' })).toBeVisible();
+  await expect(page.locator('.screen.entry .ingredients li', { hasText: 'Basilikum' })).toBeVisible();
 });
