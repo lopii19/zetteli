@@ -340,11 +340,12 @@ func TestEvents(t *testing.T) {
 		}
 	}
 	// The stream starts with the current sequence, so a phone that was away catches up.
-	if first := next(); first != "0" {
-		t.Errorf("first event %q", first)
+	all := phone{t, srv.Config.Handler, muster, anna}.pull(-1)
+	if first := next(); first != fmt.Sprint(all.Seq) {
+		t.Errorf("first event %q, the sequence is %d", first, all.Seq)
 	}
 	// The listener may not be listening yet: send until it hears.
-	cat := phone{t, srv.Config.Handler, muster, anna}.pull(-1).Categories[0].ID
+	cat := all.Categories[0].ID
 	for i := range 50 {
 		phone{t, srv.Config.Handler, muster, anna}.send(set("products", newUUID(), int64(i), map[string]any{"name": fmt.Sprint("P", i), "category_id": cat, "store_ids": []string{}}))
 		select {

@@ -542,14 +542,11 @@ func (a *app) importReceipt(ctx context.Context, m *member, rc *receipt) (string
 	}
 
 	var id string
-	err = a.write(ctx, func(s *syncTx) error {
-		if err := s.tx.QueryRow(ctx, `
+	err = a.write(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
 			INSERT INTO receipts (store_id, chain, at, total, currency, lines, created_by)
 			SELECT $1::uuid, $2, $3::timestamp AT TIME ZONE time_zone, $4, $5, $6, $7 FROM households WHERE id = current_household()
-			RETURNING id::text`, store, rc.Chain, rc.At.Format("2006-01-02 15:04"), rc.Total, rc.Currency, lines, m.ID).Scan(&id); err != nil {
-			return err
-		}
-		return s.touch(s.tx, "receipts", id, false)
+			RETURNING id::text`, store, rc.Chain, rc.At.Format("2006-01-02 15:04"), rc.Total, rc.Currency, lines, m.ID).Scan(&id)
 	})
 	return id, err
 }

@@ -263,21 +263,13 @@ func minutes(iso string) *int {
 }
 
 // write runs change in a transaction on the household of ctx, as an operation of a phone does: under the lock on the
-// household's row, with every change logged and the phones told.
-func (a *app) write(ctx context.Context, change func(s *syncTx) error) error {
+// household's row.
+func (a *app) write(ctx context.Context, change func(tx pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT FROM households WHERE id = current_household() FOR UPDATE"); err != nil {
 			return err
 		}
-		s := &syncTx{ctx: ctx, tx: tx}
-		if err := change(s); err != nil {
-			return err
-		}
-		if s.changed {
-			_, err := tx.Exec(ctx, "SELECT pg_notify('ration', current_household()::text)")
-			return err
-		}
-		return nil
+		return change(tx)
 	})
 }
 
@@ -302,8 +294,8 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 		r.Ingredients = []string{}
 	}
 	var id string
-	err = a.write(ctx, func(s *syncTx) error {
-		err := s.tx.QueryRow(ctx, `
+	err = a.write(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `
 			INSERT INTO recipes (source_id, url, book, name, description, yield, portions, minutes, nutrition, ingredients, image, language, fetched_at)
 			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), now())
 			ON CONFLICT (household_id, url) DO UPDATE SET
@@ -313,10 +305,6 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 			    language = EXCLUDED.language, fetched_at = now()
 			RETURNING id::text`,
 			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language).Scan(&id)
-		if err != nil {
-			return err
-		}
-		return s.touch(s.tx, "recipes", id, false)
 	})
 	return id, err
 }
@@ -354,52 +342,31 @@ func (a *app) importSource(ctx context.Context, id string, site *url.URL) error 
 			}
 		}
 	}
-	return a.write(ctx, func(s *syncTx) error {
+	return a.write(ctx, func(tx pgx.Tx) error {
 		if complete {
-			if err := s.removeRecipes(ctx, "source_id::text = $1 AND NOT url = ANY($2)", id, listed); err != nil {
+			if _, err := removeRecipes(ctx, tx, "source_id::text = $1 AND NOT url = ANY($2)", id, listed); err != nil {
 				return err
 			}
 		}
-		if _, err := s.tx.Exec(ctx, "UPDATE recipe_sources SET fetched_at = now() WHERE id = $1", id); err != nil {
-			return err
-		}
-		return s.touch(s.tx, "sources", id, false)
+		_, err := tx.Exec(ctx, "UPDATE recipe_sources SET fetched_at = now() WHERE id = $1", id)
+		return err
 	})
 }
 
-// removeRecipes deletes the recipes the condition picks. Their plan entries stay as notes with their names, and the
-// history keeps what was cooked under its name.
-func (s *syncTx) removeRecipes(ctx context.Context, where string, args ...any) error {
-	rows, _ := s.tx.Query(ctx, "SELECT id FROM recipes WHERE "+where, args...)
+// removeRecipes deletes the recipes the condition picks and says how many. Their plan entries stay as notes with their
+// names, and the history keeps what was cooked under its name.
+func removeRecipes(ctx context.Context, tx pgx.Tx, where string, args ...any) (int64, error) {
+	rows, _ := tx.Query(ctx, "SELECT id FROM recipes WHERE "+where, args...)
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return err
+		return 0, err
 	}
-	for _, q := range []struct{ entity, sql string }{
-		{"plan_entries", `UPDATE plan_entries p SET recipe_id = NULL, text = coalesce(p.text, r.name)
-			FROM recipes r WHERE r.id = ANY($1::uuid[]) AND p.recipe_id = r.id RETURNING p.id::text`},
-		{"cooked", "UPDATE cooked SET recipe_id = NULL WHERE recipe_id = ANY($1::uuid[]) RETURNING id::text"},
-	} {
-		rows, _ := s.tx.Query(ctx, q.sql, ids)
-		changed, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		for _, c := range changed {
-			if err := s.touch(s.tx, q.entity, c, false); err != nil {
-				return err
-			}
-		}
+	if _, err := tx.Exec(ctx, `UPDATE plan_entries p SET recipe_id = NULL, text = coalesce(p.text, r.name)
+		FROM recipes r WHERE r.id = ANY($1::uuid[]) AND p.recipe_id = r.id`, ids); err != nil {
+		return 0, err
 	}
-	if _, err := s.tx.Exec(ctx, "DELETE FROM recipes WHERE id = ANY($1::uuid[])", ids); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if err := s.touch(s.tx, "recipes", id, true); err != nil {
-			return err
-		}
-	}
-	return nil
+	tag, err := tx.Exec(ctx, "DELETE FROM recipes WHERE id = ANY($1::uuid[])", ids)
+	return tag.RowsAffected(), err
 }
 
 // recipeBooks reads a recipe-book's books.json: each book's title by its folder.
@@ -476,13 +443,10 @@ func (a *app) addSource(w http.ResponseWriter, r *http.Request, m *member) {
 	// The site's root, as recipe-book's index links: "https://recipes.example/".
 	site.Path = strings.TrimSuffix(site.Path, "/")
 	var id string
-	err = a.write(r.Context(), func(s *syncTx) error {
-		if err := s.tx.QueryRow(r.Context(), `
+	err = a.write(r.Context(), func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `
 			INSERT INTO recipe_sources (url) VALUES ($1) ON CONFLICT (household_id, url) DO UPDATE SET url = EXCLUDED.url RETURNING id::text`,
-			site.String()+"/").Scan(&id); err != nil {
-			return err
-		}
-		return s.touch(s.tx, "sources", id, false)
+			site.String()+"/").Scan(&id)
 	})
 	if err == nil {
 		if err = a.importSource(r.Context(), id, site); err != nil {
@@ -512,14 +476,11 @@ func (a *app) deleteSource(w http.ResponseWriter, r *http.Request, m *member) {
 
 // deleteSourceRow removes a source. Its recipes stay, refreshed by their own addresses.
 func (a *app) deleteSourceRow(ctx context.Context, id string) error {
-	return a.write(ctx, func(s *syncTx) error {
-		if err := s.removeRecipes(ctx, "source_id::text = $1", id); err != nil {
+	return a.write(ctx, func(tx pgx.Tx) error {
+		if _, err := removeRecipes(ctx, tx, "source_id::text = $1", id); err != nil {
 			return err
 		}
-		if err := oneRow(s.tx.Exec(ctx, "DELETE FROM recipe_sources WHERE id::text = $1", id)); err != nil {
-			return err
-		}
-		return s.touch(s.tx, "sources", id, true)
+		return oneRow(tx.Exec(ctx, "DELETE FROM recipe_sources WHERE id::text = $1", id))
 	})
 }
 
@@ -553,13 +514,8 @@ func (a *app) recipeImage(w http.ResponseWriter, r *http.Request, m *member) {
 // ownRecipe makes a recipe from a site the household's own, to edit as it likes. It no longer follows the site; a
 // recipe-book's recipe comes back from the next refresh as the site has it.
 func (a *app) ownRecipe(w http.ResponseWriter, r *http.Request, m *member) {
-	err := a.write(r.Context(), func(s *syncTx) error {
-		var id string
-		if err := s.tx.QueryRow(r.Context(), "UPDATE recipes SET url = NULL, source_id = NULL, book = NULL WHERE id::text = $1 RETURNING id::text",
-			r.PathValue("id")).Scan(&id); err != nil {
-			return err
-		}
-		return s.touch(s.tx, "recipes", id, false)
+	err := a.write(r.Context(), func(tx pgx.Tx) error {
+		return oneRow(tx.Exec(r.Context(), "UPDATE recipes SET url = NULL, source_id = NULL, book = NULL WHERE id::text = $1", r.PathValue("id")))
 	})
 	answer(w, err, func() { w.WriteHeader(http.StatusNoContent) })
 }
