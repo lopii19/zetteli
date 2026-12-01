@@ -270,3 +270,12 @@ test("editing a site's recipe makes it the household's own", async ({ page }) =>
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Pizza Margherita');
   await expect(page.locator('.screen.entry .ingredients li', { hasText: 'Basilikum' })).toBeVisible();
 });
+
+test('a recipe shows what it costs per portion, on the plan and on its page', async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.sub')).toContainText(/ca\. .+\/Portion/);
+  await page.getByRole('link', { name: /^Flammkuchen/ }).click();
+  await expect(page.locator('.recipe-cost')).toContainText(/ca\. .+ pro Portion/);
+  await expect(page.locator('.recipe-cost')).toContainText('ohne Preis');
+  await expect(page.locator('.ingredients li', { hasText: 'Crème fraîche' }).locator('.line-cost')).toHaveText(/5[.,]20/);
+});

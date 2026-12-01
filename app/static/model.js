@@ -415,6 +415,27 @@ export function productFor(data, name) {
   return data.products.find((p) => sameWords(p.name, name)) ?? undefined;
 }
 
+// recipeCost is what the amounts a recipe uses cost for so many portions, at each product's cheapest latest price in
+// the household's currency: each line's cost, or null where it has no amount, no product, or no price in its
+// dimension; their sum; that per portion, when the recipe says how many it makes; and how many lines are missing.
+// What is never bought, such as water, costs nothing and is not missing. An estimate: it is not what a trip costs,
+// which buys whole packages.
+export function recipeCost(data, recipe, householdCurrency, portions = recipe.portions) {
+  const pricing = prices(data, householdCurrency);
+  const factor = portions && recipe.portions ? portions / recipe.portions : 1;
+  const lines = (recipe.ingredients ?? []).map((text) => {
+    const ing = ingredient(text);
+    const product = productFor(data, ing.name);
+    if (product === null) return 0;
+    if (!product || ing.amount == null) return null;
+    const unit = ing.unit || 'pc';
+    const best = pricing.cheapest(product, { package_unit: unit });
+    return best ? best.unit * ing.amount * base[unit][1] * factor : null;
+  });
+  const total = lines.reduce((sum, c) => sum + (c ?? 0), 0);
+  return { lines, total, portion: recipe.portions ? total / factor / recipe.portions : null, missing: lines.filter((c) => c == null).length };
+}
+
 // bought is how far an entry's shopping is: of the products its ingredients put on the list, how many are no longer on it.
 export function bought(data, entry) {
   const left = data.items.filter((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id)).length;

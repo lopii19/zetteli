@@ -792,3 +792,8 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .overlay .buttons { justify-content: flex-end; }
 .sheet .buttons a { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; }
 .pair { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 10px; }
+
+/* What a recipe costs: an estimate from the prices the household has, above the ingredients and beside each. */
+.recipe-cost { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; }
+.recipe-cost .value { font-size: 20px; font-weight: 700; }
+.line-cost { flex: none; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }

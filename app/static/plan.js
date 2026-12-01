@@ -1,7 +1,7 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
-import { bought, normalize } from './model.js';
-import { api, day, fail, h, icon, locale, nav, sure, t, toast, tn, today } from './ui.js';
+import { bought, normalize, recipeCost } from './model.js';
+import { api, day, fail, h, icon, locale, money, nav, sure, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
@@ -131,7 +131,7 @@ export function planScreen(arg, kept) {
     h('ol', { class: 'week', 'aria-label': t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
       dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') })))),
     sections.map(([title, list]) => h('section', {},
-      h('h2', {}, t(title)),
+      h('h2', {}, [t(title), title === 'plan.this_week' && weekCost(list, recipes)].filter(Boolean).join(' · ')),
       h('ul', { class: 'cards' }, list.map((e) => row(e, recipes.get(e.recipe_id)))))),
     ideas.length > 0 && h('section', {},
       h('div', { class: 'section-head' }, h('h2', {}, t('plan.ideas')), h('span', { class: 'hint' }, ideas.length)),
@@ -195,6 +195,19 @@ export function dayTile(iso) {
   return [h('span', { class: 'dow' }, d.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')), h('span', { class: 'dom' }, d.getDate())];
 }
 
+// cost is what an entry's recipe costs for the portions planned, or null while no ingredient has a price.
+function cost(entry, recipe) {
+  const c = recipe && recipeCost(state.data, recipe, state.household.currency, entry.portions ?? recipe.portions);
+  return c?.total > 0 ? c : null;
+}
+const perPortion = (c) => c?.portion != null && t('cost.portion', { amount: money(c.portion, state.household.currency) });
+
+// weekCost is what the recipes of entries cost together, as far as their ingredients have prices.
+function weekCost(entries, recipes) {
+  const sum = entries.reduce((a, e) => a + (cost(e, recipes.get(e.recipe_id))?.total ?? 0), 0);
+  return sum > 0 && t('cost.about', { amount: money(sum, state.household.currency) });
+}
+
 // thumb is an entry's picture: its recipe's photo, or what it is, a recipe, a link or a note.
 function thumb(entry, recipe, size = 26) {
   return h('span', { class: 'cover' }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
@@ -203,7 +216,7 @@ function thumb(entry, recipe, size = 26) {
 // ideaCard is an idea of the plan with its one next step: a recipe goes on the list, a link opens.
 function ideaCard(entry, recipe) {
   const name = entryName(entry, recipe);
-  const sub = recipe ? [recipe.minutes && t('plan.minutes', { n: recipe.minutes }), recipe.book].filter(Boolean).join(' · ')
+  const sub = recipe ? [recipe.minutes && t('plan.minutes', { n: recipe.minutes }), perPortion(cost(entry, recipe)), recipe.book].filter(Boolean).join(' · ')
     : t(entry.url ? 'plan.link' : 'plan.note');
   return h('li', { class: 'idea-card' },
     h('a', { href: `#/entry/${entry.id}` }, thumb(entry, recipe, 28), h('span', { class: 'name' }, name), h('span', { class: 'sub' }, sub)),
@@ -227,6 +240,8 @@ function row(entry, recipe) {
   const meta = [];
   if (recipe && entry.portions) meta.push(recipe.yield?.replace(/\d+([.,]\d+)?/, String(entry.portions)) ?? String(entry.portions));
   if (recipe?.minutes) meta.push(t('plan.minutes', { n: recipe.minutes }));
+  const portion = perPortion(cost(entry, recipe));
+  if (portion) meta.push(portion);
   if (!recipe && entry.url) meta.push(t('plan.link'));
   if (!recipe && !entry.url) meta.push(t('plan.note'));
   const progress = entry.state === 'planned' && bought(state.data, entry);

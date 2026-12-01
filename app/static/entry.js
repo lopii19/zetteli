@@ -1,8 +1,8 @@
 // The page of a recipe or a plan entry, and the sheet that puts a recipe's ingredients on the list.
 
-import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, scale } from './model.js';
+import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, recipeCost, scale } from './model.js';
 import { productPicker } from './picker.js';
-import { api, fail, formatAmount, h, icon, sure, t, tn, toast } from './ui.js';
+import { api, fail, formatAmount, h, icon, locale, money, sure, t, tn, toast } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { cook, cookedLine, entryName, photo, planRecipe } from './plan.js';
 import { folderChips, noteField } from './recipes.js';
@@ -44,6 +44,8 @@ function page(recipe, entry, back, backTitle) {
   const lines = recipe?.ingredients ?? [];
   // A handler reads the lines as they are when it runs: the screen may not have been drawn again since the last change.
   const current = () => state.data.recipes.find((r) => r.id === recipe.id).ingredients;
+  const currency = state.household.currency;
+  const cost = recipe && recipeCost(state.data, recipe, currency, portions);
   const site = recipe?.url && (recipe.book ?? new URL(recipe.url).hostname.replace(/^www\./, ''));
 
   return h('div', { class: 'screen entry' },
@@ -100,6 +102,9 @@ function page(recipe, entry, back, backTitle) {
         h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`), h('span', { class: 'sub' }, t(`entry.${k}`))))),
       h('p', { class: 'hint' }, t('entry.per_portion'))],
     recipe && folderChips(recipe),
+    cost?.total > 0 && h('div', { class: 'card recipe-cost' },
+      h('span', { class: 'value' }, cost.portion != null ? t('cost.per_portion', { amount: money(cost.portion, currency) }) : t('cost.about', { amount: money(cost.total, currency) })),
+      h('span', { class: 'sub' }, [cost.portion != null && t('cost.for', { amount: money(cost.total, currency), n: portions }), cost.missing > 0 && tn('cost.missing', cost.missing)].filter(Boolean).join(' · '))),
     (lines.length > 0 || own) && h('section', {},
       h('h2', {}, t(list ? 'own.items' : 'entry.ingredients')),
       h('ul', { class: 'card rows ingredients' },
@@ -111,6 +116,7 @@ function page(recipe, entry, back, backTitle) {
           return h('li', { class: 'row-field' },
             h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
             h('span', { class: 'grow' }, ing.name),
+            cost.lines[i] > 0 && h('span', { class: 'line-cost' }, cost.lines[i].toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
             tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)),
             own && h('button', {
               class: 'icon', 'aria-label': t('own.remove_line', { line: text }),

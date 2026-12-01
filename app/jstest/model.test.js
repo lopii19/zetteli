@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, apply, bought, categoryOrder, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, scale, shows, suggestions } from '../static/model.js';
+import { addToList, apply, bought, categoryOrder, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, scale, shows, suggestions } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -284,4 +284,20 @@ test('done shopping makes a planned entry ready once its last item is bought', (
   assert.deepEqual(ready, [{ entity: 'plan_entries', entity_id: 'e1', fields: { state: 'ready' } }]);
   assert.deepEqual(bought(d, d.plan_entries[1]), { of: 2, bought: 0 });
   assert.deepEqual(bought({ ...d, items: [d.items[2]] }, d.plan_entries[1]), { of: 2, bought: 1 });
+});
+
+test('a recipe costs what its amounts cost at the cheapest unit price, without what has no price', () => {
+  const d = { ...shop(), ingredient_mappings: [{ name: 'wasser', product_id: null }] };
+  const recipe = { portions: 4, ingredients: ['400 g Crème fraîche', '2 Gurke', 'Salz', '125 g Wasser', '1 kg Gurke'] };
+  // Coop's 13.00/kg for 400 g, two cucumbers at 1.10; salt has no product, water is never bought, and a cucumber
+  // priced by the piece says nothing about a kilogram.
+  const c = recipeCost(d, recipe, 'CHF');
+  assert.deepEqual(c.lines.map((x) => x?.toFixed(2)), ['5.20', '2.20', undefined, '0.00', undefined]);
+  assert.equal(c.total.toFixed(2), '7.40');
+  assert.equal(c.portion.toFixed(2), '1.85');
+  assert.equal(c.missing, 2);
+  // Six portions cost half as much again, each the same.
+  const six = recipeCost(d, recipe, 'CHF', 6);
+  assert.equal(six.total.toFixed(2), '11.10');
+  assert.equal(six.portion.toFixed(2), '1.85');
 });
