@@ -48,7 +48,7 @@ A CRDT library such as Yjs would merge offline edits without any code of ours, b
 
 ## The list while shopping
 
-Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Checked items leave the list in two ways:
+Checking an item off moves it to the cart, a section below the aisles, so that what is left to buy stays together. It stays in the total, and a tap on its circle puts it back. Checked items leave the list in two ways:
 
 - "Done shopping" ends the trip. The checked items the current view shows leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready. Items someone else checked at another store stay until that person is done.
 - Items still checked are cleared the same way the next morning at 04:00 in the household's time zone, in case nobody tapped the button.
@@ -59,11 +59,10 @@ Adding a product that is already on the list adds the amount when the units matc
 
 Each item shows:
 
-- the last price at the store of the current view
-- the unit price (CHF per kg, l or piece), so different package sizes compare fairly
+- the last price at the store of the current view, on one line with its name, so that an aisle is a card of rows and a screen holds a trip
 - a hint when another store was cheaper by unit price, such as "Coop 2.95"
 
-The footer shows the number of items and an estimated total, as in Grocery.
+The unit price (CHF per kg, l or piece), by which different package sizes compare fairly, is on the product's page. The line below the title shows how many items are left to buy and an estimated total, where it is seen without scrolling.
 
 A price is entered by tapping it while shopping, or comes from a receipt later. Money is stored as Postgres `numeric`, as in commonwealth. Unit prices, the hint and the total are reckoned on the phone, because the list has to show them offline: they are estimates for display, rounded to the cent, and nothing reckoned there is stored.
 

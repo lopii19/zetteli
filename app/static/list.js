@@ -1,7 +1,7 @@
 // The list in the view of a store, or of all stores: checking off, and "Done shopping".
 
 import { doneShopping, groups, isChecked, prices } from './model.js';
-import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn, toast } from './ui.js';
+import { formatAmount, h, icon, locale, money, nav, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store } from './state.js';
 
 export function listScreen() {
@@ -11,30 +11,32 @@ export function listScreen() {
   const checked = visible.filter((e) => isChecked(e.item));
   const pricing = prices(state.data, state.household.currency);
   const sum = pricing.total(visible, view);
+  const cart = pricing.total(checked, view);
+  const amount = (s) => s.total > 0 && money(s.total, s.currency);
+  const open = gs.map((g) => ({ ...g, entries: g.entries.filter((e) => !isChecked(e.item)) })).filter((g) => g.entries.length);
+  const rows = (entries) => h('ul', { class: 'card rows items' }, entries.map((e) => row(e, pricing, view)));
 
   return h('div', { class: 'screen list' },
     nav('list', state.household),
     h('header', {},
       h('h1', {}, view?.name ?? t('list.title')),
-      status(),
+      status(visible.length > 0 && [tn('list.open', visible.length - checked.length), amount(sum)]),
       state.data.stores.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('list.view') },
         [{ id: '', name: t('list.all') }, ...state.data.stores].map((s) => h('button', {
           class: 'chip',
           'aria-pressed': String(s.id === (view?.id ?? '')),
           onclick: () => { setView(s.id); render(); },
         }, s.name)))),
-    visible.length === 0
-      ? h('div', { class: 'empty' },
-        h('p', {}, t(state.data.items.length ? 'list.empty_view' : 'list.empty')),
-        h('p', { class: 'hint' }, t('list.empty_hint')))
-      : gs.map((g) => h('section', { class: 'group' },
-        h('h2', {}, g.category.name),
-        h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view))))),
-    visible.length > 0 && h('div', { class: 'totals' },
-      h('p', { class: 'count' }, h('span', {}, tn('list.count', visible.length)),
-        sum.total > 0 && h('span', {}, t('list.total', { amount: money(sum.total, sum.currency) }))),
-      sum.refund && h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
-      sum.refund && h('p', { class: 'vat-note' }, sum.refund.missing > 0
+    visible.length === 0 && h('div', { class: 'empty' },
+      h('p', {}, t(state.data.items.length ? 'list.empty_view' : 'list.empty')),
+      h('p', { class: 'hint' }, t('list.empty_hint'))),
+    open.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name), rows(g.entries))),
+    // What is checked off waits in the cart until the trip is done; a tap on its circle puts it back.
+    checked.length > 0 && h('section', { class: 'cart' },
+      h('h2', {}, [t('list.cart'), checked.length, amount(cart)].filter(Boolean).join(' · ')), rows(checked)),
+    sum.refund && h('div', { class: 'totals' },
+      h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
+      h('p', { class: 'vat-note' }, sum.refund.missing > 0
         ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
         : t('list.vat_ok'))),
     h('div', { class: 'bottombar' },
@@ -58,9 +60,9 @@ function since(at) {
   return `${d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
-// status says whether the phone is in touch with the server, what it has not sent yet, and, for a moment, what the
-// last exchange did.
-function status() {
+// status says whether the phone is in touch with the server, what it has not sent yet, for a moment what the last
+// exchange did, and what the list holds: how much is left to buy and what it all costs.
+function status(holds) {
   const waiting = state.queue.length;
   let parts;
   if (state.signedOut) parts = [t('status.signed_out')];
@@ -68,7 +70,7 @@ function status() {
   else if (waiting) parts = [tn('status.sending', waiting)];
   else if (!state.live) parts = [t('status.connecting')];
   else parts = [t('status.live'), state.recent && Date.now() - state.recent.at < RECENT_MS && t(state.recent.key)];
-  const text = parts.filter(Boolean).join(' · ');
+  const text = [...parts, ...(holds || [])].filter(Boolean).join(' · ');
   const kind = state.signedOut || !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
   return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
     h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
@@ -80,9 +82,7 @@ function row({ item, product }, pricing, view) {
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
   const li = h('li', { class: [checked && 'checked', item.id === out && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
     h('a', { class: 'label', href: `#/item/${item.id}` },
-      h('span', { class: 'text' },
-        h('span', { class: 'name' }, product.name),
-        sub && h('span', { class: 'sub' }, sub)),
+      h('span', { class: 'text' }, h('span', { class: 'name' }, product.name), sub && h('span', { class: 'sub' }, sub)),
       price(pricing.shown(item, product, view))),
     h('button', {
       class: 'check',
@@ -155,15 +155,15 @@ function swipe(li) {
   }, true);
 }
 
-// price is what an item costs in the view, and below it where it is cheaper, or else its unit price and where it is
-// from when not from the store of the view: two lines, as many as the item's name and amount take.
+// price is what an item costs in the view, after where it is cheaper, or the store the price is from when it is not
+// the view's.
 function price(s) {
   if (!s) return null;
   return h('span', { class: 'price' },
-    h('span', { class: 'amount' }, money(s.cost, s.currency)),
     s.hint
       ? h('span', { class: 'hint', title: t('list.cheaper') }, icon('arrowdown', 12), `${s.hint.store.name} ${money(s.hint.cost, s.currency)}`)
-      : h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)));
+      : s.from && h('span', { class: 'unit' }, s.from.name),
+    h('span', { class: 'amount' }, money(s.cost, s.currency)));
 }
 
 function done(view, n) {
