@@ -70,30 +70,25 @@ export function receiptScreen(id, kept) {
   const tripItems = state.data.trips
     .filter((tr) => tr.store_id === r.store_id && tr.at.slice(0, 10) === r.at.slice(0, 10))
     .flatMap((tr) => tr.items).length;
-  const open = r.lines.filter((l) => !l.product_id && !l.ignored).length;
+  const lines = r.lines.map((l, i) => ({ l, i, product: l.product_id && products.get(l.product_id) }));
+  const open = lines.filter((x) => !x.product && !x.l.ignored);
+  const known = lines.filter((x) => x.product || x.l.ignored);
 
-  const line = (l, i) => {
-    const product = l.product_id && products.get(l.product_id);
-    const kind = l.ignored ? 'ignored' : !product ? 'open' : l.by === 'memory' ? 'memory' : l.by === 'member' ? 'confirmed' : 'suggestion';
+  // A line shows what the receipt says and what it costs. One without a product has the search open; one with a
+  // product, or ignored, is a row to tap when it is wrong.
+  const line = ({ l, i, product }) => {
     const amount = l.weighed ? formatAmount(l.quantity, 'kg') : l.quantity !== 1 ? `${formatAmount(l.quantity, '')} ×` : '';
-    const name = product?.name ?? t(l.ignored ? 'receipts.ignored_line' : 'receipts.none');
-    return h('li', { class: `receipt-line ${kind}`, 'data-id': i },
-      h('div', { class: 'line-head' },
-        h('span', { class: 'dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'grow' },
-          h('span', { class: 'raw' }, l.text, amount && ` ${amount}`),
-          h('span', { class: 'product-name' }, name),
-          h('span', { class: `badge ${kind}` }, t(`receipts.badge_${kind}`))),
-        h('span', { class: 'end' },
-          h('span', { class: 'total' }, money(l.total, r.currency)),
-          !done && h('span', { class: 'line-actions' },
-            h('button', { class: 'pill', 'aria-expanded': String(kept.picking === i), onclick: () => { kept.picking = kept.picking === i ? null : i; delete kept.search; render(); } },
-              t(product ? 'receipts.change' : 'receipts.choose')),
-            kind === 'suggestion' && h('button', {
-              class: 'round confirm', 'aria-label': `${t('receipts.right')}: ${name}`, onclick: () => setLine(i, { by: 'member' }),
-            }, icon('check', 16))))),
-      !done && kept.picking === i && productPicker({
-        kept,
+    const raw = h('span', { class: 'raw' }, l.text, amount && ` ${amount}`);
+    const total = h('span', { class: 'total' }, money(l.total, r.currency));
+    const picking = !done && (kept.picking === i || (!product && !l.ignored));
+    return h('li', { class: product || l.ignored ? 'receipt-line' : 'receipt-line open', 'data-id': i },
+      product || l.ignored
+        ? h('button', { class: 'line-head', disabled: done, 'aria-expanded': String(picking), onclick: () => { kept.picking = kept.picking === i ? null : i; render(); } },
+          h('span', { class: 'grow' }, h('span', { class: l.ignored ? 'product-name ignored' : 'product-name' }, product?.name ?? t('receipts.ignored_line')), raw),
+          total, !done && icon('chevron', 16))
+        : h('div', { class: 'line-head' }, h('span', { class: 'grow' }, raw), total),
+      picking && productPicker({
+        kept: (kept.lines ??= {})[i] ??= {},
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),
         noneLabel: t('receipts.ignore'),
         onChoose: (p) => {
@@ -102,6 +97,7 @@ export function receiptScreen(id, kept) {
         },
       }));
   };
+  const list = (title, rows) => rows.length > 0 && h('section', {}, title && h('h2', {}, title), h('ul', { class: 'card receipt-lines' }, rows.map(line)));
 
   // apply records the prices of the matched lines for the store, remembers each line's match, and closes the receipt.
   const apply = () => {
@@ -131,13 +127,13 @@ export function receiptScreen(id, kept) {
       h('h1', {}, store?.name ?? r.chain),
       h('p', { class: 'hint' }, [day(r.at), money(r.total, r.currency)].join(' · ')),
       h('p', { class: 'hint' }, tripItems ? tn('receipts.trip', tripItems) : t('receipts.no_trip'))),
-    !done && h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('receipts.store') }, state.data.stores.map((s) => h('button', {
-      class: 'chip', 'aria-pressed': String(s.id === r.store_id),
-      onclick: () => change({ entity: 'receipts', entity_id: r.id, fields: { store_id: s.id } }),
-    }, s.name))),
-    h('ul', { class: 'card receipt-lines' }, r.lines.map(line)),
-    h('p', { class: 'hint' }, t('receipts.legend')),
+    !done && h('label', { class: 'chip-select' },
+      h('select', { 'aria-label': t('receipts.store'), onchange: (e) => change({ entity: 'receipts', entity_id: r.id, fields: { store_id: e.target.value } }) },
+        !store && h('option', { value: '', selected: true }, t('receipts.need_store')),
+        state.data.stores.map((s) => h('option', { value: s.id, selected: s.id === r.store_id }, s.name))),
+      icon('down', 14)),
+    done ? list(null, lines) : [list(tn('receipts.open', open.length), open), list(tn('receipts.known', known.length), known)],
     !done && h('div', { class: 'bottombar wide' },
       h('button', { class: 'button primary grow', disabled: !store, onclick: apply },
-        !store ? t('receipts.need_store') : open ? tn('receipts.apply_open', open) : t('receipts.apply'))));
+        !store ? t('receipts.need_store') : open.length ? tn('receipts.apply_open', open.length) : t('receipts.apply'))));
 }

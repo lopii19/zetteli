@@ -687,26 +687,22 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .when.done .dow { color: var(--muted); }
 .open-count { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: #ff9f0a; color: #000; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; }
 .done-mark { flex: none; display: inline-flex; color: var(--ok); }
-/* A receipt's lines, each with a dot in the colour of how its product was found. */
+/* A receipt's lines: those without a product first, with the search open, then the rest as rows. */
 .receipt-lines { list-style: none; }
-.receipt-line { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; --dot: var(--muted); }
+.receipt-line { display: flex; flex-direction: column; }
 .receipt-line + .receipt-line { border-top: 1px solid var(--line); }
-.receipt-line.memory, .receipt-line.confirmed { --dot: var(--ok); }
-.receipt-line.suggestion { --dot: var(--info); }
-.receipt-line.open { --dot: #ff9f0a; }
-.line-head { display: flex; align-items: center; gap: 12px; }
-.line-head .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; background: var(--dot); }
-.line-head .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--muted); }
+.line-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px 8px 16px; border: 0; background: none; text-align: left; }
+.line-head:disabled { opacity: 1; }
+.line-head .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.line-head svg { color: var(--muted); flex: none; }
+.receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); }
+.receipt-line.open .raw { font-size: 15px; color: var(--text); }
 .receipt-line .product-name { font-size: 17px; font-weight: 600; }
-.receipt-line.open .product-name, .receipt-line.ignored .product-name { color: var(--muted); }
-.receipt-line .badge { background: none; padding: 0; letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 600; color: var(--dot); }
-.line-head .end { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
-.line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; }
-.line-actions { display: flex; align-items: center; gap: 6px; }
-.line-actions .pill { min-height: 32px; padding: 0 12px; font-size: 14px; background: var(--raised); color: var(--text); }
-.line-actions .confirm { width: 32px; height: 32px; background: var(--accent); color: var(--on-accent); }
-.receipt-line .picker { margin: 0; }
+.receipt-line .product-name.ignored { color: var(--muted); font-weight: 400; }
+.line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
+.receipt-line .picker { margin: 0 16px 12px; }
+.receipt-line .picker-results .chip:not(.dashed-text) { background: var(--raised); }
+.screen.receipt .chip-select { align-self: flex-start; }
 .screen.receipt { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 
 /* The recipes */
