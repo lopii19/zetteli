@@ -102,7 +102,7 @@ export function planScreen(arg, kept) {
       h('ul', { class: 'cards' }, list.map((e) => row(e, recipes.get(e.recipe_id)))))),
     ideas.length > 0 && h('section', {},
       h('div', { class: 'section-head' }, h('h2', {}, t('plan.ideas')), h('span', { class: 'hint' }, ideas.length)),
-      h('ul', { class: 'idea-cards' }, ideas.map((e) => ideaCard(e, recipes.get(e.recipe_id))))),
+      h('ul', { class: 'cards' }, ideas.map((e) => row(e, recipes.get(e.recipe_id))))),
     entries.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('plan.empty')), h('p', { class: 'hint' }, t('plan.empty_hint'))),
     cooked.length > 0 && h('a', { class: 'row card', href: '#/history' },
       h('span', { class: 'lines' },
@@ -213,17 +213,6 @@ export function tile({ href, cover, name, sub, action, id, cls = '' }) {
     action);
 }
 
-// ideaCard is an idea of the plan with its one next step: a recipe goes on the list, a link opens.
-function ideaCard(entry, recipe) {
-  const name = entryName(entry, recipe);
-  return tile({
-    href: `#/entry/${entry.id}`, cover: thumb(entry, recipe, 28), name, sub: ideaSub(entry, recipe), id: entry.id, cls: 'idea-card',
-    action: recipe?.ingredients.length > 0
-      ? h('a', { class: 'round small accent corner', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.plan_name', { name }) }, icon('arrowright', 20))
-      : !recipe && entry.url && h('a', { class: 'round small accent corner', href: entry.url, target: '_blank', rel: 'noopener', 'aria-label': t('plan.open') }, icon('external', 18)),
-  });
-}
-
 // when is a planned entry's day, or an empty one to choose it: tapping it opens the phone's date picker.
 export function when(entry, name) {
   const date = !!entry.date;
@@ -244,6 +233,7 @@ function row(entry, recipe) {
   if (portion) meta.push(portion);
   if (!recipe && entry.url) meta.push(t('plan.link'));
   if (!recipe && !entry.url) meta.push(t('plan.note'));
+  if (entry.state === 'idea' && recipe?.book) meta.push(recipe.book);
   if (entry.state === 'planned' && !bought(state.data, entry).of) meta.push(t('plan.nothing_on_list'));
   const link = recipe?.url ?? entry.url;
   return h('li', { class: 'row card entry', 'data-id': entry.id },
@@ -256,8 +246,15 @@ function row(entry, recipe) {
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
       shopping(entry)),
-    // A ready entry's next step is cooking it; a planned one waits for the shopping.
+    // An idea's next step is putting its ingredients on the list, or opening its link; a ready entry's is cooking it;
+    // a planned one waits for the shopping.
     h('span', { class: 'actions' },
+      entry.state === 'idea' && recipe?.ingredients.length > 0 && h('a', {
+        class: 'pill primary', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name: entryName(entry, recipe) }),
+      }, t('plan.to_list')),
+      entry.state === 'idea' && !recipe && entry.url && h('a', {
+        class: 'pill', href: entry.url, target: '_blank', rel: 'noopener', 'aria-label': `${t('plan.open')}: ${entryName(entry, recipe)}`,
+      }, t('plan.open'), icon('external', 14)),
       entry.state === 'ready' && h('button', {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),

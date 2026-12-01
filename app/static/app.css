@@ -646,10 +646,6 @@ a.thumb { position: relative; }
 .week .today .dow { color: var(--accent-ink); }
 .week .dom { font-size: 18px; font-weight: 700; }
 .week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
-.idea-cards { list-style: none; margin: 0 -20px; padding: 0 20px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 0 20px; }
-.idea-cards::-webkit-scrollbar { display: none; }
-/* An idea is as wide as a recipe in the recipes' grid: two to a screen. */
-.idea-cards > .recipe { flex: none; width: calc((min(100vw, 36rem) - 52px) / 2); scroll-snap-align: start; }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
@@ -764,6 +760,12 @@ form.logout { align-self: center; }
 
 /* The recipes as cards with their photos, and a recipe's page */
 
+/* What the recipes screen suggests: a row with what speaks for the recipe as badges, the strong ones in the accent. */
+.card.row.pick { padding: 10px; }
+.pick .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.badge { height: 22px; padding: 0 8px; border-radius: 11px; background: var(--raised); color: var(--soft); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; }
+.badge.good { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .recipe-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .recipe { position: relative; border-radius: var(--radius); background: var(--card); overflow: hidden; }
 /* A tile is one size wherever it shows: its name takes two lines, also when it needs one, and its line about it one. */

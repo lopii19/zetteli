@@ -1,8 +1,8 @@
 // The household's recipes in their folders, its own recipes and lists, its notes on recipes, and its staples to
 // restock.
 
-import { addToList, isChecked, isStaple, normalize } from './model.js';
-import { api, ask, fail, h, icon, nav, t, toast, tn } from './ui.js';
+import { addToList, isChecked, isStaple, normalize, recipePicks } from './model.js';
+import { api, ask, fail, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { photo, planRecipe, tile, tone } from './plan.js';
 
@@ -16,6 +16,21 @@ const group = (r) => r.folder_id ?? (r.url ? r.book ?? host(r.url) : ours);
 const folders = () => [...state.data.folders].sort((a, b) => a.name.localeCompare(b.name));
 const groupName = (g) => state.data.folders.find((f) => f.id === g)?.name ?? (g === ours ? t('recipes.ours') : g);
 
+// pick is a suggested recipe: what it costs a portion, how long it takes and when it was last cooked, as badges.
+function pick({ recipe, portion, days, cheap, quick, due }) {
+  const ago = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const badge = (text, good) => h('span', { class: good ? 'badge good' : 'badge' }, text);
+  return h('li', { class: 'row card pick', 'data-id': recipe.id },
+    h('span', { class: 'thumb' }, h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon('book', 22), photo(recipe))),
+    h('a', { class: 'lines', href: `#/recipe/${recipe.id}` },
+      h('span', { class: 'name' }, recipe.name),
+      h('span', { class: 'badges' },
+        portion != null && badge(money(portion, state.household.currency), cheap),
+        recipe.minutes > 0 && badge(t('plan.minutes', { n: recipe.minutes }), quick),
+        days != null && badge(days < 14 ? ago.format(-days, 'day') : ago.format(-Math.round(days / 7), 'week'), due))),
+    h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: recipe.name }), onclick: () => planRecipe(recipe) }, t('recipes.to_plan')));
+}
+
 export function recipesScreen() {
   const groups = [...folders().map((f) => f.id), ...[...new Set(state.data.recipes.map(group))].filter((g) => !state.data.folders.some((f) => f.id === g))
     .sort((a, b) => (a === ours) - (b === ours) || a.localeCompare(b))];
@@ -25,6 +40,7 @@ export function recipesScreen() {
   const shown = state.data.recipes
     .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
+  const picks = !q && !shelf.group ? recipePicks(state.data, state.household.currency, today()) : [];
   return h('div', { class: 'screen recipes' },
     nav('recipes', state.household),
     h('div', { class: 'topbar' },
@@ -40,6 +56,7 @@ export function recipesScreen() {
     h('div', { class: 'chips' }, (groups.length > 1 ? [null, ...groups] : []).map((g) => h('button', {
       class: 'chip', 'aria-pressed': String(shelf.group === g), onclick: () => { shelf.group = g; render(); },
     }, g === null ? t('recipes.all') : groupName(g)))),
+    picks.length > 0 && h('section', {}, h('h2', {}, t('recipes.suggestions')), h('ul', { class: 'cards' }, picks.map(pick))),
     h('ul', { class: 'recipe-grid' }, shown.map((r) => {
       const sub = [r.minutes && t('plan.minutes', { n: r.minutes }),
         !shelf.group && groups.length > 1 && groupName(group(r)), r.note && t('recipes.with_note')].filter(Boolean).join(' · ');

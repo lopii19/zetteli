@@ -47,10 +47,10 @@ test('an idea is text, or a recipe found by its name', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('Raclette bei Oma');
   await page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
-  await expect(page.locator('.idea-card', { hasText: 'Raclette bei Oma' })).toContainText('Notiz');
+  await expect(page.locator('.entry', { hasText: 'Raclette bei Oma' })).toContainText('Notiz');
   await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('pizz');
   await page.getByRole('button', { name: 'In den Plan: Pizza' }).click();
-  await expect(page.locator('.idea-card', { hasText: 'Pizza' })).toContainText('Annas Rezepte');
+  await expect(page.locator('.entry', { hasText: 'Pizza' })).toContainText('Annas Rezepte');
 });
 
 test('the recipes screen finds a recipe by an ingredient and plans it', async ({ page }) => {
@@ -64,7 +64,7 @@ test('the recipes screen finds a recipe by an ingredient and plans it', async ({
   await expect(page.locator('.recipe', { hasText: 'Hacktäschli' })).toContainText('Geplant');
 
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  await expect(page.locator('.idea-card', { hasText: 'Hacktäschli' })).toBeVisible();
+  await expect(page.locator('.entry', { hasText: 'Hacktäschli' })).toBeVisible();
 });
 
 test('a recipe goes onto the shopping list without a plan', async ({ page }) => {
@@ -132,12 +132,12 @@ test.describe(() => {
     await expect(page.locator('.new-recipe .preview')).toContainText('recipes.example.org hat 2 Bücher: Claras Rezepte, Davids Rezepte.');
     await page.getByRole('button', { name: 'Alle Rezepte hinzufügen' }).click();
     await expect.poll(() => added).toBe('https://recipes.example.org/');
-    await expect(page.locator('.entry, .idea-card', { hasText: 'recipes.example.org' })).toHaveCount(0);
+    await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toHaveCount(0);
 
     await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('https://recipes.example.org/');
     await page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
     await page.getByRole('button', { name: 'Als Link planen' }).click();
-    await expect(page.locator('.idea-card', { hasText: 'recipes.example.org' })).toContainText('Link');
+    await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toContainText('Link');
   });
 
   test('a link in the new recipe sheet shows its recipe, which is kept in the folder chosen and planned', async ({ page }) => {
@@ -167,8 +167,8 @@ test('a plan entry shows its one next step: an idea is planned, a planned one wa
   // Nothing is ready, so nothing is cooked from the plan, and a note has no ingredients to put on the list.
   await expect(page.getByRole('button', { name: /^Gekocht:/ })).toHaveCount(0);
   await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.actions > *')).toHaveCount(0);
-  await expect(page.locator('.idea-card', { hasText: 'Das Curry' }).locator('.corner')).toHaveCount(0);
-  await page.getByRole('link', { name: 'Planen: Coq au Vin' }).click();
+  await expect(page.locator('.entry', { hasText: 'Das Curry' }).locator('.actions > *')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Auf die Liste: Coq au Vin' }).click();
   await expect(page.getByRole('heading', { name: 'Coq au Vin' })).toBeVisible();
 
   // With everything at home, there is nothing to buy: the idea is ready to cook.
@@ -183,7 +183,7 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
   await page.getByRole('link', { name: /^Gekocht/ }).click();
   await page.getByRole('button', { name: 'Wieder planen: Kartoffelgratin' }).click();
   await page.goto('/#/plan');
-  await expect(page.locator('.idea-card', { hasText: 'Kartoffelgratin' })).toBeVisible();
+  await expect(page.locator('.entry', { hasText: 'Kartoffelgratin' })).toBeVisible();
   await page.goto('/#/history');
   await page.getByRole('button', { name: 'Aus dem Verlauf entfernen: Beef Stroganoff' }).click();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
@@ -294,7 +294,7 @@ test('a day of the week plans an idea on it', async ({ page }) => {
   await sheet.getByRole('button', { name: /^Kartoffelgratin .* planen$/ }).click();
   await expect(sheet.locator('.entry', { hasText: 'Kartoffelgratin' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Fertig' }).click();
-  await expect(page.locator('.idea-card', { hasText: 'Kartoffelgratin' })).toHaveCount(0);
+  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Kartoffelgratin' })).toHaveCount(0);
   await expect(page.locator('section', { hasText: 'Diese Woche' }).locator('.entry', { hasText: 'Kartoffelgratin' }).locator('.when'))
     .toContainText(String(d.getDate()));
 });

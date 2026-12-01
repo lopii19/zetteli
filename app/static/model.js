@@ -442,6 +442,25 @@ export function bought(data, entry) {
   return { of: entry.added, bought: Math.max(0, entry.added - left) };
 }
 
+// recipePicks are recipes to suggest that are not in the plan, with what speaks for each: cheap, in the cheapest third
+// by cost per portion, quick, at most half an hour, and due, last cooked four weeks ago or longer. Which ones is drawn
+// anew every day, so the same best ones don't always show; those with something speaking for them come first.
+export function recipePicks(data, householdCurrency, today, n = 3) {
+  const planned = new Set(data.plan_entries.map((e) => e.recipe_id));
+  const draw = (r) => [...today + r.id].reduce((a, c) => Math.imul(a ^ c.codePointAt(0), 16777619) >>> 0, 2166136261);
+  // ponytail: only the day's draw of 12 is costed, so "cheap" is relative to those; cost all recipes if that misleads.
+  const pool = data.recipes.filter((r) => !planned.has(r.id)).map((r) => [draw(r), r]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(([, recipe]) => {
+    const portion = recipeCost(data, recipe, householdCurrency).portion || null;
+    const last = data.cooked.filter((c) => c.recipe_id === recipe.id).map((c) => c.date).sort().at(-1);
+    const days = last ? Math.round((Date.parse(today) - Date.parse(last.slice(0, 10))) / 864e5) : null;
+    return { recipe, portion, days, quick: recipe.minutes > 0 && recipe.minutes <= 30, due: days >= 28 };
+  });
+  const costs = pool.map((p) => p.portion).filter(Boolean).sort((a, b) => a - b);
+  const limit = costs.length >= 3 ? costs[Math.ceil(costs.length / 3) - 1] : -1;
+  return pool.map((p) => ({ ...p, cheap: p.portion != null && p.portion <= limit }))
+    .sort((a, b) => (b.cheap || b.quick || b.due) - (a.cheap || a.quick || a.due)).slice(0, n);
+}
+
 // isStaple says whether a product is usually at home: marked so itself, or in a category that is, such as the pantry.
 export function isStaple(data, product) {
   return !!product && (product.staple || !!data.categories.find((c) => c.id === product.category_id)?.staple);

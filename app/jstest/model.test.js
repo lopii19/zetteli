@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, apply, bought, categoryOrder, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, scale, shows, suggestions } from '../static/model.js';
+import { addToList, apply, bought, categoryOrder, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, recipePicks, scale, shows, suggestions } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -300,4 +300,19 @@ test('a recipe costs what its amounts cost at the cheapest unit price, without w
   const six = recipeCost(d, recipe, 'CHF', 6);
   assert.equal(six.total.toFixed(2), '11.10');
   assert.equal(six.portion.toFixed(2), '1.85');
+});
+
+test('recipes not in the plan are suggested, the draw of a day with what speaks for them first', () => {
+  const recipes = Array.from({ length: 8 }, (_, i) => ({ id: `r${i}`, name: `R${i}`, minutes: 60, ingredients: [] }));
+  recipes[5].minutes = 20;
+  const d = { ...shop(), recipes, plan_entries: [{ recipe_id: 'r0' }], cooked: [{ recipe_id: 'r6', date: '2026-10-01' }, { recipe_id: 'r7', date: '2026-11-30' }] };
+  const picks = recipePicks(d, 'CHF', '2026-12-01');
+  assert.equal(picks.length, 3);
+  assert.ok(!picks.some((p) => p.recipe.id === 'r0'));
+  assert.deepEqual(picks.slice(0, 2).map((p) => p.recipe.id).sort(), ['r5', 'r6']);
+  assert.ok(picks.find((p) => p.recipe.id === 'r5').quick);
+  assert.deepEqual([picks.find((p) => p.recipe.id === 'r6').days, picks.find((p) => p.recipe.id === 'r6').due], [61, true]);
+  assert.deepEqual(recipePicks(d, 'CHF', '2026-12-01'), picks);
+  const third = new Set(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((day) => recipePicks(d, 'CHF', day)[2].recipe.id));
+  assert.ok(third.size > 1);
 });
