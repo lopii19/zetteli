@@ -94,7 +94,8 @@ h2 {
 .screen {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  --gap: 20px;
+  gap: var(--gap);
   padding: max(16px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
 }
 /* On the home screen, iOS blurs a band below the status bar that no page can reach
@@ -103,9 +104,10 @@ h2 {
   .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 24px); }
 }
 
-.screen.list { padding-bottom: calc(120px + env(safe-area-inset-bottom)); gap: 16px; }
+.screen.list { padding-bottom: calc(120px + env(safe-area-inset-bottom)); --gap: 16px; }
 
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
+.topbar:has(> h1) { min-height: 0; }
 
 header { display: flex; flex-direction: column; gap: 12px; }
 
@@ -200,7 +202,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :root[data-hand="left"] .items .remove { left: auto; right: calc(100% + 8px); }
 :root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] form.idea, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
 :root[data-hand="left"] .fab { margin: 0 auto 0 0; }
-:root[data-hand="left"] .bottombar .done { margin: 0 0 0 12px; }
+:root[data-hand="left"] .trip { flex-direction: row-reverse; padding: 6px 8px 6px 6px; }
 .items li.checked .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* The circle sits on the right, where the thumb is, and takes the row's whole height. */
@@ -304,28 +306,38 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
 }
 
-/* Done shopping ends the trip: wide, raised and outlined in the accent, with how many are checked off, so that it
-   stands out from the cards behind it. As tall as the add button beside it. */
-.bottombar .done {
+/* Once something is checked off, Done shopping and the add button share one floating bar, raised above the cards
+   behind it. The bar reaches out by its padding and border, so the add button stays where it is without it. */
+.trip {
+  flex: 1;
+  min-width: 0;
+  margin: -7px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 34px;
+  border: 1px solid var(--strong-line);
+  background: var(--raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.6);
+}
+.trip .fab { box-shadow: none; }
+.trip .done {
   flex: 1;
   min-width: 0;
   height: 56px;
-  margin-right: 12px;
-  padding: 0 20px;
-  border-radius: 28px;
-  border: 2px solid var(--accent);
-  background: var(--raised);
+  padding: 0 12px;
+  border: 0;
+  background: none;
   color: var(--text);
   font-size: 17px;
   font-weight: 700;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
   white-space: nowrap;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.5);
 }
-.count-badge { min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--accent); color: var(--on-accent); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+.trip .tick { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; }
 
 .toast {
   position: fixed;
@@ -439,10 +451,13 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .order li:last-child { border-radius: 0 0 var(--radius) var(--radius); }
 .order li + li { border-top: 1px solid var(--line); }
 .order .handle { color: var(--muted); display: flex; padding: 12px 4px; touch-action: none; cursor: grab; }
-.order .pos { width: 22px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .order .name { flex: 1; font-weight: 400; }
+.order .icon { width: 38px; }
 .order li.dragging { background: var(--raised); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); position: relative; z-index: 1; border-radius: 10px; }
 .link-row { background: none; border: 0; padding: 12px 0; text-align: left; }
+.icon.staple { color: var(--strong-line); }
+.icon.staple[aria-pressed="true"] { color: var(--accent-ink); }
+.icon.staple:disabled { opacity: 1; }
 
 .icon {
   width: 44px;
@@ -602,25 +617,39 @@ nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 .when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; overflow: hidden; }
 .thumb .cover { width: 100%; height: 100%; }
+/* A picture that opens its recipe's page says so in its corner. */
+a.thumb { position: relative; }
+.thumb .out { position: absolute; right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 10px; background: rgb(0 0 0 / 0.72); color: #fff; display: grid; place-items: center; }
 /* A picture's place: the photo over an icon of what it is, which shows when there is no photo. */
 .cover { display: grid; place-items: center; background: var(--raised); color: var(--muted); }
 .cover > * { grid-area: 1 / 1; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
+/* A recipe without a photo gets one of six warm backgrounds, chosen by its name. */
+.cover[data-tone] { color: rgb(255 255 255 / 0.8); }
+.cover[data-tone="1"] { background: linear-gradient(135deg, #c9813a, #7a3f17); }
+.cover[data-tone="2"] { background: linear-gradient(135deg, #e2a72e, #b4471c); }
+.cover[data-tone="3"] { background: linear-gradient(135deg, #8c2f3c, #3d1420); }
+.cover[data-tone="4"] { background: linear-gradient(135deg, #d8503a, #8f2a1c); }
+.cover[data-tone="5"] { background: linear-gradient(135deg, #a5764a, #5a3a22); }
+.cover[data-tone="6"] { background: linear-gradient(135deg, #e4c26a, #a9782f); }
 .week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .week li { position: relative; height: 64px; border-radius: 14px; border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .week li.today { border-color: var(--accent); }
+.week button { width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+/* A week's day lists every idea: the sheet scrolls rather than grow past the top of the screen. */
+.day-sheet { max-height: calc(100% - env(safe-area-inset-top) - 24px); overflow-y: auto; }
+.day-sheet .result { padding: 8px 8px 8px 10px; }
+.day-sheet .thumb.small { width: 40px; height: 40px; }
+.day-sheet .pill { min-height: 36px; padding: 0 14px; font-size: 15px; }
+.day-sheet .sheet-head .pill { background: none; padding: 0 4px; }
 .week .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
 .week .today .dow { color: var(--accent-ink); }
 .week .dom { font-size: 18px; font-weight: 700; }
 .week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .idea-cards { list-style: none; margin: 0 -20px; padding: 0 20px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 0 20px; }
 .idea-cards::-webkit-scrollbar { display: none; }
-.idea-card { flex: none; width: 150px; border-radius: var(--radius); background: var(--card); overflow: hidden; display: flex; flex-direction: column; scroll-snap-align: start; }
-.idea-card > a:first-child { flex: 1; display: flex; flex-direction: column; gap: 3px; padding-bottom: 10px; color: inherit; text-decoration: none; }
-.idea-card .cover { height: 96px; margin-bottom: 7px; }
-.idea-card .name { padding: 0 12px; font-size: 15px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.idea-card .sub { padding: 0 12px; }
-.idea-card .pill { margin: 0 12px 12px; min-height: 34px; justify-content: center; background: var(--raised); font-size: 14px; }
+/* An idea is as wide as a recipe in the recipes' grid: two to a screen. */
+.idea-cards > .recipe { flex: none; width: calc((min(100vw, 36rem) - 52px) / 2); scroll-snap-align: start; }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
@@ -655,6 +684,7 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .tile .value { font-size: 17px; font-weight: 700; }
 .tile .sub { font-size: 12px; }
 .tiles + .hint { margin-top: -12px; }
+.line-edit { min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
 .ingredients .amount { width: 64px; flex: none; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tag { font-size: 12px; font-weight: 600; border-radius: 6px; padding: 3px 7px; background: var(--raised); color: var(--soft); white-space: nowrap; }
 .tag.never { background: none; color: var(--muted); }
@@ -736,10 +766,12 @@ form.logout { align-self: center; }
 
 .recipe-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .recipe { position: relative; border-radius: var(--radius); background: var(--card); overflow: hidden; }
-.recipe > a { height: 100%; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; color: inherit; text-decoration: none; }
+/* A tile is one size wherever it shows: its name takes two lines, also when it needs one, and its line about it one. */
+.recipe > a:not(.corner) { height: 100%; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; color: inherit; text-decoration: none; }
 .recipe .cover { aspect-ratio: 4 / 3; margin-bottom: 7px; }
 .recipe .name, .recipe .sub { padding: 0 12px; }
-.recipe .name { font-size: 15px; line-height: 1.25; }
+.recipe .name { font-size: 15px; line-height: 1.25; height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.recipe .sub { height: 1.35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recipe .corner { position: absolute; top: 8px; right: 8px; }
 .recipe .planned { height: 28px; padding: 0 10px 0 8px; border-radius: 14px; background: rgb(0 0 0 / 0.72); color: var(--ok); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
 .hero { width: calc(100% + 40px); margin: 0 -20px; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised); }
@@ -747,7 +779,7 @@ form.logout { align-self: center; }
 /* Own recipes and lists, notes, staples */
 
 .screen.staples { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
-.screen.recipes { gap: 16px; }
+.screen.recipes { --gap: 16px; }
 .screen.recipes .search { height: 48px; }
 .segmented.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
@@ -758,7 +790,8 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 .row-field .add-line svg { color: var(--accent-ink); }
 
 /* The household the screen is of, right above its title. */
-.household-name { margin-bottom: -18px; align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
+/* The household and the title below it sit in the same place on every screen, whatever its gap. */
+.household-name { margin: calc(20px - var(--gap)) 0 calc(2px - var(--gap)); align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 
 .entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .entry .actions .pill { min-height: 34px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; }

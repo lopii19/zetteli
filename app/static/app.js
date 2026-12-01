@@ -54,11 +54,11 @@ onRender(async () => {
   }
   const fresh = shownHash !== location.hash;
   if (fresh) kept = {};
-  const [, name = '', arg] = location.hash.split('/');
+  const [, name = '', ...rest] = location.hash.split('/');
   shownHash = location.hash;
   // A screen that needs no request renders at once, so a tap that opens it can focus its field: an iPhone shows the
   // keyboard only for a focus within the tap.
-  let screen = (screens[name] ?? listScreen)(arg, kept);
+  let screen = (screens[name] ?? listScreen)(rest.join('/'), kept);
   if (screen instanceof Promise) screen = await screen;
   // A newer render started while this one waited: it shows what is current.
   if (mine !== renders) return;

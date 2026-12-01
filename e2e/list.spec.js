@@ -83,7 +83,7 @@ test('an item saves its note and stores at once', async ({ page }) => {
 
 test("an admin moves a store's aisles", async ({ page }) => {
   await openSettings(page);
-  await page.getByRole('button', { name: 'Ikea' }).click();
+  await page.getByRole('link', { name: /^Ikea/ }).click();
   await expect(page.getByRole('heading', { name: 'Gänge bei Ikea' })).toBeVisible();
   const names = page.locator('.order .name');
   await expect(names.nth(2)).toHaveText('Getränke');
@@ -94,11 +94,13 @@ test("an admin moves a store's aisles", async ({ page }) => {
 
 test('an admin drags an aisle by its handle', async ({ page }) => {
   await openSettings(page);
-  await page.getByRole('button', { name: 'Migros' }).click();
+  await page.getByRole('link', { name: /^Migros/ }).click();
   await expect(page.getByRole('heading', { name: 'Gänge bei Migros' })).toBeVisible();
   const rows = page.locator('.order li');
   await expect(rows.nth(3)).toHaveText(/Fleisch & Fisch/);
   // Dragging once stopped after the first row it passed: moving the row ended the pointer capture on its handle.
+  // hover waits until the handle takes the pointer: while the store's page fades in, it does not.
+  await rows.nth(3).locator('.handle').hover();
   const from = await rows.nth(3).locator('.handle').boundingBox();
   const to = await rows.nth(0).boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -108,11 +110,24 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   await page.mouse.up();
   await saved;
   await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
-  // Settings show the aisles of the store the list shows, which choosing it here made Migros.
   await page.reload();
   await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
-  await page.goto('/#/');
-  await expect(page.getByRole('button', { name: 'Migros' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('categories are ordered, renamed and marked as usually at home on one page', async ({ page }) => {
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('link', { name: /^Kategorien/ }).click();
+  const names = page.locator('.order .name');
+  await expect(names.nth(6)).toHaveText('Getränke');
+  await page.getByRole('button', { name: 'Getränke nach oben' }).click();
+  await expect(names.nth(5)).toHaveText('Getränke');
+  const staple = page.getByRole('button', { name: 'Meist zuhause: Getränke' });
+  await expect(staple).toHaveAttribute('aria-pressed', 'false');
+  await staple.click();
+  await expect(staple).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(names.nth(5)).toHaveText('Getränke');
+  await expect(staple).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('done shopping and a removed item are taken back from the toast', async ({ page }) => {
@@ -203,6 +218,9 @@ test('the gear opens the settings, which lead to the households', async ({ page 
   await expect(page.getByRole('button', { name: /Muster/ })).toHaveAttribute('aria-current', 'true');
   await page.getByRole('button', { name: /Muster/ }).click();
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
+  await page.getByRole('link', { name: 'Instanz' }).click();
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
 });

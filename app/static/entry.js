@@ -2,10 +2,11 @@
 
 import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, recipeCost, scale } from './model.js';
 import { productPicker } from './picker.js';
-import { api, fail, formatAmount, h, icon, locale, money, sure, t, tn, toast } from './ui.js';
-import { change, path, render, state, sync, undoable } from './state.js';
+import { formatAmount, h, icon, locale, money, t, tn, toast } from './ui.js';
+import { change, render, state, undoable } from './state.js';
 import { cook, cookedLine, entryName, photo, planRecipe, shopping, when } from './plan.js';
 import { folderChips, noteField } from './recipes.js';
+
 
 // A plan entry shows as its recipe's page, or as a page of its own when it is a link or a note.
 export function entryScreen(id) {
@@ -27,12 +28,13 @@ export function recipeScreen(id) {
   return page(recipe, state.data.plan_entries.find((e) => e.recipe_id === id), '#/recipes', t('recipes.title'));
 }
 
+// editing is the ingredient line being edited in place, as "<recipe id>:<line number>".
+let editing = null;
+
 // page is the one page of a recipe, whichever way it is reached: how it is planned, what it takes, the household's
-// folder and note. One of the household's own is edited in place; one from the web follows its site until "Edit"
-// makes it the household's own. Without a recipe it is a plan entry that is a link or a note.
+// folder and note. Every recipe is edited in place; one from the web stops following its site with the first change.
+// Without a recipe it is a plan entry that is a link or a note.
 function page(recipe, entry, back, backTitle) {
-  const own = recipe && !recipe.url;
-  const list = recipe?.kind === 'list';
   const name = recipe?.name ?? entryName(entry);
   const save = (fields) => change({ entity: 'recipes', entity_id: recipe.id, fields });
   const plan = (fields) => change({ entity: 'plan_entries', entity_id: entry.id, fields });
@@ -54,31 +56,16 @@ function page(recipe, entry, back, backTitle) {
   return h('div', { class: 'screen entry' },
     h('div', { class: 'topbar' },
       h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle),
-      link && !recipe && h('a', { class: 'pill', href: link, target: '_blank', rel: 'noopener' }, t('entry.open_link'), icon('external', 16)),
-      recipe?.url && h('button', {
-        class: 'pill',
-        onclick: async () => {
-          if (!await sure({ title: t('recipes.edit_title', { name }), detail: t('recipes.edit_detail', { site }), ok: t('recipes.edit') })) return;
-          try {
-            await api('POST', path(`/recipes/${recipe.id}/own`));
-            await sync();
-          } catch (err) {
-            fail(err);
-          }
-        },
-      }, t('recipes.edit'))),
+      link && !recipe && h('a', { class: 'pill', href: link, target: '_blank', rel: 'noopener' }, t('entry.open_link'), icon('external', 16))),
     photo(recipe, { class: 'hero' }),
     h('header', {},
-      own
+      recipe
         ? h('input', {
           class: 'title-field', value: name, required: true, 'aria-label': t('own.name'),
           onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
         })
         : h('h1', {}, name),
       facts.length > 0 && h('p', { class: 'hint' }, facts.flatMap((f, i) => (i ? [' · ', f] : [f])))),
-    own && h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('own.kind') }, ['recipe', 'list'].map((k) => h('button', {
-      role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
-    }, t(`own.kind_${k}`)))),
     // The plan's state moves on its own: the ingredients on the list plan it, the last of them bought makes it ready.
     entry && h('div', { class: 'card rows plan-card' },
       h('div', { class: 'plan-head' },
@@ -91,7 +78,7 @@ function page(recipe, entry, back, backTitle) {
           h('button', { class: 'round small', 'aria-label': t('entry.fewer'), onclick: () => plan({ portions: Math.max(1, (portions ?? 1) - 1) }) }, icon('minus', 16)),
           h('b', { 'aria-live': 'polite' }, portions ?? '–'),
           h('button', { class: 'round small', 'aria-label': t('entry.more'), onclick: () => plan({ portions: (portions ?? 0) + 1 }) }, icon('plus', 16))))),
-    own && !list && !entry && h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')),
+    recipe && !entry && h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')),
       h('input', {
         id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: recipe.portions ?? '',
         onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }),
@@ -104,26 +91,39 @@ function page(recipe, entry, back, backTitle) {
     cost?.total > 0 && h('div', { class: 'card recipe-cost' },
       h('span', { class: 'value' }, cost.portion != null ? t('cost.per_portion', { amount: money(cost.portion, currency) }) : t('cost.about', { amount: money(cost.total, currency) })),
       h('span', { class: 'sub' }, [cost.portion != null && t('cost.for', { amount: money(cost.total, currency), n: portions }), cost.missing > 0 && tn('cost.missing', cost.missing)].filter(Boolean).join(' · '))),
-    (lines.length > 0 || own) && h('section', {},
-      h('h2', {}, t(list ? 'own.items' : 'entry.ingredients')),
+    recipe && h('section', {},
+      h('h2', {}, t('entry.ingredients')),
       h('ul', { class: 'card rows ingredients' },
         lines.map((text, i) => {
+          if (editing === `${recipe.id}:${i}`) {
+            return h('li', { class: 'row-field' }, h('form', { class: 'grow add-line', onsubmit: (e) => { e.preventDefault(); e.target.elements.line.blur(); } },
+              h('input', {
+                id: 'edit-line', name: 'line', value: text, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('own.edit_line', { line: text }),
+                // Emptied, the line goes.
+                onblur: (e) => {
+                  editing = null;
+                  const all = current();
+                  const line = e.target.value.trim();
+                  if (line === all[i]) render();
+                  else save({ ingredients: line ? all.with(i, line) : all.filter((_, j) => j !== i) });
+                },
+              })));
+          }
           const ing = ingredient(text);
           const product = productFor(state.data, ing.name);
           const item = product && state.data.items.find((x) => x.product_id === product.id);
           const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : isStaple(state.data, product) ? 'staple' : ing.optional ? 'optional' : null;
           return h('li', { class: 'row-field' },
             h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
-            h('span', { class: 'grow' }, ing.name),
+            h('button', {
+              class: 'line-edit grow', 'aria-label': t('own.edit_line', { line: text }),
+              onclick: () => { editing = `${recipe.id}:${i}`; render(); document.getElementById('edit-line')?.focus(); },
+            }, ing.name),
             cost.lines[i] > 0 && h('span', { class: 'line-cost' }, cost.lines[i].toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-            tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)),
-            own && h('button', {
-              class: 'icon', 'aria-label': t('own.remove_line', { line: text }),
-              onclick: () => save({ ingredients: current().filter((_, j) => j !== i) }),
-            }, icon('close', 18)));
+            tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)));
         }),
         // The row that adds a line has an id, so that it stays in place with its focus when a line is added above it.
-        own && h('li', { class: 'row-field', id: 'add-line' }, h('form', {
+        h('li', { class: 'row-field', id: 'add-line' }, h('form', {
           class: 'grow add-line',
           onsubmit: (e) => {
             e.preventDefault();
@@ -149,20 +149,21 @@ function page(recipe, entry, back, backTitle) {
         undoable(t('undo.deleted', { name }), { entity: 'recipes', entity_id: recipe.id, delete: true });
       },
     }, t('own.delete')),
+    // A planned recipe goes to the list through its plan entry, which then follows what is bought; any other straight.
     h('div', { class: 'bottombar wide' },
-      lines.length > 0 && (entry || list) && h('a', { class: 'button primary grow', href: `#/ingredients/${entry ? entry.id : `r:${recipe.id}`}` }, icon('plus', 20), t('entry.to_list')),
-      entry && h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); } }, t('plan.cooked')),
-      recipe && !entry && !list && h('button', { class: 'button primary grow', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))));
+      recipe && !entry && h('button', { class: 'button primary grow', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan')),
+      lines.length > 0 && h('a', { class: `button${entry ? ' primary grow' : ''}`, href: `#/ingredients/${entry ? entry.id : `r:${recipe.id}`}` }, entry && icon('plus', 20), t('entry.to_list')),
+      entry && h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); } }, t('plan.cooked'))));
 }
 
-// The sheet is for a plan entry's recipe, or for one of the household's own lists, "r:<id>", which needs no plan. It
+// The sheet is for a plan entry's recipe, or for a recipe without a plan, "r:<id>". It
 // keeps its choices while it is open: the portions, the ingredients left out or added, and the products chosen for
 // ingredients, by their number.
 export function ingredientsScreen(id, sheet) {
-  const list = id.startsWith('r:') ? state.data.recipes.find((r) => r.id === id.slice(2)) : null;
-  const entry = list ? null : state.data.plan_entries.find((e) => e.id === id);
-  const recipe = list ?? (entry && state.data.recipes.find((r) => r.id === entry.recipe_id));
-  const back = entry ? `#/entry/${entry.id}` : '#/recipes';
+  const unplanned = id.startsWith('r:') ? state.data.recipes.find((r) => r.id === id.slice(2)) : null;
+  const entry = unplanned ? null : state.data.plan_entries.find((e) => e.id === id);
+  const recipe = unplanned ?? (entry && state.data.recipes.find((r) => r.id === entry.recipe_id));
+  const back = entry ? `#/entry/${entry.id}` : `#/recipe/${recipe?.id}`;
   if (!recipe) {
     location.replace(id.startsWith('r:') ? '#/recipes' : '#/plan');
     return h('div');
@@ -197,7 +198,7 @@ export function ingredientsScreen(id, sheet) {
       push({ entity: 'plan_entries', entity_id: entry.id,
         fields: { state: next, portions: sheet.portions, added: entry.added + chosen.length } });
     }
-    location.hash = entry ? '#/plan' : '#/recipes';
+    location.hash = entry ? '#/plan' : back;
     change(...changes);
     if (chosen.length) toast(tn('ingredients.added', chosen.length));
   };

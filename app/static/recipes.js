@@ -4,7 +4,7 @@
 import { addToList, isChecked, isStaple, normalize } from './model.js';
 import { api, ask, fail, h, icon, nav, t, toast, tn } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
-import { photo, planRecipe } from './plan.js';
+import { photo, planRecipe, tile, tone } from './plan.js';
 
 // The recipes screen shows one group at a time: a folder, by its ID, a book or a site, by its name, or the household's own.
 const ours = 'ours';
@@ -41,18 +41,15 @@ export function recipesScreen() {
       class: 'chip', 'aria-pressed': String(shelf.group === g), onclick: () => { shelf.group = g; render(); },
     }, g === null ? t('recipes.all') : groupName(g)))),
     h('ul', { class: 'recipe-grid' }, shown.map((r) => {
-      const sub = [!r.url && t(`own.kind_${r.kind}`), r.minutes && t('plan.minutes', { n: r.minutes }),
+      const sub = [r.minutes && t('plan.minutes', { n: r.minutes }),
         !shelf.group && groups.length > 1 && groupName(group(r)), r.note && t('recipes.with_note')].filter(Boolean).join(' · ');
-      return h('li', { class: 'recipe', 'data-id': r.id },
-        h('a', { href: `#/recipe/${r.id}` },
-          h('span', { class: 'cover' }, icon(r.kind === 'list' ? 'list' : 'book', 28), photo(r)),
-          h('span', { class: 'name' }, r.name),
-          sub && h('span', { class: 'sub' }, sub)),
-        r.kind === 'list'
-          ? h('a', { class: 'round small accent corner', href: `#/ingredients/r:${r.id}`, 'aria-label': t('recipes.to_list_name', { name: r.name }) }, icon('arrowright', 20))
-          : planned.has(r.id)
+      return tile({
+        href: `#/recipe/${r.id}`, cover: h('span', { class: 'cover', 'data-tone': tone(r) }, icon('book', 28), photo(r)),
+        name: r.name, sub, id: r.id,
+        action: planned.has(r.id)
             ? h('span', { class: 'planned corner' }, icon('check', 14), t('recipes.planned'))
-            : h('button', { class: 'round small accent corner', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, icon('plus', 20)));
+            : h('button', { class: 'round small accent corner', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, icon('plus', 20)),
+      });
     })),
     h('div', { class: 'empty', hidden: state.data.recipes.length > 0 }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint'))));
 }
@@ -133,7 +130,7 @@ export function newRecipe(shown, text = '') {
     preview.replaceChildren(
       link && loading ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t('recipes.reading')))
       : recipe ? h('div', { class: 'preview' },
-        h('span', { class: 'cover' }, icon('fork', 24), photo(recipe)),
+        h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon('fork', 24), photo(recipe)),
         h('span', { class: 'lines' },
           h('span', { class: 'found' }, icon('check', 14), t('recipes.found')),
           h('span', { class: 'name' }, recipe.name),
@@ -181,7 +178,7 @@ export function newRecipe(shown, text = '') {
       return;
     }
     const id = crypto.randomUUID();
-    change({ entity: 'recipes', entity_id: id, fields: { name: text, kind: 'recipe', ingredients: [], folder_id: folderID } });
+    change({ entity: 'recipes', entity_id: id, fields: { name: text, ingredients: [], folder_id: folderID } });
     if (andPlan) planRecipe({ id, portions: null });
     location.hash = `#/recipe/${id}`;
   }

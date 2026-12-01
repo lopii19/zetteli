@@ -30,7 +30,6 @@ type planned struct {
 		Portions    *float64 `json:"portions"`
 		Minutes     *int     `json:"minutes"`
 		Ingredients []string `json:"ingredients"`
-		Kind        string   `json:"kind"`
 		Note        string   `json:"note"`
 		FolderID    *string  `json:"folder_id"`
 		Image       *string  `json:"image"`
@@ -178,8 +177,8 @@ func TestRecipes(t *testing.T) {
 	post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/missing"), http.StatusUnprocessableEntity, `"error.fetch"`)
 	post("/recipes", `{"url": "file:///etc/passwd"}`, http.StatusUnprocessableEntity, `"error.invalid"`)
 
-	// A site's recipe takes the household's note, but its content stays the site's.
-	annas.send(set("recipes", flammkuchen, 1, map[string]any{"name": "x", "ingredients": []string{}, "note": "Dünner Teig"}))
+	// A site's recipe takes the household's note and still follows its site.
+	annas.send(set("recipes", flammkuchen, 1, map[string]any{"note": "Dünner Teig"}))
 	for _, r := range annas.plan(-1).Recipes {
 		if r.ID == flammkuchen && (r.Name != "Flammkuchen" || len(r.Ingredients) != 3 || r.Note != "Dünner Teig") {
 			t.Errorf("a phone writing a site's recipe: %+v", r)
@@ -268,10 +267,10 @@ func TestRecipes(t *testing.T) {
 		}
 	}
 
-	// The household's own recipe or list, written on a phone; the daily refresh has nothing to fetch for it.
+	// The household's own recipe, written on a phone; the daily refresh has nothing to fetch for it.
 	gulasch, planned := newUUID(), newUUID()
 	if r := annas.send(
-		set("recipes", gulasch, 5, map[string]any{"name": "Gulasch", "kind": "recipe", "portions": 4, "ingredients": []string{"1kg Rindsragout", "4 Zwiebeln"}}),
+		set("recipes", gulasch, 5, map[string]any{"name": "Gulasch", "portions": 4, "ingredients": []string{"1kg Rindsragout", "4 Zwiebeln"}}),
 		set("recipes", gulasch, 6, map[string]any{"ingredients": []string{"1kg Rindsragout", "4 Zwiebeln", "500ml Rotwein"}, "note": "Am Vortag"}),
 		set("plan_entries", planned, 6, map[string]any{"recipe_id": gulasch, "state": "idea"}),
 	); len(r.Refused) != 0 {
@@ -284,7 +283,7 @@ func TestRecipes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range annas.plan(-1).Recipes {
-		if r.ID == gulasch && (r.Name != "Gulasch" || r.Kind != "recipe" || len(r.Ingredients) != 3 || r.Note != "Am Vortag" || r.URL != "") {
+		if r.ID == gulasch && (r.Name != "Gulasch" || len(r.Ingredients) != 3 || r.Note != "Am Vortag" || r.URL != "") {
 			t.Errorf("own recipe: %+v", r)
 		}
 	}
@@ -299,16 +298,32 @@ func TestRecipes(t *testing.T) {
 		t.Errorf("deleting a source's recipe: %+v", r)
 	}
 
-	// A site's recipe made the household's own takes edits, and the refresh leaves it alone.
-	post("/recipes/"+curry+"/own", "", http.StatusNoContent, "")
-	annas.send(set("recipes", curry, 9, map[string]any{"name": "Unser Curry"}))
+	// A site's recipe that a phone edited keeps its address, but neither the refresh nor its recipe-book overwrites it
+	// or adds it a second time.
+	annas.send(set("recipes", curry, 9, map[string]any{"name": "Unser Curry"}), set("recipes", flammkuchen, 9, map[string]any{"ingredients": []string{"Teig"}}))
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET fetched_at = now() - interval '2 days'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipe_sources SET fetched_at = NULL"); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.refreshRecipes(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+	flammkuchens := 0
 	for _, r := range annas.plan(-1).Recipes {
-		if r.ID == curry && (r.Name != "Unser Curry" || r.URL != "" || r.FolderID == nil) {
-			t.Errorf("own curry: %+v", r)
+		if r.ID == curry && (r.Name != "Unser Curry" || r.URL != site.URL+"/elsewhere/curry" || r.FolderID == nil) {
+			t.Errorf("edited curry: %+v", r)
 		}
+		if strings.HasSuffix(r.URL, "/r/anna/Flammkuchen") {
+			flammkuchens++
+			if r.ID != flammkuchen || !slices.Equal(r.Ingredients, []string{"Teig"}) {
+				t.Errorf("edited flammkuchen: %+v", r)
+			}
+		}
+	}
+	if flammkuchens != 1 {
+		t.Errorf("%d flammkuchen", flammkuchens)
 	}
 
 	// A folder deleted leaves its recipes without one; a recipe added by its link can be deleted.
@@ -396,7 +411,8 @@ func TestSourceFollowsItsSite(t *testing.T) {
 		t.Errorf("after the refresh: %+v %+v", d.Recipes, d.PlanEntries)
 	}
 
-	// Only admins refresh; deleting the source takes its recipes along.
+	// Only admins refresh; deleting the source takes its recipes along, but those the household edited stay as its own.
+	annas.send(set("recipes", ids["Flammkuchen"], 2, map[string]any{"name": "Unser Flammkuchen"}))
 	ben := loginAs(t, a, "Ben", false)
 	requestJSON(t, h, "POST", path("/members"), `{"name": "Ben", "role": "member"}`, anna)
 	if resp := requestJSON(t, h, "POST", path("/sources/"+source+"/refresh"), "", ben); resp.StatusCode == http.StatusCreated {
@@ -405,7 +421,8 @@ func TestSourceFollowsItsSite(t *testing.T) {
 	if resp := requestJSON(t, h, "DELETE", path("/sources/"+source), "", anna); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", resp.StatusCode, resp.body)
 	}
-	if d := annas.plan(-1); len(d.Recipes) != 0 || len(d.Sources) != 0 || len(d.PlanEntries) != 1 {
+	if d := annas.plan(-1); len(d.Recipes) != 1 || d.Recipes[0].Name != "Unser Flammkuchen" || d.Recipes[0].SourceID != nil ||
+		len(d.Sources) != 0 || len(d.PlanEntries) != 1 {
 		t.Errorf("after deleting the source: %+v", d)
 	}
 }

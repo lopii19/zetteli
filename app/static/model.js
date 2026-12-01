@@ -122,7 +122,7 @@ const defaults = {
   trips: { by: null, items: [] },
   sources: {},
   folders: {},
-  recipes: { source_id: null, url: null, book: null, folder_id: null, kind: 'recipe', note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], image: null },
+  recipes: { source_id: null, url: null, book: null, folder_id: null, note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], image: null },
   plan_entries: { recipe_id: null, url: null, text: null, state: 'idea', date: null, portions: null, added: 0 },
   cooked: { recipe_id: null },
   ingredient_mappings: { product_id: null },

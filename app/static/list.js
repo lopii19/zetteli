@@ -37,13 +37,19 @@ export function listScreen(arg, kept) {
       h('p', { class: 'vat-note' }, sum.refund.missing > 0
         ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
         : t('list.vat_ok'))),
-    h('div', { class: 'bottombar' },
-      checked.length > 0 && h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length) },
-        t('list.done_label'), h('span', { class: 'count-badge', 'aria-hidden': 'true' }, checked.length)),
-      // The field is focused within the tap: an iPhone shows the keyboard only then.
-      h('button', { class: 'fab', 'aria-label': t('add.title'), onclick: () => { kept.adding = true; render(); document.getElementById('query').focus(); } }, icon('plus', 28))),
+    h('div', { class: 'bottombar' }, checked.length > 0
+      ? h('div', { class: 'trip' },
+        h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked.length) },
+          h('span', { class: 'tick' }, icon('check', 18)), `${t('list.done_label')} · ${checked.length}`),
+        addButton(kept))
+      : addButton(kept)),
     composer(kept),
     shown && itemSheet(shown.item, shown.product, kept));
+}
+
+// The field is focused within the tap: an iPhone shows the keyboard only then.
+function addButton(kept) {
+  return h('button', { class: 'fab', 'aria-label': t('add.title'), onclick: () => { kept.adding = true; render(); document.getElementById('query').focus(); } }, icon('plus', 28));
 }
 
 // since is when the phone last reached the server: the time today, else the day and the time.

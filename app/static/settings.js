@@ -11,18 +11,21 @@ export async function settingsScreen(arg, kept) {
   const admin = state.household.role === 'admin';
   if (!kept.asked || !members) members = await api('GET', path('/members')).catch(() => null);
   kept.asked = true;
+  const [page, id] = arg.split('/');
+  const store = page === 'stores' && state.data.stores.find((x) => x.id === id);
   const pages = {
-    stores: () => [t('settings.stores_aisles'), stores(admin)],
-    categories: () => [t('settings.categories'), categories(admin), admin && staples()],
+    stores: () => (store ? [store.name, storePage(store, admin)] : [t('settings.stores_aisles'), storeList(admin)]),
+    categories: () => [t('settings.categories'), categories(admin)],
     products: () => [t('products.title'), products()],
     recipes: () => [t('recipes.title'), recipeFolders(), admin && state.data.sources.length > 0 && sourcesSection()],
     members: () => [t('members.title'), membersSection(admin)],
     account: () => [state.me.name, account()],
   };
-  if (!pages[arg]) return overview();
-  const [title, ...content] = pages[arg]();
+  if (!pages[page]) return overview();
+  const [title, ...content] = pages[page]();
+  const [back, backTitle] = store ? ['#/settings/stores', t('settings.stores_aisles')] : ['#/settings', t('settings.title')];
   return h('div', { class: 'screen settings' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title'))),
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle)),
     h('h1', {}, title),
     content);
 }
@@ -73,13 +76,17 @@ function overview() {
     h('form', { class: 'logout', method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'link danger' }, t('nav.logout'))));
 }
 
-// categories are the household's categories, which its admins rename, delete and add to.
+// categories are the household's categories in the order of the view "All", which its admins drag, rename, delete,
+// add to and mark as usually at home.
 function categories(admin) {
-  const count = (c) => state.data.products.filter((p) => p.category_id === c.id).length;
+  const saveOrder = (ids) => change(...ids.map((id, i) => ({ entity: 'categories', entity_id: id, fields: { position: i + 1 } })));
   return h('section', { class: 'stack-l' },
-    h('ul', { class: 'card rows' }, [...state.data.categories].sort((a, b) => a.position - b.position).map((c) => h('li', { class: 'row-field' },
-      admin ? h('button', { class: 'grow link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'grow' }, c.name),
-      h('span', { class: 'meta' }, tn('products.count', count(c)))))),
+    orderList(state.data.categories, admin, saveOrder,
+      (c) => (admin ? h('button', { class: 'name link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'name' }, c.name)),
+      (c) => h('button', {
+        class: 'icon staple', 'aria-pressed': String(!!c.staple), disabled: !admin, 'aria-label': t('settings.staple_toggle', { name: c.name }),
+        onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
+      }, icon('home', 18))),
     admin && h('button', {
       class: 'pill',
       onclick: async () => {
@@ -88,7 +95,23 @@ function categories(admin) {
         if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: crypto.randomUUID(), fields: { name: r.value, position } });
       },
     }, icon('plus', 18), t('settings.add_category')),
-    admin && h('p', { class: 'hint' }, t('settings.categories_hint')));
+    h('p', { class: 'hint' }, t('settings.categories_hint')));
+}
+
+// orderList is an order of categories, dragged by the handle or moved with the arrows by an admin. name draws a
+// category's name and extra what follows it.
+function orderList(order, admin, saveOrder, name = (c) => h('span', { class: 'name' }, c.name), extra = () => null) {
+  const move = (i, d) => {
+    const ids = order.map((c) => c.id);
+    [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    saveOrder(ids);
+  };
+  return h('ol', { class: 'card order', onpointerdown: admin && sortable(saveOrder) }, order.map((c, i) => h('li', { 'data-id': c.id },
+    admin && h('span', { class: 'handle', 'aria-hidden': 'true' }, icon('grip', 18)),
+    name(c),
+    extra(c),
+    admin && h('button', { class: 'icon', disabled: i === 0, 'aria-label': t('settings.up', { name: c.name }), onclick: () => move(i, -1) }, icon('up', 18)),
+    admin && h('button', { class: 'icon', disabled: i === order.length - 1, 'aria-label': t('settings.down', { name: c.name }), onclick: () => move(i, 1) }, icon('down', 18)))));
 }
 
 // The search on the products page, kept while it is open.
@@ -113,61 +136,56 @@ function products() {
   ];
 }
 
-function stores(admin) {
-  // The store the list shows: settings show its aisles, and choosing another here shows that one on the list too.
-  const store = state.data.stores.find((s) => s.id === state.view) ?? null;
+// storeList leads to each store's page, with whether it has aisles of its own, its currency and its VAT refund.
+function storeList(admin) {
+  const sub = (x) => [t(x.category_order.length ? 'settings.own_aisles' : 'settings.default_aisles'), x.currency, x.vat_refund && t('settings.vat_refund')]
+    .filter(Boolean).join(' · ');
+  return [
+    state.data.stores.length > 0 && h('ul', { class: 'card rows' }, state.data.stores.map((x) => h('li', {}, h('a', { class: 'row', href: `#/settings/stores/${x.id}` },
+      h('span', { class: 'glyph' }, icon('store', 18)),
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, sub(x))),
+      icon('chevron', 16))))),
+    admin && h('button', {
+      class: 'pill',
+      onclick: async () => {
+        const r = await ask({ title: t('settings.add_store'), placeholder: t('settings.store_placeholder'), ok: t('action.add') });
+        if (r.action !== 'ok' || !r.value) return;
+        const id = crypto.randomUUID();
+        const position = Math.max(0, ...state.data.stores.map((x) => x.position)) + 1;
+        change({ entity: 'stores', entity_id: id, fields: { name: r.value, position, category_order: [] } });
+        location.hash = `#/settings/stores/${id}`;
+      },
+    }, icon('plus', 18), t('settings.add_store')),
+  ];
+}
+
+// storePage is a store's aisles, in the order its admins drag them to, and its currency and VAT refund.
+function storePage(store, admin) {
   const byID = new Map(state.data.categories.map((c) => [c.id, c]));
   const order = categoryOrder(state.data.categories, store).map((id) => byID.get(id));
-  const saveOrder = (ids) => (store
-    ? change({ entity: 'stores', entity_id: store.id, fields: { category_order: ids } })
-    : change(...ids.map((id, i) => ({ entity: 'categories', entity_id: id, fields: { position: i + 1 } }))));
-  const move = (i, d) => {
-    const ids = order.map((c) => c.id);
-    [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
-    saveOrder(ids);
-  };
-  const list = h('ol', { class: 'card order', onpointerdown: admin && sortable(saveOrder) }, order.map((c, i) => h('li', { 'data-id': c.id },
-    admin && h('span', { class: 'handle', 'aria-hidden': 'true' }, icon('grip', 18)),
-    h('span', { class: 'pos' }, i + 1),
-    h('span', { class: 'name' }, c.name),
-    admin && h('button', { class: 'icon', disabled: i === 0, 'aria-label': t('settings.up', { name: c.name }), onclick: () => move(i, -1) }, icon('up', 18)),
-    admin && h('button', { class: 'icon', disabled: i === order.length - 1, 'aria-label': t('settings.down', { name: c.name }), onclick: () => move(i, 1) }, icon('down', 18)))));
-
-  return h('section', { class: 'stack-l' },
-    h('h2', {}, t('settings.stores')),
-    h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('settings.stores') },
-      [{ id: '', name: t('list.all') }, ...state.data.stores].map((s) => h('button', {
-        class: 'chip', 'aria-pressed': String(s.id === (store?.id ?? '')), onclick: () => { setView(s.id); render(); },
-      }, s.name)),
-      admin && h('button', {
-        class: 'chip dashed', 'aria-label': t('settings.add_store'),
-        onclick: async () => {
-          const r = await ask({ title: t('settings.add_store'), placeholder: t('settings.store_placeholder'), ok: t('action.add') });
-          if (r.action !== 'ok' || !r.value) return;
-          const id = crypto.randomUUID();
-          const position = Math.max(0, ...state.data.stores.map((s) => s.position)) + 1;
-          setView(id);
-          change({ entity: 'stores', entity_id: id, fields: { name: r.value, position, category_order: [] } });
-        },
-      }, icon('plus', 18))),
-    h('div', { class: 'section-head' },
-      h('h2', {}, store ? t('settings.aisles', { store: store.name }) : t('settings.default_order')),
-      admin && h('span', { class: 'hint' }, t('settings.drag'))),
-    list,
-    h('p', { class: 'hint' }, t(store ? 'settings.aisles_hint' : 'settings.default_order_hint')),
-    admin && store && storeSettings(store),
-    admin && store && h('div', { class: 'buttons' },
+  const saveOrder = (ids) => change({ entity: 'stores', entity_id: store.id, fields: { category_order: ids } });
+  return [
+    h('section', { class: 'stack-l' },
+      h('div', { class: 'section-head' },
+        h('h2', {}, t('settings.aisles', { store: store.name })),
+        admin && h('span', { class: 'hint' }, t('settings.drag'))),
+      orderList(order, admin, saveOrder),
+      h('p', { class: 'hint' }, t('settings.aisles_hint'))),
+    admin && storeSettings(store),
+    admin && h('div', { class: 'buttons' },
       h('button', {
         class: 'pill',
         onclick: async () => {
           const r = await ask({ title: t('settings.rename_store'), value: store.name, del: t('action.delete') });
           if (r.action === 'ok' && r.value) change({ entity: 'stores', entity_id: store.id, fields: { name: r.value } });
-          if (r.action === 'delete') {
-            setView('');
-            undoable(t('undo.deleted', { name: store.name }), { entity: 'stores', entity_id: store.id, delete: true });
-          }
+          if (r.action !== 'delete') return;
+          // The list leaves a store that is gone: items checked off there would name it.
+          if (state.view === store.id) setView('');
+          location.hash = '#/settings/stores';
+          undoable(t('undo.deleted', { name: store.name }), { entity: 'stores', entity_id: store.id, delete: true });
         },
-      }, t('settings.rename_store'))));
+      }, t('settings.rename_store'))),
+  ];
 }
 
 // storeSettings are a store's currency and VAT refund: a store abroad has its own currency, and where the VAT can be
@@ -201,18 +219,6 @@ function storeSettings(store) {
         number('vat-minimum', t('settings.vat_minimum'), 'vat_minimum', currency),
       ]),
     h('p', { class: 'hint' }, t(store.vat_refund ? 'settings.vat_hint_on' : 'settings.vat_hint_off')));
-}
-
-// staples are the categories whose goods are usually at home: a recipe's ingredients from them start unchecked.
-function staples() {
-  return h('section', { class: 'stack-l' },
-    h('h2', {}, t('settings.staples')),
-    h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('settings.staples') },
-      [...state.data.categories].sort((a, b) => a.position - b.position).map((c) => h('button', {
-        class: 'chip', 'aria-pressed': String(!!c.staple),
-        onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
-      }, c.name))),
-    h('p', { class: 'hint' }, t('settings.staples_hint')));
 }
 
 // recipeFolders are the folders the household sorts its recipes into. A recipe goes into one on its own page.

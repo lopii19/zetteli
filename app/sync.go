@@ -52,9 +52,9 @@ type entity struct {
 	actor string
 	// readOnly entities are the server's: it writes them from what it fetches.
 	readOnly bool
-	// ownOnly are the fields phones may set only on the household's own rows, those the server did not fetch: a
-	// recipe's content follows its site, while its note is the household's.
-	ownOnly []string
+	// detaching are the fields whose change makes a row the server fetched the household's own: a recipe edited on a
+	// phone is no longer refreshed from its site, while one whose note or folder changed still is.
+	detaching []string
 }
 
 var entities = map[string]entity{
@@ -104,10 +104,10 @@ var entities = map[string]entity{
 	},
 	"recipes": {
 		table: "recipes",
-		fields: map[string]string{"name": "text", "kind": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "note": "text",
+		fields: map[string]string{"name": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "note": "text",
 			"folder_id": "uuid"},
-		refs:    map[string]string{"folder_id": "folders"},
-		ownOnly: []string{"name", "kind", "yield", "portions", "ingredients"},
+		refs:      map[string]string{"folder_id": "folders"},
+		detaching: []string{"name", "yield", "portions", "ingredients"},
 	},
 	"plan_entries": {
 		table:  "plan_entries",
@@ -447,11 +447,10 @@ func (s *syncTx) update(tx pgx.Tx, e entity, id string, fields map[string]json.R
 	var sets []string
 	for _, f := range names {
 		args = append(args, string(fields[f]))
-		own := "true"
-		if slices.Contains(e.ownOnly, f) {
-			own = "url IS NULL"
-		}
-		sets = append(sets, fmt.Sprintf("%s = CASE WHEN %s AND coalesce((versions->>'%s')::bigint, 0) <= $2 THEN %s ELSE %s END", f, own, f, cast(len(args), e.fields[f]), f))
+		sets = append(sets, fmt.Sprintf("%s = CASE WHEN coalesce((versions->>'%s')::bigint, 0) <= $2 THEN %s ELSE %s END", f, f, cast(len(args), e.fields[f]), f))
+	}
+	if slices.ContainsFunc(names, func(f string) bool { return slices.Contains(e.detaching, f) }) {
+		sets = append(sets, "edited = true")
 	}
 	sets = append(sets, `versions = versions || coalesce((SELECT jsonb_object_agg(f, $2::bigint) FROM unnest($3::text[]) AS f
 	                                                         WHERE coalesce((versions->>f)::bigint, 0) <= $2), '{}')`)

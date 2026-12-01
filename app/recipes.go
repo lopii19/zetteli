@@ -386,7 +386,8 @@ func (a *app) write(ctx context.Context, change func(tx pgx.Tx) error) error {
 	})
 }
 
-// importRecipe fetches the recipe at u and keeps a copy of it, a new one or the one the household has from that address.
+// importRecipe fetches the recipe at u and keeps a copy of it, a new one or the one the household has from that address,
+// unless the household edited that one.
 func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book *string) (string, error) {
 	page, err := a.fetch(ctx, u.String())
 	if err != nil {
@@ -408,7 +409,7 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 	}
 	var id string
 	err = a.write(ctx, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `
+		err := tx.QueryRow(ctx, `
 			INSERT INTO recipes (source_id, url, book, name, description, yield, portions, minutes, nutrition, ingredients, image, language, fetched_at)
 			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), now())
 			ON CONFLICT (household_id, url) DO UPDATE SET
@@ -416,8 +417,13 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 			    name = EXCLUDED.name, description = EXCLUDED.description, yield = EXCLUDED.yield, portions = EXCLUDED.portions,
 			    minutes = EXCLUDED.minutes, nutrition = EXCLUDED.nutrition, ingredients = EXCLUDED.ingredients, image = EXCLUDED.image,
 			    language = EXCLUDED.language, fetched_at = now()
+			WHERE NOT recipes.edited
 			RETURNING id::text`,
 			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = tx.QueryRow(ctx, "SELECT id::text FROM recipes WHERE url = $1", u.String()).Scan(&id)
+		}
+		return err
 	})
 	return id, err
 }
@@ -457,7 +463,7 @@ func (a *app) importSource(ctx context.Context, id string, site *url.URL) error 
 	}
 	return a.write(ctx, func(tx pgx.Tx) error {
 		if complete {
-			if _, err := removeRecipes(ctx, tx, "source_id::text = $1 AND NOT url = ANY($2)", id, listed); err != nil {
+			if err := removeSourceRecipes(ctx, tx, "source_id::text = $1 AND NOT url = ANY($2)", id, listed); err != nil {
 				return err
 			}
 		}
@@ -480,6 +486,16 @@ func removeRecipes(ctx context.Context, tx pgx.Tx, where string, args ...any) (i
 	}
 	tag, err := tx.Exec(ctx, "DELETE FROM recipes WHERE id = ANY($1::uuid[])", ids)
 	return tag.RowsAffected(), err
+}
+
+// removeSourceRecipes removes the recipes of a source that the condition picks, except those the household edited: they
+// stay as its own.
+func removeSourceRecipes(ctx context.Context, tx pgx.Tx, where string, args ...any) error {
+	if _, err := tx.Exec(ctx, "UPDATE recipes SET source_id = NULL WHERE edited AND "+where, args...); err != nil {
+		return err
+	}
+	_, err := removeRecipes(ctx, tx, where, args...)
+	return err
 }
 
 // recipeBooks reads a recipe-book's books.json: each book's title by its folder.
@@ -587,10 +603,10 @@ func (a *app) deleteSource(w http.ResponseWriter, r *http.Request, m *member) {
 	answer(w, a.deleteSourceRow(r.Context(), r.PathValue("id")), func() { w.WriteHeader(http.StatusNoContent) })
 }
 
-// deleteSourceRow removes a source. Its recipes stay, refreshed by their own addresses.
+// deleteSourceRow removes a source with its recipes, except those the household edited.
 func (a *app) deleteSourceRow(ctx context.Context, id string) error {
 	return a.write(ctx, func(tx pgx.Tx) error {
-		if _, err := removeRecipes(ctx, tx, "source_id::text = $1", id); err != nil {
+		if err := removeSourceRecipes(ctx, tx, "source_id::text = $1", id); err != nil {
 			return err
 		}
 		return oneRow(tx.Exec(ctx, "DELETE FROM recipe_sources WHERE id::text = $1", id))
@@ -624,15 +640,6 @@ func (a *app) recipeImage(w http.ResponseWriter, r *http.Request, m *member) {
 	w.Write(body)
 }
 
-// ownRecipe makes a recipe from a site the household's own, to edit as it likes. It no longer follows the site; a
-// recipe-book's recipe comes back from the next refresh as the site has it.
-func (a *app) ownRecipe(w http.ResponseWriter, r *http.Request, m *member) {
-	err := a.write(r.Context(), func(tx pgx.Tx) error {
-		return oneRow(tx.Exec(r.Context(), "UPDATE recipes SET url = NULL, source_id = NULL, book = NULL WHERE id::text = $1", r.PathValue("id")))
-	})
-	answer(w, err, func() { w.WriteHeader(http.StatusNoContent) })
-}
-
 func fetchAnswer(w http.ResponseWriter, err error, id string) {
 	for e, key := range map[error]string{errNoMatch: "error.invalid", errFetchForbidden: "error.fetch_forbidden", errFetch: "error.fetch",
 		errNoRecipe: "error.no_recipe", errNotRecipeBook: "error.not_recipe_book"} {
@@ -654,7 +661,7 @@ func (a *app) refreshRecipes(ctx context.Context) error {
 	rows, _ := a.db.Query(allHouseholds(ctx), `
 		SELECT household_id, 'sources', id::text, url, NULL, NULL FROM recipe_sources WHERE coalesce(fetched_at, '-infinity') < now() - interval '1 day'
 		UNION ALL
-		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE url IS NOT NULL AND fetched_at < now() - interval '1 day'`)
+		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE url IS NOT NULL AND NOT edited AND fetched_at < now() - interval '1 day'`)
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stale])
 	if err != nil {
 		return err

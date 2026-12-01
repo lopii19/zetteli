@@ -28,6 +28,9 @@ export function photo(recipe, attrs = {}) {
   return h('img', { src: path(`/recipes/${recipe.id}/image`), alt: '', loading: 'lazy', ...attrs, onerror: (e) => e.target.remove() });
 }
 
+// tone is one of six backgrounds for a recipe's picture, always the same for its name, which shows without a photo.
+export const tone = (recipe) => recipe && String([...recipe.name].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 6, 0) + 1);
+
 // planRecipe puts a recipe into the plan as an idea.
 export function planRecipe(recipe) {
   change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { recipe_id: recipe.id, state: 'idea', portions: recipe.portions } });
@@ -48,7 +51,7 @@ export function cook(entry) {
     { entity: 'plan_entries', entity_id: entry.id, delete: true });
 }
 
-// The screen keeps what is typed into its field.
+// The screen keeps what is typed into its field, and the day whose sheet is open.
 export function planScreen(arg, kept) {
   const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
   const entries = [...state.data.plan_entries].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.created_at?.localeCompare(b.created_at ?? '') || 0);
@@ -83,12 +86,17 @@ export function planScreen(arg, kept) {
     if (/^https?:\/\//i.test(text)) newRecipe(null, text);
     else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
   };
+  const closeDay = () => {
+    kept.day = null;
+    render();
+  };
 
   return h('div', { class: 'screen plan' },
     nav('plan', state.household),
     h('h1', {}, t('plan.title')),
     h('ol', { class: 'week', 'aria-label': t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
-      dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') })))),
+      h('button', { 'aria-label': longDay(d), onclick: () => { kept.day = d; render(); } },
+        dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') }))))),
     sections.map(([title, list]) => h('section', {},
       h('h2', {}, [t(title), title === 'plan.this_week' && weekCost(list, recipes)].filter(Boolean).join(' · ')),
       h('ul', { class: 'cards' }, list.map((e) => row(e, recipes.get(e.recipe_id)))))),
@@ -110,7 +118,34 @@ export function planScreen(arg, kept) {
           id: 'idea', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('plan.placeholder'), 'aria-label': t('plan.add'), value: kept.q ?? '',
           oninput: (e) => { kept.q = e.target.value; render(); },
         }),
-        h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22)))));
+        h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22)))),
+    kept.day && daySheet(kept.day, entries, ideas, recipes, closeDay));
+}
+
+// longDay is a date written out, "Donnerstag, 3. Dezember".
+const longDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+
+// daySheet is what a day of the week has planned, and the ideas to plan on it.
+function daySheet(iso, entries, ideas, recipes, close) {
+  const planned = entries.filter((e) => e.date === iso && e.state !== 'idea');
+  const dow = dayTile(iso)[0].textContent;
+  return [
+    h('div', { class: 'backdrop', onclick: close }),
+    h('div', { class: 'item-sheet day-sheet', role: 'dialog', 'aria-label': longDay(iso) },
+      h('div', { class: 'sheet-head' }, h('h2', {}, longDay(iso)), h('button', { class: 'pill', onclick: close }, t('action.done'))),
+      planned.length > 0 && h('ul', { class: 'cards' }, planned.map((e) => row(e, recipes.get(e.recipe_id)))),
+      h('p', { class: 'hint' }, t(ideas.length ? 'plan.day_hint' : 'plan.day_no_ideas')),
+      h('ul', { class: 'cards suggestions' }, ideas.map((e) => {
+        const recipe = recipes.get(e.recipe_id);
+        const name = entryName(e, recipe);
+        return h('li', { class: 'row card result', 'data-id': e.id },
+          h('span', { class: 'thumb small' }, thumb(e, recipe, 18)),
+          h('span', { class: 'lines' }, h('span', { class: 'name' }, name), h('span', { class: 'sub' }, ideaSub(e, recipe))),
+          h('button', {
+            class: 'pill primary', 'aria-label': t('plan.plan_on_name', { name, day: longDay(iso) }),
+            onclick: () => change({ entity: 'plan_entries', entity_id: e.id, fields: { date: iso, state: 'planned' } }),
+          }, t('plan.plan_on', { day: dow })));
+      })))];
 }
 
 // historyScreen is what the household cooked, newest first, to plan again or take out.
@@ -162,18 +197,31 @@ function weekCost(entries, recipes) {
 
 // thumb is an entry's picture: its recipe's photo, or what it is, a recipe, a link or a note.
 function thumb(entry, recipe, size = 26) {
-  return h('span', { class: 'cover' }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
+  return h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
+}
+
+// ideaSub is the line under an idea: how long its recipe takes, what it costs and where it is from, or what it is.
+const ideaSub = (entry, recipe) => (recipe
+  ? [recipe.minutes && t('plan.minutes', { n: recipe.minutes }), perPortion(cost(entry, recipe)), recipe.book].filter(Boolean).join(' · ')
+  : t(entry.url ? 'plan.link' : 'plan.note'));
+
+// tile is a recipe, or an idea, as a tile of one size wherever it shows: its picture, its name on two lines, a line
+// about it, and its next step in the picture's corner.
+export function tile({ href, cover, name, sub, action, id, cls = '' }) {
+  return h('li', { class: `recipe ${cls}`.trim(), 'data-id': id },
+    h('a', { href }, cover, h('span', { class: 'name' }, name), h('span', { class: 'sub' }, sub)),
+    action);
 }
 
 // ideaCard is an idea of the plan with its one next step: a recipe goes on the list, a link opens.
 function ideaCard(entry, recipe) {
   const name = entryName(entry, recipe);
-  const sub = recipe ? [recipe.minutes && t('plan.minutes', { n: recipe.minutes }), perPortion(cost(entry, recipe)), recipe.book].filter(Boolean).join(' · ')
-    : t(entry.url ? 'plan.link' : 'plan.note');
-  return h('li', { class: 'idea-card' },
-    h('a', { href: `#/entry/${entry.id}` }, thumb(entry, recipe, 28), h('span', { class: 'name' }, name), h('span', { class: 'sub' }, sub)),
-    recipe?.ingredients.length > 0 && h('a', { class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.plan_name', { name }) }, t('recipes.plan')),
-    !recipe && entry.url && h('a', { class: 'pill', href: entry.url, target: '_blank', rel: 'noopener' }, t('plan.open')));
+  return tile({
+    href: `#/entry/${entry.id}`, cover: thumb(entry, recipe, 28), name, sub: ideaSub(entry, recipe), id: entry.id, cls: 'idea-card',
+    action: recipe?.ingredients.length > 0
+      ? h('a', { class: 'round small accent corner', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.plan_name', { name }) }, icon('arrowright', 20))
+      : !recipe && entry.url && h('a', { class: 'round small accent corner', href: entry.url, target: '_blank', rel: 'noopener', 'aria-label': t('plan.open') }, icon('external', 18)),
+  });
 }
 
 // when is a planned entry's day, or an empty one to choose it: tapping it opens the phone's date picker.
@@ -197,9 +245,13 @@ function row(entry, recipe) {
   if (!recipe && entry.url) meta.push(t('plan.link'));
   if (!recipe && !entry.url) meta.push(t('plan.note'));
   if (entry.state === 'planned' && !bought(state.data, entry).of) meta.push(t('plan.nothing_on_list'));
+  const link = recipe?.url ?? entry.url;
   return h('li', { class: 'row card entry', 'data-id': entry.id },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
-    h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
+    link
+      ? h('a', { class: 'thumb', href: link, target: '_blank', rel: 'noopener', 'aria-label': `${t('plan.open')}: ${entryName(entry, recipe)}` },
+        thumb(entry, recipe, 22), h('span', { class: 'out' }, icon('external', 12)))
+      : h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
     h('a', { class: 'lines', href: `#/entry/${entry.id}` },
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
