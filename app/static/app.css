@@ -30,7 +30,7 @@
   --accent: #ffcc00;
   --accent-ink: #8a6800;
   --danger: #d70015;
-  --ok: #248a3d;
+  --ok: #1f7a35;
   --info: #0071a4;
   color-scheme: light;
 }
@@ -38,14 +38,10 @@
 /* The accents a phone can choose instead of yellow. Text on an accent stays black, which reads on all of them; the
    ink, for text and thin lines on the background, is lighter in the dark theme and darker in the light one. */
 :root[data-accent="orange"] { --accent: #ff9f0a; --accent-ink: #ff9f0a; }
-:root[data-accent="green"] { --accent: #30d158; --accent-ink: #30d158; }
 :root[data-accent="blue"] { --accent: #0a84ff; --accent-ink: #4ea1ff; }
-:root[data-accent="pink"] { --accent: #ff375f; --accent-ink: #ff6482; }
 :root[data-accent="purple"] { --accent: #bf5af2; --accent-ink: #cf82f5; }
 :root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #a35200; }
-:root[data-theme="light"][data-accent="green"] { --accent: #34c759; --accent-ink: #1f7a35; }
 :root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0058b8; }
-:root[data-theme="light"][data-accent="pink"] { --accent: #ff2d55; --accent-ink: #c4153a; }
 :root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #8a2fb8; }
 
 * { box-sizing: border-box; }
@@ -726,9 +722,7 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
 .swatch[data-swatch="yellow"] { --swatch: #ffd60a; }
 .swatch[data-swatch="orange"] { --swatch: #ff9f0a; }
-.swatch[data-swatch="green"] { --swatch: #30d158; }
 .swatch[data-swatch="blue"] { --swatch: #0a84ff; }
-.swatch[data-swatch="pink"] { --swatch: #ff375f; }
 .swatch[data-swatch="purple"] { --swatch: #bf5af2; }
 .row-field .swatch svg { color: #000; }
 

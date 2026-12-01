@@ -322,7 +322,7 @@ function membersSection(admin) {
 }
 
 // The accents a phone can choose; app.css has their shades.
-const accents = ['yellow', 'orange', 'green', 'blue', 'pink', 'purple'];
+const accents = ['yellow', 'orange', 'blue', 'purple'];
 
 // setLook keeps the phone's theme or accent, which theme.js applies.
 function setLook(key, value) {
@@ -351,7 +351,8 @@ function look() {
     h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'accent' }, t('field.accent')),
       h('div', { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'accent' }, accents.map((name) => h('button', {
         class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`),
-        'aria-checked': String(name === (localStorage.getItem('accent') || 'yellow')),
+        // A phone set to an accent that is gone shows yellow, as app.css does.
+        'aria-checked': String(name === (accents.includes(localStorage.getItem('accent')) ? localStorage.getItem('accent') : 'yellow')),
         onclick: () => { setLook('accent', name); render(); },
       }, icon('check', 18))))),
   ];
