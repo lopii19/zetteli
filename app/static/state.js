@@ -56,6 +56,21 @@ export async function chooseHousehold(household) {
   sync();
 }
 
+// listed are the households the user's list shows: neither hidden by them nor archived.
+export const listed = (households = []) => households.filter((x) => !x.hidden && !x.archived);
+
+// refreshMe fetches the user and their households again and shows the one chosen, if listed, else the one shown, if
+// still listed, else the first.
+export async function refreshMe(chosen = state.household?.id) {
+  state.me = await api('GET', '/api/me');
+  await db.save('me', state.me);
+  const shown = listed(state.me.households);
+  const next = shown.find((x) => x.id === chosen) ?? shown.find((x) => x.id === state.household?.id) ?? shown[0] ?? null;
+  if (next?.id === state.household?.id) state.household = next;
+  else await chooseHousehold(next);
+  render();
+}
+
 // store is the store of the view shown, or null for "All".
 export function store() {
   return state.data.stores.find((s) => s.id === state.view) ?? null;

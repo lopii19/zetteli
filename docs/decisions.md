@@ -12,7 +12,7 @@ The code will be public, so Ration works for people other than us from the start
 
 - An instance keeps any number of households. A household has a name, a currency, members, and its own stores, categories, products, prices, list, recipes and plan. Its members cannot see another household or tell that it exists. A user can belong to several households, such as a flat share and a family.
 - The rules come from commonwealth, whose pools work the same way. Postgres keeps households apart with row-level security on `household_id`, set per connection after the app has checked membership. Every reference inside a household is a composite key with `household_id`. The app refuses to start as a superuser, because row-level security does not bind one.
-- Roles: an instance admin creates households and appoints their admins. A household admin adds and removes members and edits stores and categories. Every member can do everything else. There is no read-only role.
+- Roles: any user creates a household and becomes its admin; an instance admin can also create one for someone else and appoint admins. A name may repeat across the instance, since a taken one would tell the user that another household exists. A member hides a household from their own list; an admin archives it, which takes it out of every member's list and closes it to all but its admins, who can restore it. Neither deletes anything. A household admin adds and removes members and edits stores and categories. Every member can do everything else. There is no read-only role.
 - The currency is set when a household is created. It can change while the household has no price recorded.
 - Names, amounts and identities in code, tests and docs are made up. Real data lives only in the database.
 

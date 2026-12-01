@@ -466,6 +466,8 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .sheet .buttons button, .sheet .buttons a { height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font-weight: 600; background: var(--raised); }
 .sheet .buttons .primary { background: var(--accent); }
 .sheet .buttons .danger { background: none; padding: 0 4px; }
+.sheet label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.sheet label.field input { color: var(--text); }
 
 /* The sheet that adds a recipe sits at the bottom, with the recipe a link brings shown before it is kept. */
 dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-radius: 22px 22px 0 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }

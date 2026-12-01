@@ -124,10 +124,13 @@ func (a *app) routes() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/me", a.apiUser(a.me))
 	mux.HandleFunc("PUT /api/me", a.apiUser(a.updateMe))
+	mux.HandleFunc("POST /api/households", a.apiUser(a.addHousehold))
 
 	// What belongs to one household, under /api/households/{household}; inHousehold takes that off the path.
 	household := http.NewServeMux()
 	mux.Handle("/api/households/{household}/", a.inHousehold(household))
+	household.HandleFunc("PUT /hidden", householdUser(a.hideHousehold))
+	household.HandleFunc("PUT /archived", requireAdmin(a.archiveHousehold))
 	household.HandleFunc("GET /members", householdUser(a.members))
 	household.HandleFunc("POST /members", requireAdmin(a.addMember))
 	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))

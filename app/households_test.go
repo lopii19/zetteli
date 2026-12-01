@@ -24,7 +24,6 @@ func TestHouseholdsAreApart(t *testing.T) {
 	}
 	create(url.Values{"name": {"Muster"}, "currency": {"chf"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, http.StatusSeeOther, "")
 	create(url.Values{"name": {"Beispiel"}, "currency": {"EUR"}, "time_zone": {"Europe/Berlin"}, "admin": {"carla"}}, http.StatusSeeOther, "")
-	create(url.Values{"name": {"Muster"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.duplicate"])
 	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Moon/Base"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.invalid"])
 	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Nobody"}}, http.StatusUnprocessableEntity, de["error.no_login"])
 	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, `<span class="name">Beispiel</span>`)
@@ -37,7 +36,7 @@ func TestHouseholdsAreApart(t *testing.T) {
 		http.StatusUnprocessableEntity, `class="overlay open" id="new-household"`)
 
 	// The app lists each user's own households only.
-	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,"name":"Muster","currency":"CHF","time_zone":"Europe/Zurich","role":"admin"}]`, muster))
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,"name":"Muster","currency":"CHF","time_zone":"Europe/Zurich","role":"admin","hidden":false,"archived":false}]`, muster))
 	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"households":[]`)
 
 	in := func(household int64, method, path, body string, c *http.Cookie) response {
@@ -78,7 +77,7 @@ func TestHouseholdsAreApart(t *testing.T) {
 
 	// Dora is in both households once Carla adds her, with a role in each.
 	expect(t, in(beispiel, "POST", "/members", `{"login":"Dora","role":"member"}`, carla), http.StatusNoContent, "")
-	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"role":"member"},{"id":`+fmt.Sprint(muster))
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"role":"member","hidden":false,"archived":false},{"id":`+fmt.Sprint(muster))
 
 	// The instance's admin renames a household and makes another login its admin.
 	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d", muster),
@@ -105,6 +104,50 @@ func TestHouseholdsAreApart(t *testing.T) {
 	if err := testDB.QueryRow(allHouseholds(context.Background()), "SELECT count(*) FROM stores WHERE household_id = $1", beispiel).Scan(&stores); err != nil || stores != 0 {
 		t.Errorf("%d stores left of the deleted household (%v)", stores, err)
 	}
+}
+
+// Any user creates a household and is its admin. Each member hides it from their own list; an admin archives it for
+// every member but its admins, who bring it back.
+func TestOwnHouseholds(t *testing.T) {
+	a := newTestApp(t)
+	h := a.routes()
+	ben, dora := loginAs(t, a, "Ben", false), loginAs(t, a, "Dora", false)
+
+	expect(t, requestJSON(t, h, "POST", "/api/households", `{"name":"WG","currency":"chf","time_zone":"Moon/Base"}`, ben), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
+	expect(t, requestJSON(t, h, "POST", "/api/households", `{"name":"","currency":"CHF","time_zone":"Europe/Zurich"}`, ben), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
+	expect(t, requestJSON(t, h, "POST", "/api/households", `{"name":"WG","currency":"chf","time_zone":"Europe/Zurich"}`, ben), http.StatusCreated, `"id":`)
+	wg := householdID(t, "WG")
+	// A name another household has is no reason to refuse: that would tell Dora it exists.
+	expect(t, requestJSON(t, h, "POST", "/api/households", `{"name":"WG","currency":"EUR","time_zone":"Europe/Berlin"}`, dora), http.StatusCreated, `"id":`)
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK,
+		fmt.Sprintf(`"households":[{"id":%d,"name":"WG","currency":"CHF","time_zone":"Europe/Zurich","role":"admin","hidden":false,"archived":false}]`, wg))
+
+	in := func(method, path, body string, c *http.Cookie) response {
+		t.Helper()
+		return requestJSON(t, h, method, fmt.Sprintf("/api/households/%d%s", wg, path), body, c)
+	}
+	expect(t, in("GET", "/changes", "", ben), http.StatusOK, `"categories"`)
+	expect(t, in("POST", "/members", `{"login":"Dora","role":"member"}`, ben), http.StatusNoContent, "")
+	doraWG := fmt.Sprintf(`{"id":%d,"name":"WG","currency":"CHF","time_zone":"Europe/Zurich","role":"member"`, wg)
+
+	// Dora hides it for herself; Ben's list stays as it is.
+	expect(t, in("PUT", "/hidden", `{"hidden":true}`, dora), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, doraWG+`,"hidden":true,"archived":false}`)
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"role":"admin","hidden":false`)
+	expect(t, in("PUT", "/hidden", `{"hidden":false}`, dora), http.StatusNoContent, "")
+
+	// Only an admin archives it. Dora no longer sees or reaches it; Ben does, to bring it back.
+	expect(t, in("PUT", "/archived", `{"archived":true}`, dora), http.StatusForbidden, "")
+	expect(t, in("PUT", "/archived", `{"archived":true}`, ben), http.StatusNoContent, "")
+	expect(t, in("GET", "/changes", "", dora), http.StatusNotFound, "")
+	expect(t, in("PUT", "/archived", `{"archived":false}`, dora), http.StatusNotFound, "")
+	expect(t, in("GET", "/changes", "", ben), http.StatusOK, `"categories"`)
+	if r := request(t, h, "GET", "/api/me", nil, dora); strings.Contains(r.body, fmt.Sprintf(`"id":%d,`, wg)) {
+		t.Errorf("the archived household is listed to a member:\n%s", r.body)
+	}
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"role":"admin","hidden":false,"archived":true}`)
+	expect(t, in("PUT", "/archived", `{"archived":false}`, ben), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, doraWG+`,"hidden":false,"archived":false}`)
 }
 
 func householdID(t *testing.T, name string) int64 {

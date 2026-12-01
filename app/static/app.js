@@ -11,7 +11,7 @@ import { recipeScreen, recipesScreen, staplesScreen } from './recipes.js';
 import { receiptScreen, receiptsScreen } from './receipts.js';
 import { householdsScreen, settingsScreen } from './settings.js';
 import { api, APIError, h, languages, loadStrings, t } from './ui.js';
-import { chooseHousehold, onRender, render, state } from './state.js';
+import { chooseHousehold, listed, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
 const screens = { '': listScreen, add: addScreen, item: itemScreen, product: productScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, history: historyScreen, recipes: recipesScreen, recipe: recipeScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
@@ -35,11 +35,13 @@ let shownHash;
 let renders = 0;
 onRender(async () => {
   const mine = ++renders;
-  if (!state.me || !state.household) {
-    root.replaceChildren(h('div', { class: 'screen' }, h('h1', {}, t('app.title')),
-      h('p', { class: 'hint' }, t(state.me ? 'household.none' : 'error.network')),
-      state.me?.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title')),
-      state.me && h('form', { method: 'post', action: '/logout' }, h('button', { class: 'pill' }, t('nav.logout')))));
+  if (!state.me) {
+    root.replaceChildren(h('div', { class: 'screen' }, h('h1', {}, t('app.title')), h('p', { class: 'hint' }, t('error.network'))));
+    return;
+  }
+  // Without a household, the user creates one or brings back one they hid.
+  if (!state.household) {
+    root.replaceChildren(householdsScreen());
     return;
   }
   if (!state.server) {
@@ -78,6 +80,7 @@ onRender(async () => {
 });
 
 const chosen = localStorage.getItem('household');
-await chooseHousehold(state.me?.households.find((x) => String(x.id) === chosen) ?? state.me?.households[0]);
+const shown = listed(state.me?.households);
+await chooseHousehold(shown.find((x) => String(x.id) === chosen) ?? shown[0]);
 render();
 addEventListener('hashchange', () => location.hash !== shownHash && render());

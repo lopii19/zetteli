@@ -1,8 +1,8 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
 import { categoryOrder, normalize } from './model.js';
-import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
-import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
+import { api, APIError, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
+import { change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -53,6 +53,18 @@ function overview() {
           [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
         row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
         state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))),
+    h('section', {},
+      h('ul', { class: 'card rows' },
+        h('li', { class: 'row-field' }, h('button', {
+          class: 'grow link-row',
+          onclick: async () => await sure({ title: `${t('households.hide')}: ${state.household.name}`, detail: t('households.hide_detail'), ok: t('households.hide') })
+            && setHousehold(state.household, 'hidden', true),
+        }, t('households.hide'))),
+        state.household.role === 'admin' && h('li', { class: 'row-field' }, h('button', {
+          class: 'grow link-row danger',
+          onclick: async () => await sure({ title: `${t('households.archive')}: ${state.household.name}`, detail: t('households.archive_detail'), ok: t('households.archive') })
+            && setHousehold(state.household, 'archived', true),
+        }, t('households.archive'))))),
     h('section', {},
       h('h2', {}, t('settings.this_phone')),
       h('ul', { class: 'card rows' }, look())),
@@ -365,13 +377,60 @@ async function forget(e) {
   e.target.submit();
 }
 
-// The households the user is in: the one the app shows, and the others to switch to.
+// setHousehold hides a household from the user's list or archives it for every member, or brings it back.
+async function setHousehold(x, field, on) {
+  try {
+    await api('PUT', `/api/households/${x.id}/${field}`, { [field]: on });
+    members = null;
+    await refreshMe();
+  } catch (e) {
+    fail(e);
+  }
+}
+
+// newHousehold asks for a household's name, currency and time zone, creates it with the user as its admin and shows it.
+function newHousehold() {
+  const field = (name, label, attrs = {}) => h('label', { class: 'field' }, label, h('input', { name, required: true, autocomplete: 'off', ...attrs }));
+  const error = h('p', { class: 'error', role: 'alert' });
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        const { id } = await api('POST', '/api/households', Object.fromEntries(new FormData(form)));
+        dialog.close();
+        members = null;
+        await refreshMe(id);
+        location.hash = '#/';
+      } catch (err) {
+        error.textContent = err instanceof APIError ? t(err.message) : t('error.network');
+      }
+    },
+  },
+  h('h2', {}, t('households.new')),
+  field('name', t('field.name'), { autofocus: true }),
+  field('currency', t('field.currency'), { value: state.household?.currency ?? 'CHF', maxlength: 3, pattern: '[A-Za-z]{3}', autocapitalize: 'characters' }),
+  field('time_zone', t('field.time_zone'), { value: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  error,
+  h('div', { class: 'buttons' },
+    h('span', { class: 'grow' }),
+    h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
+    h('button', { class: 'primary' }, t('action.add'))));
+  const dialog = h('dialog', { class: 'sheet' }, form);
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// The households the user is in: the one the app shows and the others to switch to, those hidden or archived to
+// bring back, and a new one to create.
 export function householdsScreen() {
+  const away = state.me.households.filter((x) => x.hidden || x.archived);
   return h('div', { class: 'screen households' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
+    state.household && h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
     h('h1', {}, t('households.title')),
-    h('ul', { class: 'cards' }, state.me.households.map((x) => {
-      const current = x.id === state.household.id;
+    !state.household && h('p', { class: 'hint' }, t('household.none')),
+    h('ul', { class: 'cards' }, listed(state.me.households).map((x) => {
+      const current = x.id === state.household?.id;
       return h('li', {}, h('button', {
         class: 'household', 'aria-current': current ? 'true' : null,
         onclick: async () => {
@@ -383,6 +442,15 @@ export function householdsScreen() {
       h('span', { class: 'grow' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, t(`role.${x.role}`))),
       icon(current ? 'check' : 'chevron', 20)));
     })),
-    h('p', { class: 'hint' }, t('households.hint')),
-    state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)));
+    h('button', { class: 'pill', onclick: newHousehold }, icon('plus', 18), t('households.new')),
+    state.household && h('p', { class: 'hint' }, t('households.hint')),
+    away.length > 0 && h('section', {},
+      h('h2', {}, t('households.away')),
+      h('ul', { class: 'card rows' }, away.map((x) => h('li', { class: 'row-field' },
+        h('span', { class: 'grow' }, x.name),
+        h('span', { class: 'meta' }, t(x.archived ? 'households.archived' : 'households.hidden')),
+        h('button', { class: 'pill', onclick: () => setHousehold(x, x.archived ? 'archived' : 'hidden', false) },
+          t(x.archived ? 'households.restore' : 'households.show')))))),
+    state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)),
+    !state.household && h('form', { method: 'post', action: '/logout' }, h('button', { class: 'pill' }, t('nav.logout'))));
 }

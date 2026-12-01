@@ -26,6 +26,8 @@ type household struct {
 	Currency string `json:"currency"`
 	TimeZone string `json:"time_zone"`
 	Role     string `json:"role"`
+	Hidden   bool   `json:"hidden"`
+	Archived bool   `json:"archived"`
 }
 
 // member is the user of a request under /api/households/{household}/, with their role there.
@@ -38,13 +40,15 @@ type member struct {
 type memberKey struct{}
 
 // inHousehold serves what belongs to one household to its members, with the database showing them that household
-// only; see withHousehold. A household the user is no member of is not found, like one that does not exist.
+// only; see withHousehold. A household the user is no member of is not found, like one that does not exist, and so
+// is an archived one to all but its admins.
 func (a *app) inHousehold(next http.Handler) http.HandlerFunc {
 	return a.apiUser(func(w http.ResponseWriter, r *http.Request, u *user) {
 		id := r.PathValue("household")
 		m := &member{user: u, household: id}
-		err := a.db.QueryRow(allHouseholds(r.Context()), "SELECT role FROM household_members WHERE household_id::text = $1 AND user_id = $2",
-			id, u.ID).Scan(&m.Role)
+		err := a.db.QueryRow(allHouseholds(r.Context()), `
+			SELECT m.role FROM household_members m JOIN households h ON h.id = m.household_id
+			WHERE m.household_id::text = $1 AND m.user_id = $2 AND (NOT h.archived OR m.role = 'admin')`, id, u.ID).Scan(&m.Role)
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "error.not_found")
 			return
@@ -75,11 +79,13 @@ func requireAdmin(next func(http.ResponseWriter, *http.Request, *member)) http.H
 	})
 }
 
-// me is who is signed in and the households they belong to, by name.
+// me is who is signed in and the households they belong to, by name. An archived household is listed to its admins
+// only, who can bring it back.
 func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 	rows, _ := a.db.Query(allHouseholds(r.Context()), `
-		SELECT h.id, h.name, h.currency, h.time_zone, m.role FROM households h JOIN household_members m ON m.household_id = h.id
-		WHERE m.user_id = $1 ORDER BY h.name`, u.ID)
+		SELECT h.id, h.name, h.currency, h.time_zone, m.role, m.hidden, h.archived
+		FROM households h JOIN household_members m ON m.household_id = h.id
+		WHERE m.user_id = $1 AND (NOT h.archived OR m.role = 'admin') ORDER BY h.name`, u.ID)
 	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[household])
 	if err != nil {
 		serverError(w, err)
@@ -104,6 +110,75 @@ func (a *app) updateMe(w http.ResponseWriter, r *http.Request, u *user) {
 		return
 	}
 	if _, err := a.db.Exec(r.Context(), "UPDATE users SET language = NULLIF($2, '') WHERE id = $1", u.ID, in.Language); err != nil {
+		serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// addHousehold creates a household for the user, who becomes its admin and adds its members.
+func (a *app) addHousehold(w http.ResponseWriter, r *http.Request, u *user) {
+	var in struct {
+		Name     string `json:"name"`
+		Currency string `json:"currency"`
+		TimeZone string `json:"time_zone"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "error.invalid")
+		return
+	}
+	ctx := allHouseholds(r.Context())
+	var id int64
+	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		var err error
+		if id, err = insertHousehold(ctx, tx, in.Name, in.Currency, in.TimeZone, requestLang(r, u)); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "INSERT INTO household_members (household_id, user_id, role) VALUES ($1, $2, 'admin')", id, u.ID)
+		return err
+	})
+	if errors.Is(err, errNoMatch) {
+		writeError(w, http.StatusUnprocessableEntity, "error.invalid")
+		return
+	}
+	if key, ok := inputError(err); ok {
+		writeError(w, http.StatusUnprocessableEntity, key)
+		return
+	}
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
+}
+
+// hideHousehold takes the household out of the member's list, or puts it back. The others' lists stay as they are.
+func (a *app) hideHousehold(w http.ResponseWriter, r *http.Request, m *member) {
+	var in struct {
+		Hidden bool `json:"hidden"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "error.invalid")
+		return
+	}
+	if _, err := a.db.Exec(r.Context(), "UPDATE household_members SET hidden = $2 WHERE user_id = $1", m.ID, in.Hidden); err != nil {
+		serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// archiveHousehold takes the household out of every member's list, or puts it back. Its admins still see it, to
+// bring it back; nothing it keeps is deleted.
+func (a *app) archiveHousehold(w http.ResponseWriter, r *http.Request, m *member) {
+	var in struct {
+		Archived bool `json:"archived"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, "error.invalid")
+		return
+	}
+	if _, err := a.db.Exec(r.Context(), "UPDATE households SET archived = $1 WHERE id = current_household()", in.Archived); err != nil {
 		serverError(w, err)
 		return
 	}
@@ -300,21 +375,28 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 func (a *app) createHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		var id int64
-		err := tx.QueryRow(ctx, "INSERT INTO households (name, currency, time_zone) SELECT $1, upper($2), name FROM pg_timezone_names WHERE name = $3 RETURNING id",
-			strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("currency")), strings.TrimSpace(r.PostFormValue("time_zone"))).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errNoMatch
-		}
+		id, err := insertHousehold(ctx, tx, r.PostFormValue("name"), r.PostFormValue("currency"), r.PostFormValue("time_zone"), requestLang(r, u))
 		if err != nil {
-			return err
-		}
-		if err := addDefaultCategories(ctx, tx, id, requestLang(r, u)); err != nil {
 			return err
 		}
 		return addMember(ctx, tx, strings.TrimSpace(r.PostFormValue("admin")), "admin", &id)
 	})
 	a.householdResult(w, r, u, err)
+}
+
+// insertHousehold adds a household with its currency, its time zone and the default categories. A time zone
+// Postgres does not know is errNoMatch.
+func insertHousehold(ctx context.Context, tx pgx.Tx, name, currency, timeZone, lang string) (int64, error) {
+	var id int64
+	err := tx.QueryRow(ctx, "INSERT INTO households (name, currency, time_zone) SELECT $1, upper($2), name FROM pg_timezone_names WHERE name = $3 RETURNING id",
+		strings.TrimSpace(name), strings.TrimSpace(currency), strings.TrimSpace(timeZone)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, errNoMatch
+	}
+	if err != nil {
+		return 0, err
+	}
+	return id, addDefaultCategories(ctx, tx, id, lang)
 }
 
 // updateHousehold renames a household, changes its time zone and, while it has no price, its currency, and makes the
