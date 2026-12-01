@@ -7,7 +7,7 @@ test.afterEach(({ page }) => sent(page));
 test('a planned recipe goes on the list, turns ready once bought, and is cooked into the history', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await page.getByRole('link', { name: /^Paella/ }).click();
-  await expect(page.getByRole('radio', { name: 'Geplant' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('.plan-card')).toContainText('Geplant');
   await page.getByRole('link', { name: 'Auf die Liste' }).click();
 
   // Six portions instead of four: 300 g rice become 450 g. The saffron's pinch is nothing to buy.

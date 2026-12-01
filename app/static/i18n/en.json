@@ -288,18 +288,10 @@
   "plan.site_hint": "Its recipes then show under Recipes and stay up to date every day.",
   "plan.site_admin": "Only a household admin can add a recipe site.",
   "entry.open_link": "Open link",
-  "entry.state": "State",
   "entry.idea": "Idea",
   "entry.planned": "Planned",
   "entry.ready": "Ready",
-  "entry.idea_hint": "Idea: in the plan, nothing to buy yet.",
-  "entry.planned_hint": "Planned: turns ready once everything on the list for it is bought.",
-  "entry.ready_hint": "Ready: the ingredients are bought.",
-  "entry.date": "Date",
   "entry.portions": "Portions",
-  "entry.time": "Time",
-  "entry.makes": "Makes",
-  "entry.planned_for": "planned: {n}",
   "entry.kcal": "kcal",
   "entry.carbs": "Carbs",
   "entry.protein": "Protein",
@@ -414,5 +406,7 @@
   "action.undo": "Undo",
   "undo.removed": "{name} removed",
   "undo.deleted": "{name} deleted",
-  "staples.restock": "Restock staples"
+  "staples.restock": "Restock staples",
+  "entry.fewer": "Fewer portions",
+  "entry.more": "More portions"
 }

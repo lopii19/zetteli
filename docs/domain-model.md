@@ -56,7 +56,7 @@ idea ──plan──▶ planned ──all its list items bought──▶ ready 
 ```
 
 - Adding a planned recipe's ingredients to the list links the new list items to its plan entry.
-- When the last linked item is bought on a trip, the entry turns ready. An entry whose items were all already at home can be set ready by hand, and any state can be set by hand.
+- When the last linked item is bought on a trip, the entry turns ready. Adding an entry's ingredients with nothing to buy makes it ready at once. No state is set by hand.
 - Cooking writes the history entry and removes the plan entry.
 
 ## Sync

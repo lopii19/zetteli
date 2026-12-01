@@ -288,18 +288,10 @@
   "plan.site_hint": "Die Rezepte stehen dann unter Rezepte und bleiben täglich aktuell.",
   "plan.site_admin": "Nur ein Admin des Haushalts kann eine Rezeptseite hinzufügen.",
   "entry.open_link": "Link öffnen",
-  "entry.state": "Status",
   "entry.idea": "Idee",
   "entry.planned": "Geplant",
   "entry.ready": "Bereit",
-  "entry.idea_hint": "Idee: steht im Plan, aber ohne Einkauf.",
-  "entry.planned_hint": "Geplant: wird bereit, sobald alles von der Liste gekauft ist.",
-  "entry.ready_hint": "Bereit: die Zutaten sind gekauft.",
-  "entry.date": "Datum",
   "entry.portions": "Portionen",
-  "entry.time": "Zeit",
-  "entry.makes": "Ergibt",
-  "entry.planned_for": "geplant: {n}",
   "entry.kcal": "kcal",
   "entry.carbs": "Kohlenhydr.",
   "entry.protein": "Protein",
@@ -414,5 +406,7 @@
   "action.undo": "Rückgängig",
   "undo.removed": "{name} entfernt",
   "undo.deleted": "{name} gelöscht",
-  "staples.restock": "Grundvorrat auffüllen"
+  "staples.restock": "Grundvorrat auffüllen",
+  "entry.fewer": "Weniger Portionen",
+  "entry.more": "Mehr Portionen"
 }

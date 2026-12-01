@@ -647,9 +647,7 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--card); border-radius: 12px; padding: 4px; }
 .segmented button { height: 40px; border: 0; border-radius: 9px; background: none; font-size: 15px; font-weight: 600; }
 .segmented button[aria-checked="true"] { background: var(--strong-line); color: var(--accent-ink); }
-.segmented + .hint { margin-top: -10px; }
 .tiles { display: grid; gap: 8px; }
-.tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tile { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .tiles.four .tile { align-items: center; padding: 10px 6px; }
@@ -789,6 +787,13 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .overlay .buttons { justify-content: flex-end; }
 .sheet .buttons a { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; }
 .pair { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 10px; }
+
+/* A plan entry's card on its recipe's page: its day, how far its shopping is and for how many. */
+.plan-head { display: flex; align-items: center; gap: 12px; padding: 10px; }
+.plan-card .name { font-size: 16px; }
+.plan-card .portions { display: flex; align-items: center; gap: 10px; }
+.plan-card .portions .round { width: 36px; height: 36px; background: var(--raised); }
+.plan-card .portions b { min-width: 1.5em; font-size: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* What a recipe costs: an estimate from the prices the household has, above the ingredients and beside each. */
 .recipe-cost { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; }

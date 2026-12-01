@@ -4,10 +4,8 @@ import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd
 import { productPicker } from './picker.js';
 import { api, fail, formatAmount, h, icon, locale, money, sure, t, tn, toast } from './ui.js';
 import { change, path, render, state, sync, undoable } from './state.js';
-import { cook, cookedLine, entryName, photo, planRecipe } from './plan.js';
+import { cook, cookedLine, entryName, photo, planRecipe, shopping, when } from './plan.js';
 import { folderChips, noteField } from './recipes.js';
-
-const states = ['idea', 'planned', 'ready'];
 
 // A plan entry shows as its recipe's page, or as a page of its own when it is a link or a note.
 export function entryScreen(id) {
@@ -47,6 +45,11 @@ function page(recipe, entry, back, backTitle) {
   const currency = state.household.currency;
   const cost = recipe && recipeCost(state.data, recipe, currency, portions);
   const site = recipe?.url && (recipe.book ?? new URL(recipe.url).hostname.replace(/^www\./, ''));
+  // What the hint under the name says: where the recipe is from, how long it takes, what it makes when no plan says how
+  // much, and how often it was cooked.
+  const facts = [recipe?.url && h('a', { class: 'link', href: recipe.url, target: '_blank', rel: 'noopener' }, site, icon('external', 14)),
+    recipe?.minutes && t('plan.minutes', { n: recipe.minutes }), !entry && recipe?.yield, recipe && cookedLine(recipe)].filter(Boolean);
+  const progress = entry && shopping(entry);
 
   return h('div', { class: 'screen entry' },
     h('div', { class: 'topbar' },
@@ -72,31 +75,27 @@ function page(recipe, entry, back, backTitle) {
           onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
         })
         : h('h1', {}, name),
-      recipe && h('p', { class: 'hint' },
-        recipe.url && h('a', { class: 'link', href: recipe.url, target: '_blank', rel: 'noopener' }, site, icon('external', 14)),
-        recipe.url && cookedLine(recipe) && ' · ', cookedLine(recipe))),
+      facts.length > 0 && h('p', { class: 'hint' }, facts.flatMap((f, i) => (i ? [' · ', f] : [f])))),
     own && h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('own.kind') }, ['recipe', 'list'].map((k) => h('button', {
       role: 'radio', 'aria-checked': String(recipe.kind === k), onclick: () => save({ kind: k }),
     }, t(`own.kind_${k}`)))),
-    entry && [
-      h('div', { class: 'segmented', role: 'radiogroup', 'aria-label': t('entry.state') },
-        states.map((s) => h('button', { role: 'radio', 'aria-checked': String(entry.state === s), onclick: () => plan({ state: s }) }, t(`entry.${s}`)))),
-      h('p', { class: 'hint' }, t(`entry.${entry.state}_hint`)),
-      h('div', { class: 'card rows' },
-        h('div', { class: 'row-field' }, h('label', { for: 'date' }, t('entry.date')),
-          h('input', { id: 'date', type: 'date', value: entry.date ?? '', onchange: (e) => plan({ date: e.target.value || null }) })),
-        recipe && h('div', { class: 'row-field' }, h('label', { for: 'planned' }, recipe.yield?.replace(/^[\d.,\s]+/, '') || t('entry.portions')),
-          h('input', { id: 'planned', type: 'text', inputmode: 'decimal', class: 'amount', value: portions ?? '',
-            onchange: (e) => plan({ portions: Number(e.target.value.replace(',', '.')) || null }) })))],
+    // The plan's state moves on its own: the ingredients on the list plan it, the last of them bought makes it ready.
+    entry && h('div', { class: 'card rows plan-card' },
+      h('div', { class: 'plan-head' },
+        when(entry, name),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, t(`entry.${entry.state}`)),
+          progress ?? (entry.state === 'planned' && h('span', { class: 'sub' }, t('plan.nothing_on_list'))))),
+      recipe && h('div', { class: 'row-field' },
+        h('span', {}, recipe.yield?.replace(/^[\d.,\s]+/, '') || t('entry.portions')),
+        h('span', { class: 'portions' },
+          h('button', { class: 'round small', 'aria-label': t('entry.fewer'), onclick: () => plan({ portions: Math.max(1, (portions ?? 1) - 1) }) }, icon('minus', 16)),
+          h('b', { 'aria-live': 'polite' }, portions ?? '–'),
+          h('button', { class: 'round small', 'aria-label': t('entry.more'), onclick: () => plan({ portions: (portions ?? 0) + 1 }) }, icon('plus', 16))))),
     own && !list && !entry && h('div', { class: 'card rows' }, h('div', { class: 'row-field' }, h('label', { for: 'portions' }, t('entry.portions')),
       h('input', {
         id: 'portions', type: 'text', inputmode: 'decimal', class: 'amount', value: recipe.portions ?? '',
         onchange: (e) => save({ portions: Number(e.target.value.replace(',', '.')) || null }),
       }))),
-    recipe && (recipe.minutes || recipe.yield) && h('div', { class: 'tiles two' },
-      recipe.minutes && h('div', { class: 'tile' }, h('span', { class: 'label' }, t('entry.time')), h('span', { class: 'value' }, t('plan.minutes', { n: recipe.minutes }))),
-      recipe.yield && h('div', { class: 'tile' }, h('span', { class: 'label' }, t('entry.makes')), h('span', { class: 'value' }, recipe.yield),
-        portions && portions !== recipe.portions && h('span', { class: 'sub' }, t('entry.planned_for', { n: portions })))),
     Object.keys(nutrition).length > 0 && [
       h('div', { class: 'tiles four' }, ['kcal', 'carbs', 'protein', 'fat'].filter((k) => nutrition[k] != null).map((k) => h('div', { class: 'tile' },
         h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`), h('span', { class: 'sub' }, t(`entry.${k}`))))),

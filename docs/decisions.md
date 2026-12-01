@@ -94,7 +94,7 @@ A member confirms or changes each match, and then the prices go into the store's
 - Ration keeps a copy of each recipe so it works offline, and refreshes the copy from the source daily.
 - It shows the metadata the source provides: portions, cooking time and nutrition.
 - A plan entry is a recipe, a link without recipe data, or free text ("the curry from that video"). Its state is idea, planned (with an optional date, there is no week calendar) or ready.
-- Ready means the groceries are bought. It is set automatically once all list items from that entry are bought, and a member can override it.
+- Ready means the groceries are bought. It is set automatically once all list items from that entry are bought, or when a member adds its ingredients to the list and nothing needs buying. There is no switch for the state: putting its ingredients on the list plans it.
 - Cooking logs the date in the history and takes the entry out of the plan. The recipe shows when it was last cooked and how often. The history records the date only: no rating, no note and no cook.
 
 Ration fetches the pages members name from the server, so it refuses addresses inside the server's network: link-local ones, such as a cloud's metadata, always; loopback and private ones unless `RATION_FETCH_PRIVATE` is set for a recipe site in the home network.

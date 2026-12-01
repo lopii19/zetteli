@@ -177,7 +177,7 @@ function ideaCard(entry, recipe) {
 }
 
 // when is a planned entry's day, or an empty one to choose it: tapping it opens the phone's date picker.
-function when(entry, name) {
+export function when(entry, name) {
   const date = !!entry.date;
   return h('label', { class: date ? 'when set' : 'when' },
     date ? dayTile(entry.date) : icon('calendar', 20),
@@ -196,21 +196,24 @@ function row(entry, recipe) {
   if (portion) meta.push(portion);
   if (!recipe && entry.url) meta.push(t('plan.link'));
   if (!recipe && !entry.url) meta.push(t('plan.note'));
-  const progress = entry.state === 'planned' && bought(state.data, entry);
-  if (progress && !progress.of) meta.push(t('plan.nothing_on_list'));
+  if (entry.state === 'planned' && !bought(state.data, entry).of) meta.push(t('plan.nothing_on_list'));
   return h('li', { class: 'row card entry', 'data-id': entry.id },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
     h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
     h('a', { class: 'lines', href: `#/entry/${entry.id}` },
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
-      progress?.of > 0 && h('span', { class: 'progress' },
-        h('progress', { max: progress.of, value: progress.bought }),
-        tn('plan.bought', progress.of, { bought: progress.bought }))),
+      shopping(entry)),
     // A ready entry's next step is cooking it; a planned one waits for the shopping.
     h('span', { class: 'actions' },
       entry.state === 'ready' && h('button', {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),
       }, t('plan.cooked'))));
+}
+
+// shopping is how far a planned entry's shopping is, as a bar and "3 von 5 gekauft", or nothing while none of it is on the list.
+export function shopping(entry) {
+  const p = entry.state === 'planned' && bought(state.data, entry);
+  return p?.of > 0 ? h('span', { class: 'progress' }, h('progress', { max: p.of, value: p.bought }), tn('plan.bought', p.of, { bought: p.bought })) : null;
 }
