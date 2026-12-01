@@ -4,16 +4,22 @@
 import { day, formatAmount, h, icon, money, nav, t, tn, toast } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { productPicker } from './picker.js';
+import { dayTile } from './plan.js';
 
 export function receiptsScreen() {
   const receipts = [...state.data.receipts].sort((a, b) => b.at.localeCompare(a.at));
   const stores = new Map(state.data.stores.map((s) => [s.id, s.name]));
   const row = (r) => {
     const open = r.lines.filter((l) => !l.product_id && !l.ignored).length;
-    return h('li', { class: 'entry' },
-      h('a', { class: 'grow', href: `#/receipt/${r.id}` },
-        h('span', { class: 'name' }, t('receipts.of', { store: stores.get(r.store_id) ?? r.chain })),
-        h('span', { class: 'sub' }, [day(r.at), money(r.total, r.currency), r.state === 'review' && open > 0 && tn('receipts.open', open)].filter(Boolean).join(' · '))));
+    const priced = r.lines.filter((l) => l.product_id && !l.ignored).length;
+    return h('li', {}, h('a', { class: 'receipt-row', href: `#/receipt/${r.id}` },
+      h('span', { class: r.state === 'review' ? 'when set' : 'when set done' }, dayTile(r.at)),
+      h('span', { class: 'grow' },
+        h('span', { class: 'name' }, stores.get(r.store_id) ?? r.chain),
+        h('span', { class: 'sub' }, [tn('receipts.lines', r.lines.length), money(r.total, r.currency), r.state === 'done' && tn('receipts.prices', priced)]
+          .filter(Boolean).join(' · '))),
+      r.state === 'review' && open > 0 && h('span', { class: 'open-count' }, tn('receipts.open', open)),
+      r.state === 'done' && h('span', { class: 'done-mark', 'aria-label': t('receipts.done') }, icon('check', 18))));
   };
   const input = h('input', {
     type: 'file', accept: 'application/pdf,.pdf', multiple: true, class: 'hidden-file', id: 'receipt-file',
@@ -40,11 +46,13 @@ export function receiptsScreen() {
   return h('div', { class: 'screen receipts' },
     nav('receipts', state.household),
     h('h1', {}, t('receipts.title')),
-    h('label', { class: 'button primary import', for: 'receipt-file' }, icon('plus', 20), t('receipts.import')), input,
-    h('p', { class: 'hint' }, t('receipts.import_hint')),
+    h('label', { class: 'import-card', for: 'receipt-file' },
+      h('span', { class: 'round small accent' }, icon('plus', 20)),
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, t('receipts.import')), h('span', { class: 'sub' }, t('receipts.import_hint')))),
+    input,
     [['review', 'receipts.to_review'], ['done', 'receipts.done']].map(([s, title]) => {
       const list = receipts.filter((r) => r.state === s);
-      return list.length > 0 && h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'cards' }, list.map(row)));
+      return list.length > 0 && h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'receipt-rows' }, list.map(row)));
     }));
 }
 
@@ -67,23 +75,26 @@ export function receiptScreen(id, { fresh }) {
     .flatMap((tr) => tr.items).length;
   const open = r.lines.filter((l) => !l.product_id && !l.ignored).length;
 
-  const card = (l, i) => {
+  const line = (l, i) => {
     const product = l.product_id && products.get(l.product_id);
     const kind = l.ignored ? 'ignored' : !product ? 'open' : l.by === 'memory' ? 'memory' : l.by === 'member' ? 'confirmed' : 'suggestion';
     const amount = l.weighed ? formatAmount(l.quantity, 'kg') : l.quantity !== 1 ? `${formatAmount(l.quantity, '')} ×` : '';
+    const name = product?.name ?? t(l.ignored ? 'receipts.ignored_line' : 'receipts.none');
     return h('li', { class: `receipt-line ${kind}` },
-      h('div', { class: 'raw' }, h('span', {}, l.text, amount && h('span', { class: 'meta' }, ` ${amount}`)), h('span', {}, money(l.total, r.currency))),
-      h('div', { class: 'match' },
-        icon('arrowright', 16),
-        done ? h('span', { class: 'grow' }, product?.name ?? t('receipts.none'))
-          : h('button', { class: 'grow product-name', onclick: () => { picking = picking === i ? null : i; render(); } }, product?.name ?? t(l.ignored ? 'receipts.ignored_line' : 'receipts.none')),
-        h('span', { class: `badge ${kind}` }, t(`receipts.badge_${kind}`))),
-      !done && kind === 'suggestion' && picking !== i && h('div', { class: 'buttons' },
-        h('button', { class: 'pill primary grow', onclick: () => setLine(i, { by: 'member' }) }, t('receipts.right')),
-        h('button', { class: 'pill grow', onclick: () => { picking = i; render(); } }, t('receipts.other'))),
-      !done && kind === 'open' && picking !== i && h('div', { class: 'buttons' },
-        h('button', { class: 'pill primary grow', onclick: () => { picking = i; render(); } }, t('receipts.choose')),
-        h('button', { class: 'pill grow', onclick: () => setLine(i, { ignored: true, product_id: null, by: 'member' }) }, t('receipts.ignore'))),
+      h('div', { class: 'line-head' },
+        h('span', { class: 'dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'grow' },
+          h('span', { class: 'raw' }, l.text, amount && ` ${amount}`),
+          h('span', { class: 'product-name' }, name),
+          h('span', { class: `badge ${kind}` }, t(`receipts.badge_${kind}`))),
+        h('span', { class: 'end' },
+          h('span', { class: 'total' }, money(l.total, r.currency)),
+          !done && h('span', { class: 'line-actions' },
+            h('button', { class: 'pill', 'aria-expanded': String(picking === i), onclick: () => { picking = picking === i ? null : i; render(); } },
+              t(product ? 'receipts.change' : 'receipts.choose')),
+            kind === 'suggestion' && h('button', {
+              class: 'round confirm', 'aria-label': `${t('receipts.right')}: ${name}`, onclick: () => setLine(i, { by: 'member' }),
+            }, icon('check', 16))))),
       !done && picking === i && productPicker({
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),
         noneLabel: t('receipts.ignore'),
@@ -119,15 +130,14 @@ export function receiptScreen(id, { fresh }) {
   return h('div', { class: 'screen receipt' },
     h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/receipts' }, icon('back', 22), t('receipts.title'))),
     h('header', {},
-      h('h1', {}, t('receipts.of', { store: store?.name ?? r.chain })),
+      h('h1', {}, store?.name ?? r.chain),
       h('p', { class: 'hint' }, [day(r.at), money(r.total, r.currency)].join(' · ')),
       h('p', { class: 'hint' }, tripItems ? tn('receipts.trip', tripItems) : t('receipts.no_trip'))),
-    !done && h('div', { class: 'card rows' },
-      h('div', { class: 'row-field' }, h('label', { for: 'receipt-store' }, t('receipts.store')),
-        h('select', { id: 'receipt-store', onchange: (e) => change({ entity: 'receipts', entity_id: r.id, fields: { store_id: e.target.value || null } }) },
-          h('option', { value: '', selected: !store }, '–'),
-          state.data.stores.map((s) => h('option', { value: s.id, selected: s.id === r.store_id }, s.name))))),
-    h('ul', { class: 'receipt-lines' }, r.lines.map(card)),
+    !done && h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('receipts.store') }, state.data.stores.map((s) => h('button', {
+      class: 'chip', 'aria-pressed': String(s.id === r.store_id),
+      onclick: () => change({ entity: 'receipts', entity_id: r.id, fields: { store_id: s.id } }),
+    }, s.name))),
+    h('ul', { class: 'card receipt-lines' }, r.lines.map(line)),
     h('p', { class: 'hint' }, t('receipts.legend')),
     !done && h('div', { class: 'bottombar wide' },
       h('button', { class: 'button primary grow', disabled: !store, onclick: apply },

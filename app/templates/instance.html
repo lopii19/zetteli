@@ -90,15 +90,15 @@
 {{end}}
 
 {{define "household"}}{{with .Selected}}
-<form class="screen with-bar" method="post" action="/instance/households/{{.ID}}">
+<div class="screen with-bar">
   <div class="topbar"><a class="pill back" href="/instance">{{template "back"}}{{t $.Lang "instance.title"}}</a></div>
   <h1>{{.Name}}</h1>
   {{template "messages" $}}
   <section>
     <div class="card rows">
-      <div class="row-field"><label for="name">{{t $.Lang "field.name"}}</label><input id="name" name="name" required value="{{.Name}}"></div>
-      <div class="row-field"><label for="currency">{{t $.Lang "field.currency"}}</label><input id="currency" name="currency" required pattern="[A-Za-z]{3}" class="amount" value="{{.Currency}}"{{if .Priced}} readonly{{end}}></div>
-      <div class="row-field"><label for="time_zone">{{t $.Lang "field.time_zone"}}</label><input id="time_zone" name="time_zone" required value="{{.TimeZone}}"></div>
+      <div class="row-field"><label for="name">{{t $.Lang "field.name"}}</label><input id="name" name="name" required value="{{.Name}}" form="household"></div>
+      <div class="row-field"><label for="currency">{{t $.Lang "field.currency"}}</label><input id="currency" name="currency" required pattern="[A-Za-z]{3}" class="amount" value="{{.Currency}}" form="household"{{if .Priced}} readonly{{end}}></div>
+      <div class="row-field"><label for="time_zone">{{t $.Lang "field.time_zone"}}</label><input id="time_zone" name="time_zone" required value="{{.TimeZone}}" form="household"></div>
     </div>
     {{if .Priced}}<p class="hint">{{t $.Lang "instance.currency_fixed"}}</p>{{end}}
   </section>
@@ -106,11 +106,22 @@
     <h2>{{t $.Lang "field.admins"}}</h2>
     <ul class="card rows">{{range .Admins}}
       <li class="row-field">{{.}}</li>{{end}}
-      <li class="row-field"><span class="add-line grow">{{template "plus"}}<input name="admin" autocomplete="off" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}"></span></li>
+      <li class="row-field"><span class="add-line grow">{{template "plus"}}<input name="admin" autocomplete="off" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}" form="household"></span></li>
     </ul>
   </section>
-  <div class="bottombar wide"><button class="button primary grow">{{t $.Lang "action.save"}}</button></div>
-</form>
+  <a class="link danger" href="#delete-household">{{t $.Lang "instance.delete_household"}}</a>
+  <div class="overlay" id="delete-household">
+    <form class="sheet" method="post" action="/instance/households/{{.ID}}/delete" role="dialog" aria-labelledby="delete-household-title">
+      <h2 id="delete-household-title">{{t $.Lang "instance.delete_household"}}: {{.Name}}</h2>
+      <p class="hint">{{t $.Lang "instance.delete_household_detail"}}</p>
+      <div class="buttons">
+        <a href="#">{{t $.Lang "action.cancel"}}</a>
+        <button class="danger">{{t $.Lang "action.delete"}}</button>
+      </div>
+    </form>
+  </div>
+  <form id="household" class="bottombar wide" method="post" action="/instance/households/{{.ID}}"><button class="button primary grow">{{t $.Lang "action.save"}}</button></form>
+</div>
 {{end}}{{end}}
 
 {{define "user"}}{{with .Selected}}

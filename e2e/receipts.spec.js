@@ -9,8 +9,8 @@ test.beforeEach(({ page }) => signIn(page, 'anna'));
 test("a receipt's lines are matched, confirmed, and their prices saved and remembered", async ({ page }) => {
   await page.getByRole('link', { name: 'Belege' }).click();
   await page.locator('#receipt-file').setInputFiles(receipt);
-  await expect(page.getByRole('heading', { name: 'Beleg Migros' })).toBeVisible();
-  await expect(page.locator('#receipt-store')).toHaveValue(/.+/);
+  await expect(page.getByRole('heading', { name: 'Migros', level: 1 })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Geschäft' }).getByRole('button', { name: 'Migros' })).toHaveAttribute('aria-pressed', 'true');
 
   const line = (text) => page.locator('.receipt-line', { hasText: text });
   // Matched by their names: the tomatoes as a compound's end, the cucumber as it is.
@@ -29,7 +29,7 @@ test("a receipt's lines are matched, confirmed, and their prices saved and remem
 
   await page.getByRole('button', { name: 'Preise übernehmen' }).click();
   await expect(page.locator('.toast')).toHaveText('3 Preise bei Migros gespeichert');
-  await expect(page.locator('section', { hasText: 'Erledigt' })).toContainText('Beleg Migros');
+  await expect(page.locator('section', { hasText: 'Erledigt' })).toContainText('Migros');
 
   // The same receipt again: every line is remembered.
   await page.locator('#receipt-file').setInputFiles(receipt);

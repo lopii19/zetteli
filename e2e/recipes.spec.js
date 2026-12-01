@@ -39,17 +39,17 @@ test('a planned recipe goes on the list, turns ready once bought, and is cooked 
 
   await ready.getByRole('button', { name: 'Gekocht' }).click();
   await expect(page.locator('.entry', { hasText: 'Paella' })).toHaveCount(0);
-  await expect(page.locator('.history-list li').first()).toContainText('Paella');
+  await expect(page.locator('.history-link')).toContainText('Zuletzt Paella');
 });
 
 test('an idea is text, or a recipe found by its name', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('Raclette bei Oma');
   await page.getByRole('textbox', { name: 'Idee hinzufügen' }).press('Enter');
-  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Raclette bei Oma' })).toContainText('Notiz');
+  await expect(page.locator('.idea-card', { hasText: 'Raclette bei Oma' })).toContainText('Notiz');
   await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('pizz');
   await page.getByRole('button', { name: 'In den Plan: Pizza' }).click();
-  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Pizza' })).toContainText('Annas Rezepte');
+  await expect(page.locator('.idea-card', { hasText: 'Pizza' })).toContainText('Annas Rezepte');
 });
 
 test('the recipes screen finds a recipe by an ingredient and plans it', async ({ page }) => {
@@ -63,15 +63,15 @@ test('the recipes screen finds a recipe by an ingredient and plans it', async ({
   await expect(page.locator('.recipe', { hasText: 'Hacktäschli' })).toContainText('Geplant');
 
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Hacktäschli' })).toBeVisible();
+  await expect(page.locator('.idea-card', { hasText: 'Hacktäschli' })).toBeVisible();
 });
 
 test('an own list goes onto the shopping list without a plan', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await page.getByRole('link', { name: 'Rezepte', exact: true }).click();
   await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
-  await page.getByRole('textbox', { name: 'Neues Rezept, Liste oder Link' }).fill('Brunch');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Brunch');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await page.getByRole('radio', { name: 'Liste' }).click();
   for (const line of ['2 Toastbrot', '1l Milch']) {
     await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill(line);
@@ -135,6 +135,27 @@ test.describe(() => {
     await page.getByRole('link', { name: 'Plan', exact: true }).click();
     await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toHaveCount(0);
   });
+
+  test('a link in the new recipe sheet shows its recipe, which is kept in the folder chosen and planned', async ({ page }) => {
+    // The server reads the recipe from its site, which the test has none of: it answers with Paella of the seed.
+    const { recipes } = await (await page.request.get('/api/households/1/changes')).json();
+    const paella = recipes.find((r) => r.name === 'Paella');
+    await page.route('**/api/households/*/recipes', (r) => r.fulfill({ status: 201, json: { id: paella.id, created: false } }));
+
+    await page.goto('/#/recipes');
+    await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
+    await page.getByRole('textbox', { name: 'Name oder Link' }).fill('https://www.chefkoch.de/rezepte/1/paella.html');
+    await expect(page.locator('.preview')).toContainText('Rezept gefunden');
+    await expect(page.locator('.preview')).toContainText('Paella');
+    await page.locator('.new-recipe').getByRole('button', { name: 'Neuer Ordner' }).click();
+    await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Spanien');
+    await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
+    await expect(page.locator('.new-recipe').getByRole('button', { name: 'Spanien' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Speichern und planen' }).click();
+
+    await page.getByRole('button', { name: 'Spanien' }).click();
+    await expect(page.locator('.recipe')).toHaveText([/Paella.*Geplant/]);
+  });
 });
 
 test('a plan entry shows its one next step: an idea is planned, a planned one waits', async ({ page }) => {
@@ -142,7 +163,7 @@ test('a plan entry shows its one next step: an idea is planned, a planned one wa
   // Nothing is ready, so nothing is cooked from the plan, and a note has no ingredients to put on the list.
   await expect(page.getByRole('button', { name: /^Gekocht:/ })).toHaveCount(0);
   await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.actions > *')).toHaveCount(0);
-  await expect(page.locator('.entry', { hasText: 'Das Curry' }).locator('.actions > *')).toHaveCount(0);
+  await expect(page.locator('.idea-card', { hasText: 'Das Curry' }).locator('.pill')).toHaveCount(0);
   await page.getByRole('link', { name: 'Planen: Coq au Vin' }).click();
   await expect(page.getByRole('heading', { name: 'Coq au Vin' })).toBeVisible();
 
@@ -155,8 +176,11 @@ test('a plan entry shows its one next step: an idea is planned, a planned one wa
 
 test('a cooked meal is planned again or taken out of the history', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('link', { name: /^Gekocht/ }).click();
   await page.getByRole('button', { name: 'Wieder planen: Kartoffelgratin' }).click();
-  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Kartoffelgratin' })).toBeVisible();
+  await page.goto('/#/plan');
+  await expect(page.locator('.idea-card', { hasText: 'Kartoffelgratin' })).toBeVisible();
+  await page.goto('/#/history');
   await page.getByRole('button', { name: 'Aus dem Verlauf entfernen: Beef Stroganoff' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
@@ -167,9 +191,9 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
 test('an own recipe in the plan opens its editor', async ({ page }) => {
   await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
-  await page.getByRole('textbox', { name: 'Neues Rezept, Liste oder Link' }).fill('Ofengemüse');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
-  await page.getByRole('button', { name: 'Planen' }).click();
+  await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Ofengemüse');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  await page.getByRole('button', { name: 'Planen', exact: true }).click();
   await page.goto('/#/plan');
   await page.getByRole('link', { name: /^Ofengemüse/ }).click();
   await page.getByRole('link', { name: 'Bearbeiten' }).click();
@@ -179,8 +203,8 @@ test('an own recipe in the plan opens its editor', async ({ page }) => {
 test('deleting asks first, in a sheet that cancels or deletes', async ({ page }) => {
   await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Neues Rezept, Liste oder Link' }).click();
-  await page.getByRole('textbox', { name: 'Neues Rezept, Liste oder Link' }).fill('Resteessen');
-  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Resteessen');
+  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('Löschen: Resteessen');
@@ -193,7 +217,7 @@ test('deleting asks first, in a sheet that cancels or deletes', async ({ page })
 });
 
 test('a recipe goes into a folder made in the settings, which are renamed and deleted there', async ({ page }) => {
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/recipes');
   await page.getByRole('button', { name: 'Neuer Ordner' }).click();
   await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Gäste');
   await page.getByRole('dialog').getByRole('button', { name: 'Hinzufügen' }).click();
@@ -206,11 +230,12 @@ test('a recipe goes into a folder made in the settings, which are renamed and de
   await page.getByRole('button', { name: 'Gäste' }).click();
   await expect(page.locator('.recipe')).toHaveText([/Paella/]);
 
-  await page.goto('/#/settings');
+  await page.goto('/#/settings/recipes');
   await expect(page.locator('li', { hasText: 'Gäste' })).toContainText('1 Rezept');
   await page.getByRole('button', { name: 'Gäste' }).click();
   await page.getByRole('textbox', { name: 'Ordner bearbeiten' }).fill('Besuch');
   await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('li', { hasText: 'Besuch' })).toContainText('1 Rezept');
   await page.getByRole('button', { name: 'Besuch' }).click();
   await page.getByRole('button', { name: 'Löschen' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Löschen' }).click();
@@ -238,7 +263,10 @@ test("editing a site's recipe makes it the household's own", async ({ page }) =>
   await page.getByRole('textbox', { name: 'Name' }).fill('Pizza Margherita');
   await page.getByRole('textbox', { name: 'Name' }).blur();
   await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill('Basilikum');
+  // The server has the line before the page loads again.
+  const sent = page.waitForResponse((r) => r.url().endsWith('/ops') && r.ok());
   await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).press('Enter');
+  await sent;
   await page.reload();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Pizza Margherita');
   await expect(page.locator('.screen.own .card.rows li', { hasText: 'Basilikum' })).toBeVisible();

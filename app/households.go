@@ -347,6 +347,20 @@ func (a *app) updateHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	a.householdResult(w, r, u, err)
 }
 
+// deleteHousehold deletes a household with all it has: its list, plan, recipes, prices and receipts. Its members stay
+// users of the instance.
+func (a *app) deleteHousehold(w http.ResponseWriter, r *http.Request, u *user) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err == nil {
+		err = oneRow(a.db.Exec(allHouseholds(r.Context()), "DELETE FROM households WHERE id = $1", id))
+	}
+	if err != nil && (errors.Is(err, pgx.ErrNoRows) || errors.Is(err, strconv.ErrSyntax)) {
+		http.NotFound(w, r)
+		return
+	}
+	a.instanceResult(w, r, u, err)
+}
+
 // householdResult is instanceResult for a change to a household, where a duplicate is a name taken, not a user.
 func (a *app) householdResult(w http.ResponseWriter, r *http.Request, u *user, err error) {
 	if key, ok := inputError(err); ok {

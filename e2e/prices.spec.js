@@ -10,8 +10,9 @@ test('a price entered while shopping shows on the list, with a hint where anothe
   await expect(item(page, 'Mehl').locator('.price .hint')).toContainText('Kaufland');
 
   await page.getByRole('link', { name: /Mehl/ }).click();
-  await expect(page.getByLabel('Heute bei')).toHaveValue(/.+/);
   await expect(page.locator('.price-row').first()).toContainText('Kaufland');
+  await page.getByRole('button', { name: 'Preis von heute' }).click();
+  await expect(page.getByLabel('Heute bei')).toHaveValue(/.+/);
   await page.getByLabel('Preis', { exact: true }).fill('0.50');
   await page.getByLabel('Preis', { exact: true }).press('Enter');
   await expect(page.locator('.price-row').first()).toContainText('Migros');
@@ -40,6 +41,6 @@ test('done shopping records the price shown for the store, and the next trip fin
   await page.getByRole('link', { name: /Mozzarella/ }).click();
   await page.locator('.history summary').click();
   // Today's, not the seed's from an earlier trip.
-  const today = new Date().toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' });
+  const today = new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'short' });
   await expect(page.locator('.history li').first()).toContainText(`${today} · Migros · abgehakt`);
 });

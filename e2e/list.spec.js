@@ -4,10 +4,12 @@ import { item, signIn } from './helpers.js';
 
 test.beforeEach(({ page }) => signIn(page, 'anna'));
 
-// openSettings waits for the settings, which load the members first: until then the list and its store buttons show.
+// openSettings opens the stores and their aisles, and waits for them: the settings load the members first, and until
+// then the list and its store buttons show.
 async function openSettings(page) {
   await page.getByRole('link', { name: 'Einstellungen' }).click();
-  await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
+  await page.getByRole('link', { name: /^Geschäfte und Gänge/ }).click();
+  await expect(page.getByRole('heading', { name: 'Geschäfte und Gänge' })).toBeVisible();
 }
 
 test('a store shows its aisles in order and done shopping takes what was checked off there', async ({ page }) => {
@@ -99,7 +101,7 @@ test('an admin drags an aisle by its handle', async ({ page }) => {
   // Settings show the aisles of the store the list shows, which choosing it here made Migros.
   await page.reload();
   await expect(page.locator('.order .name').first()).toHaveText('Fleisch & Fisch');
-  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await page.goto('/#/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Migros');
 });
 
@@ -154,7 +156,7 @@ test('the house opens the households and the gear the settings', async ({ page }
   await page.getByRole('button', { name: /Muster/ }).click();
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
   await page.getByRole('link', { name: 'Einstellungen' }).click();
-  await expect(page.getByRole('heading', { name: 'Mitglieder' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
 });
 
 test('the appearance and the accent are chosen per phone and kept', async ({ page }) => {

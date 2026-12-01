@@ -93,6 +93,18 @@ func TestHouseholdsAreApart(t *testing.T) {
 	if err := a.db.QueryRow(withHousehold(context.Background(), fmt.Sprint(beispiel)), "SELECT count(*) FROM household_members").Scan(&n); err != nil || n != 2 {
 		t.Errorf("%d memberships seen in Beispiel (%v), want Carla's and Dora's", n, err)
 	}
+
+	// The instance's admin deletes a household with all it has; the other one and the users stay.
+	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d/delete", beispiel), nil, ben), http.StatusForbidden, "")
+	expect(t, in(beispiel, "POST", "/ops", fmt.Sprintf(`{"ops":[{"id":%q,"entity":"stores","entity_id":%q,"at":1,"fields":{"name":"Lidl"}}]}`, newUUID(), newUUID()), carla),
+		http.StatusOK, `"refused":[]`)
+	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d/delete", beispiel), nil, anna), http.StatusSeeOther, "")
+	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d/delete", beispiel), nil, anna), http.StatusNotFound, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,`, muster))
+	var stores int
+	if err := testDB.QueryRow(allHouseholds(context.Background()), "SELECT count(*) FROM stores WHERE household_id = $1", beispiel).Scan(&stores); err != nil || stores != 0 {
+		t.Errorf("%d stores left of the deleted household (%v)", stores, err)
+	}
 }
 
 func householdID(t *testing.T, name string) int64 {

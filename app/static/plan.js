@@ -1,4 +1,4 @@
-// The plan: what the household intends to cook, ready first, and what it cooked.
+// The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
 import { bought, normalize } from './model.js';
 import { api, day, fail, h, icon, locale, nav, sure, t, toast, tn, today } from './ui.js';
@@ -50,10 +50,16 @@ export function cook(entry) {
 export function planScreen() {
   const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
   const entries = [...state.data.plan_entries].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.created_at?.localeCompare(b.created_at ?? '') || 0);
-  const sections = [['ready', 'plan.ready'], ['planned', 'plan.planned'], ['idea', 'plan.ideas']]
-    .map(([s, title]) => ({ title, entries: entries.filter((e) => e.state === s) }))
-    .filter((s) => s.entries.length);
-  const history = [...state.data.cooked].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
+  const week = weekOf(today());
+  const end = week.at(-1);
+  const sections = [
+    ['plan.ready', entries.filter((e) => e.state === 'ready')],
+    ['plan.this_week', entries.filter((e) => e.state === 'planned' && (!e.date || e.date <= end))],
+    ['plan.later', entries.filter((e) => e.state === 'planned' && e.date > end)],
+  ].filter(([, list]) => list.length);
+  const ideas = entries.filter((e) => e.state === 'idea');
+  const cooked = [...state.data.cooked].sort((a, b) => b.date.localeCompare(a.date));
+  const busy = new Set(entries.filter((e) => e.state !== 'idea' && e.date).map((e) => e.date));
 
   const input = h('input', {
     id: 'idea', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('plan.placeholder'), 'aria-label': t('plan.add'),
@@ -111,57 +117,105 @@ export function planScreen() {
     h('div', { class: 'topbar' },
       h('h1', {}, t('plan.title')),
       h('a', { class: 'pill', href: '#/recipes' }, icon('book', 20), t('recipes.title'))),
-    sections.map((s) => h('section', {},
-      h('h2', {}, t(s.title)),
-      h('ul', { class: 'cards' }, s.entries.map((e) => row(e, recipes.get(e.recipe_id)))))),
-    sections.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('plan.empty')), h('p', { class: 'hint' }, t('plan.empty_hint'))),
-    h('form', {
-      class: 'idea',
-      onsubmit: async (e) => {
-        e.preventDefault();
-        const text = input.value.trim();
-        if (!text) return;
-        input.value = '';
-        input.blur();
-        refresh();
-        if (!/^https?:\/\//i.test(text)) {
-          change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
-          return;
-        }
-        // A link becomes a recipe when its page has one, and stays a link when it hasn't or the phone is offline.
-        site.replaceChildren();
-        try {
-          const { id } = await api('POST', path('/recipes'), { url: text });
-          await sync();
-          plan(state.data.recipes.find((r) => r.id === id));
-        } catch (err) {
-          if (err.message === 'error.no_recipe' && await offerSite(text)) return;
-          if (err.message !== 'error.no_recipe' && state.online) fail(err);
-          asLink(text);
-        }
-      },
-    }, input, h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22))),
-    site,
-    suggestions,
-    history.length > 0 && h('section', {},
-      h('h2', {}, t('plan.history')),
-      h('ul', { class: 'card rows history-list' }, history.map((c) => h('li', { class: 'row-field' },
-        h('span', { class: 'grow' }, c.name),
-        h('span', { class: 'meta' }, day(c.date)),
-        h('button', { class: 'icon', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, icon('plus', 18)),
-        h('button', {
-          class: 'icon', 'aria-label': t('plan.remove_cooked', { name: c.name }),
-          onclick: async () => await sure({ title: t('plan.remove_cooked', { name: c.name }) }) && change({ entity: 'cooked', entity_id: c.id, delete: true }),
-        }, icon('trash', 18)))))));
+    h('ol', { class: 'week', 'aria-label': t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
+      dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') })))),
+    sections.map(([title, list]) => h('section', {},
+      h('h2', {}, t(title)),
+      h('ul', { class: 'cards' }, list.map((e) => row(e, recipes.get(e.recipe_id)))))),
+    ideas.length > 0 && h('section', {},
+      h('div', { class: 'section-head' }, h('h2', {}, t('plan.ideas')), h('span', { class: 'hint' }, ideas.length)),
+      h('ul', { class: 'idea-cards' }, ideas.map((e) => ideaCard(e, recipes.get(e.recipe_id))))),
+    entries.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('plan.empty')), h('p', { class: 'hint' }, t('plan.empty_hint'))),
+    cooked.length > 0 && h('a', { class: 'history-link', href: '#/history' },
+      h('span', { class: 'grow' },
+        h('span', { class: 'name' }, t('plan.history')),
+        h('span', { class: 'sub' }, tn('plan.history_sub', cooked.length, { name: cooked[0].name, day: day(cooked[0].date) }))),
+      icon('chevron', 18)),
+    h('div', { class: 'bottombar composer' }, site, suggestions,
+      h('form', {
+        class: 'idea',
+        onsubmit: async (e) => {
+          e.preventDefault();
+          const text = input.value.trim();
+          if (!text) return;
+          input.value = '';
+          input.blur();
+          refresh();
+          if (!/^https?:\/\//i.test(text)) {
+            change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
+            return;
+          }
+          // A link becomes a recipe when its page has one, and stays a link when it hasn't or the phone is offline.
+          site.replaceChildren();
+          try {
+            const { id } = await api('POST', path('/recipes'), { url: text });
+            await sync();
+            plan(state.data.recipes.find((r) => r.id === id));
+          } catch (err) {
+            if (err.message === 'error.no_recipe' && await offerSite(text)) return;
+            if (err.message !== 'error.no_recipe' && state.online) fail(err);
+            asLink(text);
+          }
+        },
+      }, input, h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22)))));
   return screen;
+}
+
+// historyScreen is what the household cooked, newest first, to plan again or take out.
+export function historyScreen() {
+  const cooked = [...state.data.cooked].sort((a, b) => b.date.localeCompare(a.date));
+  return h('div', { class: 'screen history' },
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title'))),
+    h('h1', {}, t('plan.history')),
+    cooked.length === 0 && h('p', { class: 'hint' }, t('plan.history_empty')),
+    cooked.length > 0 && h('ul', { class: 'card rows history-list' }, cooked.map((c) => h('li', { class: 'row-field' },
+      h('span', { class: 'grow' }, c.name),
+      h('span', { class: 'meta' }, day(c.date)),
+      h('button', { class: 'icon', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, icon('plus', 18)),
+      h('button', {
+        class: 'icon', 'aria-label': t('plan.remove_cooked', { name: c.name }),
+        onclick: async () => await sure({ title: t('plan.remove_cooked', { name: c.name }) }) && change({ entity: 'cooked', entity_id: c.id, delete: true }),
+      }, icon('trash', 18))))));
+}
+
+// weekOf is the days from Monday to Sunday of the week of an ISO date.
+function weekOf(iso) {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, () => {
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    d.setDate(d.getDate() + 1);
+    return day;
+  });
+}
+
+// dayTile is a date as the plan shows it on its own: the weekday small above the day of the month.
+export function dayTile(iso) {
+  const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
+  return [h('span', { class: 'dow' }, d.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')), h('span', { class: 'dom' }, d.getDate())];
+}
+
+// thumb is an entry's picture: its recipe's photo, or what it is, a recipe, a link or a note.
+function thumb(entry, recipe, size = 26) {
+  return h('span', { class: 'cover' }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
+}
+
+// ideaCard is an idea of the plan with its one next step: a recipe goes on the list, a link opens.
+function ideaCard(entry, recipe) {
+  const name = entryName(entry, recipe);
+  const sub = recipe ? [recipe.minutes && t('plan.minutes', { n: recipe.minutes }), recipe.book].filter(Boolean).join(' · ')
+    : t(entry.url ? 'plan.link' : 'plan.note');
+  return h('li', { class: 'idea-card' },
+    h('a', { href: `#/entry/${entry.id}` }, thumb(entry, recipe, 28), h('span', { class: 'name' }, name), h('span', { class: 'sub' }, sub)),
+    recipe?.ingredients.length > 0 && h('a', { class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.plan_name', { name }) }, t('recipes.plan')),
+    !recipe && entry.url && h('a', { class: 'pill', href: entry.url, target: '_blank', rel: 'noopener' }, t('plan.open')));
 }
 
 // when is a planned entry's day, or an empty one to choose it: tapping it opens the phone's date picker.
 function when(entry, name) {
-  const date = entry.date && new Date(`${entry.date}T12:00:00`);
+  const date = !!entry.date;
   return h('label', { class: date ? 'when set' : 'when' },
-    date ? [h('span', { class: 'dow' }, date.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')), h('span', { class: 'dom' }, date.getDate())]
-      : icon('calendar', 20),
+    date ? dayTile(entry.date) : icon('calendar', 20),
     h('input', {
       type: 'date', value: entry.date ?? '', 'aria-label': t('plan.date_for', { name }),
       onclick: (e) => e.target.showPicker?.(),
@@ -177,25 +231,21 @@ function row(entry, recipe) {
   const meta = [];
   if (recipe && entry.portions) meta.push(recipe.yield?.replace(/\d+([.,]\d+)?/, String(entry.portions)) ?? String(entry.portions));
   if (recipe?.minutes) meta.push(t('plan.minutes', { n: recipe.minutes }));
-  if (entry.state === 'idea' && recipe) meta.push(...[recipe.book, cookedLine(recipe)].filter(Boolean));
   if (!recipe && entry.url) meta.push(t('plan.link'));
   if (!recipe && !entry.url) meta.push(t('plan.note'));
   const progress = entry.state === 'planned' && bought(state.data, entry);
   if (progress && !progress.of) meta.push(t('plan.nothing_on_list'));
   return h('li', { class: 'entry' },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
-    photo(recipe, { class: 'thumb' }),
+    h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
     h('a', { class: 'grow', href: `#/entry/${entry.id}` },
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
       progress?.of > 0 && h('span', { class: 'progress' },
         h('progress', { max: progress.of, value: progress.bought }),
         tn('plan.bought', progress.of, { bought: progress.bought }))),
-    // The one next step: an idea goes on the list, a ready entry is cooked. A planned one waits for the shopping.
+    // A ready entry's next step is cooking it; a planned one waits for the shopping.
     h('span', { class: 'actions' },
-      entry.state === 'idea' && recipe?.ingredients.length > 0 && h('a', {
-        class: 'pill', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.plan_name', { name: entryName(entry, recipe) }),
-      }, t('recipes.plan')),
       entry.state === 'ready' && h('button', {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),

@@ -113,6 +113,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /instance/users/{id}", a.requireLocalAdmin(a.instance))
 	mux.HandleFunc("POST /instance/households", a.requireInstanceAdmin(a.createHousehold))
 	mux.HandleFunc("POST /instance/households/{id}", a.requireInstanceAdmin(a.updateHousehold))
+	mux.HandleFunc("POST /instance/households/{id}/delete", a.requireInstanceAdmin(a.deleteHousehold))
 	mux.HandleFunc("POST /instance/users", a.requireLocalAdmin(a.adminCreateUser))
 	mux.HandleFunc("POST /instance/users/{id}", a.requireLocalAdmin(a.adminUpdateUser))
 	mux.HandleFunc("POST /instance/users/{id}/delete", a.requireLocalAdmin(a.adminDeleteUser))

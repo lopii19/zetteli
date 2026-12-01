@@ -1,6 +1,6 @@
-// The household: its stores and the order of their aisles, its categories and members, and the user's own settings.
+// The settings: an overview, and a page for each part of the household and for the user's account.
 
-import { categoryOrder } from './model.js';
+import { categoryOrder, normalize } from './model.js';
 import { api, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
 import { change, chooseHousehold, path, render, setView, state, sync } from './state.js';
 
@@ -10,15 +10,99 @@ let members = null;
 export async function settingsScreen(arg, { fresh }) {
   const admin = state.household.role === 'admin';
   if (fresh || !members) members = await api('GET', path('/members')).catch(() => null);
+  const pages = {
+    stores: () => [t('settings.stores_aisles'), stores(admin)],
+    categories: () => [t('settings.categories'), categories(admin), admin && staples()],
+    products: () => [t('products.title'), products()],
+    recipes: () => [t('recipes.title'), recipeFolders(), admin && state.data.sources.length > 0 && sourcesSection()],
+    members: () => [t('members.title'), membersSection(admin)],
+    account: () => [state.me.name, account()],
+  };
+  if (!pages[arg]) return overview();
+  const [title, ...content] = pages[arg]();
+  return h('div', { class: 'screen settings' },
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title'))),
+    h('h1', {}, title),
+    content);
+}
+
+// overview leads to each part of the settings, with what it holds, and has what this phone alone keeps.
+function overview() {
+  const row = (href, glyph, title, sub) => h('li', {}, h('a', { href },
+    h('span', { class: 'glyph' }, icon(glyph, 18)),
+    h('span', { class: 'grow' }, h('span', { class: 'name' }, title), sub && h('span', { class: 'sub' }, sub)),
+    icon('chevron', 16)));
+  const staples = state.data.categories.filter((c) => c.staple).map((c) => c.name);
   return h('div', { class: 'screen settings' },
     nav('settings', state.household),
     h('h1', {}, t('settings.title')),
-    stores(admin),
-    admin && staples(),
-    recipeFolders(),
-    admin && state.data.sources.length > 0 && sourcesSection(),
-    membersSection(admin),
-    account());
+    h('a', { class: 'account-card', href: '#/settings/account' },
+      h('span', { class: 'avatar' }, state.me.name.slice(0, 1).toUpperCase()),
+      h('span', { class: 'grow' },
+        h('span', { class: 'name' }, state.me.name),
+        h('span', { class: 'sub' }, [t(`role.${state.household.role}`), t('settings.account_sub')].join(' · '))),
+      icon('chevron', 18)),
+    h('section', {},
+      h('h2', {}, t('settings.household')),
+      h('ul', { class: 'card nav-rows' },
+        row('#/settings/stores', 'store', t('settings.stores_aisles'), tn('settings.store_count', state.data.stores.length)),
+        row('#/settings/categories', 'grid', t('settings.categories'),
+          [tn('settings.category_count', state.data.categories.length), staples.length > 0 && t('settings.staples_named', { names: staples.join(', ') })].filter(Boolean).join(' · ')),
+        row('#/settings/products', 'list', t('products.title'), tn('products.count', state.data.products.length)),
+        row('#/settings/recipes', 'book', t('recipes.title'),
+          [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
+        row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
+        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))),
+    h('section', {},
+      h('h2', {}, t('settings.this_phone')),
+      h('ul', { class: 'card rows' }, look())),
+    h('form', { class: 'logout', method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'link danger' }, t('nav.logout'))));
+}
+
+// categories are the household's categories, which its admins rename, delete and add to.
+function categories(admin) {
+  const count = (c) => state.data.products.filter((p) => p.category_id === c.id).length;
+  return h('section', { class: 'stack-l' },
+    h('ul', { class: 'card rows' }, [...state.data.categories].sort((a, b) => a.position - b.position).map((c) => h('li', { class: 'row-field' },
+      admin ? h('button', { class: 'grow link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'grow' }, c.name),
+      h('span', { class: 'meta' }, tn('products.count', count(c)))))),
+    admin && h('button', {
+      class: 'pill',
+      onclick: async () => {
+        const r = await ask({ title: t('settings.add_category'), ok: t('action.add') });
+        const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
+        if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: crypto.randomUUID(), fields: { name: r.value, position } });
+      },
+    }, icon('plus', 18), t('settings.add_category')),
+    admin && h('p', { class: 'hint' }, t('settings.categories_hint')));
+}
+
+// The search on the products page, kept while it is open.
+let productQuery = '';
+
+// products lists every product of the household, to open one and change or delete it.
+function products() {
+  const list = h('ul', { class: 'card nav-rows' });
+  const onList = new Set(state.data.items.filter((i) => !i.checked_at).map((i) => i.product_id));
+  const categoryNames = new Map(state.data.categories.map((c) => [c.id, c.name]));
+  const draw = () => {
+    const q = normalize(productQuery);
+    const shown = state.data.products.filter((p) => !q || normalize(p.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    list.replaceChildren(...shown.map((p) => h('li', {}, h('a', { href: `#/product/${p.id}` },
+      h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name),
+        h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
+      icon('chevron', 16)))));
+    list.hidden = shown.length === 0;
+  };
+  draw();
+  return [
+    h('label', { class: 'search' }, icon('search', 18), h('input', {
+      type: 'search', autocomplete: 'off', placeholder: t('products.search'), 'aria-label': t('products.search'), value: productQuery,
+      oninput: (e) => { productQuery = e.target.value; draw(); },
+    })),
+    list,
+    state.data.products.length === 0 && h('p', { class: 'hint' }, t('products.empty')),
+  ];
 }
 
 function stores(admin) {
@@ -37,9 +121,7 @@ function stores(admin) {
   const list = h('ol', { class: 'card order' }, order.map((c, i) => h('li', { 'data-id': c.id },
     admin && h('span', { class: 'handle', 'aria-hidden': 'true' }, icon('grip', 18)),
     h('span', { class: 'pos' }, i + 1),
-    admin && !store
-      ? h('button', { class: 'name link-row', onclick: () => editCategory(c) }, c.name)
-      : h('span', { class: 'name' }, c.name),
+    h('span', { class: 'name' }, c.name),
     admin && h('button', { class: 'icon', disabled: i === 0, 'aria-label': t('settings.up', { name: c.name }), onclick: () => move(i, -1) }, icon('up', 18)),
     admin && h('button', { class: 'icon', disabled: i === order.length - 1, 'aria-label': t('settings.down', { name: c.name }), onclick: () => move(i, 1) }, icon('down', 18)))));
   if (admin) sortable(list, saveOrder);
@@ -66,14 +148,6 @@ function stores(admin) {
       admin && h('span', { class: 'hint' }, t('settings.drag'))),
     list,
     h('p', { class: 'hint' }, t(store ? 'settings.aisles_hint' : 'settings.default_order_hint')),
-    admin && !store && h('button', {
-      class: 'pill',
-      onclick: async () => {
-        const r = await ask({ title: t('settings.add_category'), ok: t('action.add') });
-        const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
-        if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: crypto.randomUUID(), fields: { name: r.value, position } });
-      },
-    }, icon('plus', 18), t('settings.add_category')),
     admin && store && storeSettings(store),
     admin && store && h('div', { class: 'buttons' },
       h('button', {
@@ -252,28 +326,30 @@ function setLook(key, value) {
 }
 
 function account() {
-  return h('section', {},
-    h('h2', {}, state.me.name),
-    h('ul', { class: 'card rows' },
-      h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'language' }, t('field.language')),
-        h('select', {
-          id: 'language',
-          onchange: (e) => api('PUT', '/api/me', { language: e.target.value }).then(() => location.reload(), fail),
-        },
-        h('option', { value: '', selected: !state.me.language }, t('language.browser')),
-        Object.entries(languages).map(([code, name]) => h('option', { value: code, lang: code, selected: code === state.me.language }, name)))),
-      h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'theme' }, t('field.theme')),
-        h('select', { id: 'theme', onchange: (e) => setLook('theme', e.target.value) },
-          ['system', 'light', 'dark'].map((v) => h('option', { value: v, selected: v === (localStorage.getItem('theme') || 'system') }, t(`theme.${v}`))))),
-      h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'accent' }, t('field.accent')),
-        h('div', { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'accent' }, accents.map((name) => h('button', {
-          class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`),
-          'aria-checked': String(name === (localStorage.getItem('accent') || 'yellow')),
-          onclick: () => { setLook('accent', name); render(); },
-        }, icon('check', 18))))),
-      state.me.admin && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/instance' }, t('instance.title')), icon('chevron', 18)),
-      state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)),
-      h('li', { class: 'row-field' }, h('form', { class: 'grow', method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'link' }, t('nav.logout'))))));
+  return h('ul', { class: 'card rows' },
+    h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'language' }, t('field.language')),
+      h('select', {
+        id: 'language',
+        onchange: (e) => api('PUT', '/api/me', { language: e.target.value }).then(() => location.reload(), fail),
+      },
+      h('option', { value: '', selected: !state.me.language }, t('language.browser')),
+      Object.entries(languages).map(([code, name]) => h('option', { value: code, lang: code, selected: code === state.me.language }, name)))),
+    state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)));
+}
+
+// look is what this phone shows: light or dark, and its accent.
+function look() {
+  return [
+    h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'theme' }, t('field.theme')),
+      h('select', { id: 'theme', onchange: (e) => setLook('theme', e.target.value) },
+        ['system', 'light', 'dark'].map((v) => h('option', { value: v, selected: v === (localStorage.getItem('theme') || 'system') }, t(`theme.${v}`))))),
+    h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'accent' }, t('field.accent')),
+      h('div', { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'accent' }, accents.map((name) => h('button', {
+        class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`),
+        'aria-checked': String(name === (localStorage.getItem('accent') || 'yellow')),
+        onclick: () => { setLook('accent', name); render(); },
+      }, icon('check', 18))))),
+  ];
 }
 
 // forget drops what the phone keeps before signing out, so the next person to sign in on it sees none of it. Changes

@@ -159,9 +159,14 @@ func TestRecipes(t *testing.T) {
 	post("/sources", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusUnprocessableEntity, `"error.not_recipe_book"`)
 
 	// One recipe by its address, from any site with JSON-LD; the same address again is the same recipe.
-	curry := decode[struct{ ID string }](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)).ID
-	if again := decode[struct{ ID string }](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)).ID; again != curry {
-		t.Errorf("the same recipe imported twice: %s and %s", curry, again)
+	type added struct {
+		ID      string
+		Created bool
+	}
+	first := decode[added](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`))
+	curry := first.ID
+	if again := decode[added](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)); again.ID != curry || !first.Created || again.Created {
+		t.Errorf("the same recipe imported twice: %+v and %+v", first, again)
 	}
 	for _, r := range annas.plan(-1).Recipes {
 		if r.ID == curry && (r.Name != "Grünes Curry" || *r.Minutes != 65 || *r.Portions != 4 || *r.Image != "https://img.example/curry.jpg" ||

@@ -439,7 +439,8 @@ func (a *app) sourceBooks(w http.ResponseWriter, r *http.Request, m *member) {
 	writeJSON(w, http.StatusOK, map[string][]string{"books": titles})
 }
 
-// addRecipe imports a recipe by its address, for any member.
+// addRecipe imports a recipe by its address, for any member. It says whether the household didn't have it yet, so
+// that a phone that only previewed it can take it out again.
 func (a *app) addRecipe(w http.ResponseWriter, r *http.Request, m *member) {
 	var in struct{ URL string }
 	if !decodeBody(w, r, &in) {
@@ -447,10 +448,18 @@ func (a *app) addRecipe(w http.ResponseWriter, r *http.Request, m *member) {
 	}
 	u, err := webURL(in.URL)
 	var id string
+	var existed bool
+	if err == nil {
+		err = a.db.QueryRow(r.Context(), "SELECT EXISTS (SELECT FROM recipes WHERE url = $1)", u.String()).Scan(&existed)
+	}
 	if err == nil {
 		id, err = a.importRecipe(r.Context(), u, nil, nil)
 	}
-	fetchAnswer(w, err, id)
+	if err != nil {
+		fetchAnswer(w, err, "")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "created": !existed})
 }
 
 // addSource adds a recipe-book and imports its recipes, for the household's admins.

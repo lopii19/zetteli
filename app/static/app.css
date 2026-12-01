@@ -462,6 +462,27 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .sheet .buttons .primary { background: var(--accent); }
 .sheet .buttons .danger { background: none; padding: 0 4px; }
 
+/* The sheet that adds a recipe sits at the bottom, with the recipe a link brings shown before it is kept. */
+dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-radius: 22px 22px 0 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.sheet-head .link { min-height: 0; }
+.new-recipe label.hint { margin-bottom: -10px; }
+.new-recipe input { border: 1.5px solid transparent; }
+.new-recipe input:focus { border-color: var(--accent); outline: none; }
+.new-recipe .folders { display: flex; flex-direction: column; gap: 8px; }
+.new-recipe .chip:not(.dashed) { background: var(--raised); }
+.new-recipe .chip[aria-pressed="true"] { background: var(--accent); }
+.new-recipe .buttons { display: flex; gap: 10px; }
+.new-recipe .buttons button { height: 50px; border-radius: 25px; font-size: 16px; }
+.new-recipe .buttons .grow { flex: 1; }
+.new-recipe .buttons button:disabled { opacity: 0.4; }
+.preview { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: var(--radius); background: var(--raised); }
+.preview .cover { width: 72px; height: 72px; flex: none; border-radius: 12px; overflow: hidden; background: var(--strong-line); }
+.preview .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.preview .found { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
+.preview .name { font-size: 16px; font-weight: 600; line-height: 1.25; }
+.preview .sub { font-size: 13px; color: var(--soft); }
+
 /* Server-rendered pages: sign-in, password and the instance */
 
 header.page { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 20px; }
@@ -481,23 +502,43 @@ th, td { padding: 6px 8px 6px 0; }
 td input { width: 100%; }
 td.actions { display: flex; gap: 8px; }
 
-/* Prices on the item screen */
+/* A product: its name, the amount and note of its item, prices as tiles, and the details closed */
 
-.prices .price-row { padding-top: 10px; padding-bottom: 10px; padding-right: 16px; }
-.price-row .grow { display: flex; flex-direction: column; gap: 2px; }
-.price-row .store { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.product-head { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.name-field { width: calc(100% + 28px); height: 52px; margin: 0 -14px; padding: 0 14px; border: 0; border-radius: 14px; background: none; font-size: 32px; font-weight: 800; }
+.name-field:focus { background: var(--card); outline: none; }
+.chip-select { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); color: var(--soft); font-size: 14px; font-weight: 600; }
+.chip-select select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: inherit; padding: 0; }
+.stepper-row { display: flex; align-items: center; gap: 8px; }
+.stepper-row .round { background: var(--raised); flex: none; }
+.stepper-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: 20px; font-weight: 700; text-align: center; }
+.stepper-row select { height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 16px; }
+.tiles.one { grid-template-columns: minmax(0, 1fr); }
+.note-field { width: 100%; min-width: 0; height: 36px; border: 0; background: none; padding: 0; font-size: 17px; }
+.price-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.price-row { padding: 12px; border-radius: var(--radius); border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; gap: 2px; }
+.price-row.cheapest { border-color: var(--ok); }
+.price-row .store { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
+.price-row .amount { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.price-row.none .amount { color: var(--muted); }
+.price-row .sub { font-size: 12px; color: var(--muted); }
+.price-row .badge { background: none; color: var(--ok); padding: 0; letter-spacing: 0; text-transform: none; font-size: 12px; }
+.price-add { min-height: 76px; border-radius: var(--radius); border: 1.5px dashed var(--strong-line); background: none; color: var(--accent-ink); font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .badge { font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: #000; background: var(--info); border-radius: 6px; padding: 2px 6px; }
-.price-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; }
-.price-form .price-at { display: flex; align-items: center; gap: 8px; color: var(--soft); width: 100%; }
-.price-form .inputs { flex: 1; align-items: center; }
-.price-form input, .price-form select { height: 40px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 16px; min-width: 0; }
-.price-form #price { width: 6em; text-align: right; }
-.price-form .amount { width: 4em; text-align: right; }
-.price-form .for, .suffix { color: var(--muted); font-size: 15px; }
-.price-form button { height: 40px; border: 0; border-radius: 10px; padding: 0 14px; font-weight: 600; }
-.history summary { font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); cursor: pointer; padding: 8px 0; }
-.history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.history li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+details.more { border-radius: var(--radius); background: var(--card); }
+details.more summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more .meta { font-size: 14px; font-weight: 400; }
+details.more .rows > * { border-top: 1px solid var(--line); }
+details.more ul { list-style: none; margin: 0; padding: 0 16px 8px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+details.more li { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line); }
+.price-sheet .rows > * + * { border-top: 1px solid var(--line); }
+.price-sheet .row-field { padding: 6px 0; }
+.price-sheet input, .price-sheet select { height: 44px; }
+.price-sheet #price { width: 7em; text-align: right; }
+.price-sheet .amount { width: 4em; text-align: right; }
+.price-sheet .buttons button { height: 50px; border-radius: 25px; font-size: 16px; }
+.price-sheet .buttons .grow { flex: 1; }
 
 /* A switch, as iOS draws one */
 
@@ -524,7 +565,36 @@ nav.tabs a[aria-current="page"] { background: var(--strong-line); color: var(--a
 .when .dom { font-size: 20px; font-weight: 800; line-height: 1.1; }
 .when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .cards li.entry:has(> .when) { padding-left: 10px; }
-.thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; object-fit: cover; background: var(--raised); }
+.thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; overflow: hidden; }
+.thumb .cover { width: 100%; height: 100%; }
+/* A picture's place: the photo over an icon of what it is, which shows when there is no photo. */
+.cover { display: grid; place-items: center; background: var(--raised); color: var(--muted); }
+.cover > * { grid-area: 1 / 1; }
+.cover img { width: 100%; height: 100%; object-fit: cover; }
+.week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.week li { position: relative; height: 64px; border-radius: 14px; border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.week li.today { border-color: var(--accent); }
+.week .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.week .today .dow { color: var(--accent-ink); }
+.week .dom { font-size: 18px; font-weight: 700; }
+.week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+.idea-cards { list-style: none; margin: 0 -20px; padding: 0 20px; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 0 20px; }
+.idea-cards::-webkit-scrollbar { display: none; }
+.idea-card { flex: none; width: 150px; border-radius: var(--radius); background: var(--card); overflow: hidden; display: flex; flex-direction: column; scroll-snap-align: start; }
+.idea-card > a:first-child { flex: 1; display: flex; flex-direction: column; gap: 3px; padding-bottom: 10px; color: inherit; text-decoration: none; }
+.idea-card .cover { height: 96px; margin-bottom: 7px; }
+.idea-card .name { padding: 0 12px; font-size: 15px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.idea-card .sub { padding: 0 12px; font-size: 12px; color: var(--soft); }
+.idea-card .pill { margin: 0 12px 12px; min-height: 34px; justify-content: center; background: var(--raised); font-size: 14px; }
+.history-link { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
+.history-link .grow { display: flex; flex-direction: column; gap: 2px; }
+.history-link .name { font-size: 17px; font-weight: 600; }
+.history-link .sub { font-size: 13px; color: var(--soft); }
+.history-link > svg { color: var(--muted); }
+.screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.bottombar.composer { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 20px max(16px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); pointer-events: auto; }
+.composer > :empty { display: none; }
+.composer .suggestions { max-height: 40vh; overflow-y: auto; }
 .progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
 progress { appearance: none; -webkit-appearance: none; width: 80px; height: 4px; border: 0; border-radius: 2px; background: var(--strong-line); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--strong-line); }
@@ -592,24 +662,37 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 /* Receipts */
 
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.button.import { align-self: stretch; cursor: pointer; }
-.receipt-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.receipt-line { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-.receipt-line .raw { display: flex; justify-content: space-between; gap: 10px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--soft); }
-.receipt-line .raw > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.receipt-line .match { display: flex; align-items: center; gap: 8px; }
-.receipt-line .match svg { color: var(--muted); flex: none; }
-.receipt-line .product-name { background: none; border: 0; padding: 0; text-align: left; font-size: 17px; font-weight: 500; }
+.import-card { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--radius); border: 1.5px dashed var(--strong-line); cursor: pointer; }
+.import-card .round { flex: none; }
+.import-card .grow, .receipt-row .grow { display: flex; flex-direction: column; gap: 2px; }
+.import-card .name, .receipt-row .name { font-size: 17px; font-weight: 600; }
+.import-card .sub, .receipt-row .sub { font-size: 13px; color: var(--soft); }
+.receipt-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.receipt-row { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
+.when.done .dow { color: var(--muted); }
+.open-count { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: #ff9f0a; color: #000; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; }
+.done-mark { flex: none; display: inline-flex; color: var(--ok); }
+/* A receipt's lines, each with a dot in the colour of how its product was found. */
+.receipt-lines { list-style: none; }
+.receipt-line { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; --dot: var(--muted); }
+.receipt-line + .receipt-line { border-top: 1px solid var(--line); }
+.receipt-line.memory, .receipt-line.confirmed { --dot: var(--ok); }
+.receipt-line.suggestion { --dot: var(--info); }
+.receipt-line.open { --dot: #ff9f0a; }
+.line-head { display: flex; align-items: center; gap: 12px; }
+.line-head .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; background: var(--dot); }
+.line-head .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--muted); }
+.receipt-line .product-name { font-size: 17px; font-weight: 600; }
 .receipt-line.open .product-name, .receipt-line.ignored .product-name { color: var(--muted); }
-.receipt-line .buttons button { min-height: 40px; }
-.badge.memory, .badge.ignored { background: var(--raised); color: var(--soft); }
-.badge.suggestion { background: var(--info); color: #000; }
-.badge.confirmed { background: var(--ok); color: #000; }
-.badge.open { background: #ff9f0a; color: #000; }
+.receipt-line .badge { background: none; padding: 0; letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 600; color: var(--dot); }
+.line-head .end { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; }
+.line-actions { display: flex; align-items: center; gap: 6px; }
+.line-actions .pill { min-height: 32px; padding: 0 12px; font-size: 14px; background: var(--raised); color: var(--text); }
+.line-actions .confirm { width: 32px; height: 32px; background: var(--accent); color: var(--on-accent); }
 .receipt-line .picker { margin: 0; }
 .screen.receipt { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
-.receipt-line .pill:not(.primary) { background: var(--raised); color: var(--text); }
-.receipt-line .pill { justify-content: center; white-space: nowrap; }
 
 /* The recipes */
 
@@ -631,14 +714,27 @@ form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius:
 .swatch[data-swatch="purple"] { --swatch: #bf5af2; }
 .row-field .swatch svg { color: #000; }
 
+/* The settings' overview: the account, a row per part of the household, and this phone's look */
+
+.account-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--radius); background: var(--card); color: inherit; text-decoration: none; }
+.account-card .avatar { width: 48px; height: 48px; border-radius: 24px; flex: none; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
+.account-card .grow, .nav-rows .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.account-card .name { font-size: 18px; font-weight: 600; }
+.account-card .sub, .nav-rows .sub { font-size: 13px; color: var(--muted); }
+.account-card > svg, .nav-rows a > svg { color: var(--muted); flex: none; }
+.nav-rows { list-style: none; margin: 0; padding: 0; }
+.nav-rows li + li { border-top: 1px solid var(--line); }
+.nav-rows a { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 16px; color: inherit; text-decoration: none; }
+.nav-rows .name { font-size: 17px; }
+.nav-rows .glyph { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--accent-ink); }
+form.logout { align-self: center; }
+
 /* The recipes as cards with their photos, and a recipe's page */
 
 .recipe-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .recipe { position: relative; border-radius: var(--radius); background: var(--card); overflow: hidden; }
 .recipe > a { height: 100%; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; color: inherit; text-decoration: none; }
-.recipe .cover { aspect-ratio: 4 / 3; margin-bottom: 7px; display: grid; place-items: center; background: var(--raised); color: var(--muted); }
-.recipe .cover > * { grid-area: 1 / 1; }
-.recipe .cover img { width: 100%; height: 100%; object-fit: cover; }
+.recipe .cover { aspect-ratio: 4 / 3; margin-bottom: 7px; }
 .recipe .name, .recipe .sub { padding: 0 12px; }
 .recipe .name { font-size: 16px; font-weight: 600; line-height: 1.25; }
 .recipe .sub { font-size: 12px; color: var(--soft); }

@@ -4,9 +4,9 @@
 import { addScreen } from './add.js';
 import { entryScreen, ingredientsScreen } from './entry.js';
 import * as db from './db.js';
-import { itemScreen } from './item.js';
+import { itemScreen, productScreen } from './item.js';
 import { listScreen } from './list.js';
-import { planScreen } from './plan.js';
+import { historyScreen, planScreen } from './plan.js';
 import { recipeScreen, recipesScreen, staplesScreen } from './recipes.js';
 import { receiptScreen, receiptsScreen } from './receipts.js';
 import { householdsScreen, settingsScreen } from './settings.js';
@@ -14,7 +14,7 @@ import { api, APIError, h, languages, loadStrings, t } from './ui.js';
 import { chooseHousehold, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
-const screens = { '': listScreen, add: addScreen, item: itemScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, recipes: recipesScreen, recipe: recipeScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
+const screens = { '': listScreen, add: addScreen, item: itemScreen, product: productScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, history: historyScreen, recipes: recipesScreen, recipe: recipeScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
   receipts: receiptsScreen, receipt: receiptScreen };
 
 navigator.serviceWorker?.register('/sw.js');

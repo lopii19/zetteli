@@ -67,18 +67,7 @@ export function recipesScreen() {
       h('a', { class: 'pill back', href: '#/plan' }, icon('back', 22), t('plan.title')),
       h('button', {
         class: 'pill primary', 'aria-label': t('own.new'),
-        onclick: async () => {
-          const r = await ask({ title: t('own.new'), placeholder: t('own.name_placeholder'), ok: t('action.add') });
-          if (r.action !== 'ok' || !r.value) return;
-          const folderID = folder()?.id ?? null;
-          if (/^https?:\/\//i.test(r.value)) {
-            addLink(r.value, folderID);
-            return;
-          }
-          const id = crypto.randomUUID();
-          change({ entity: 'recipes', entity_id: id, fields: { name: r.value, kind: 'recipe', ingredients: [], folder_id: folderID } });
-          location.hash = `#/recipe/${id}`;
-        },
+        onclick: () => newRecipe(folder()?.id ?? null),
       }, icon('plus', 18), t('own.new_short'))),
     h('h1', {}, t('recipes.title')),
     staplesCard,
@@ -88,31 +77,155 @@ export function recipesScreen() {
   return screen;
 }
 
-// addLink adds the recipe at a link, into the folder shown. A recipe site's address adds all its recipes, which only
-// the household's admins may.
-async function addLink(url, folderID) {
-  toast(t('recipes.source_loading'));
-  let noRecipe;
-  try {
-    const { id } = await api('POST', path('/recipes'), { url });
-    await sync();
-    if (folderID) change({ entity: 'recipes', entity_id: id, fields: { folder_id: folderID } });
-    toast(t('recipes.added', { name: state.data.recipes.find((r) => r.id === id)?.name ?? '' }));
-    return;
-  } catch (e) {
-    if (e.message !== 'error.no_recipe' || state.household.role !== 'admin') {
-      fail(e);
+const isLink = (text) => /^https?:\/\//i.test(text);
+
+// newRecipe is the sheet that adds a recipe. A name makes one of the household's own. A link fetches the recipe there
+// and shows it before it is kept: closing the sheet takes out a recipe only the preview brought. A recipe site's
+// address adds all its recipes, which only the household's admins may. It goes into the folder chosen.
+function newRecipe(shown) {
+  const admin = state.household.role === 'admin';
+  let folderID = shown;
+  let asked = '';
+  let found = null;
+  let books = null;
+  let problem = null;
+  let loading = false;
+  let kept = false;
+  let timer;
+  const input = h('input', {
+    id: 'new-recipe', autocomplete: 'off', placeholder: t('own.name_placeholder'),
+    oninput: () => {
+      clearTimeout(timer);
+      timer = setTimeout(look, 500);
+      draw();
+    },
+  });
+  const preview = h('div', { 'aria-live': 'polite' });
+  const folderRow = h('div', { class: 'chips wrap', role: 'group', 'aria-labelledby': 'new-recipe-folder' });
+  const folderSection = h('div', { class: 'folders' }, h('span', { class: 'hint', id: 'new-recipe-folder' }, t('recipes.in_folder')), folderRow);
+  const buttons = h('div', { class: 'buttons' });
+  const dialog = h('dialog', { class: 'sheet new-recipe' },
+    h('form', { onsubmit: (e) => { e.preventDefault(); save(false); } },
+      h('div', { class: 'sheet-head' },
+        h('h2', {}, t('recipes.new_title')),
+        h('button', { type: 'button', class: 'link', onclick: () => dialog.close() }, t('action.cancel'))),
+      h('label', { class: 'hint', for: 'new-recipe' }, t('recipes.name_or_link')),
+      input, preview, folderSection, buttons,
+      h('p', { class: 'hint' }, t('recipes.new_hint'))));
+
+  // drop takes out the recipe a link brought only for the preview.
+  const drop = () => {
+    if (found?.created && !kept) change({ entity: 'recipes', entity_id: found.id, delete: true });
+    found = null;
+  };
+
+  async function look() {
+    const text = input.value.trim();
+    if (!isLink(text) || text === asked) return;
+    drop();
+    asked = text;
+    books = null;
+    problem = null;
+    loading = true;
+    draw();
+    try {
+      const answer = await api('POST', path('/recipes'), { url: text });
+      await sync();
+      found = answer;
+      const recipe = state.data.recipes.find((r) => r.id === answer.id);
+      if (!answer.created && recipe?.folder_id) folderID = recipe.folder_id;
+      if (asked !== text || !dialog.open) drop();
+    } catch (e) {
+      if (e.message === 'error.no_recipe') {
+        ({ books } = await api('GET', path(`/sources/books?url=${encodeURIComponent(text)}`)).catch(() => ({ books: null })));
+      }
+      if (!books) problem = e;
+    }
+    loading = false;
+    draw();
+  }
+
+  function draw() {
+    const text = input.value.trim();
+    const link = isLink(text);
+    const recipe = link && found && state.data.recipes.find((r) => r.id === found.id);
+    preview.replaceChildren(
+      link && loading ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t('recipes.reading')))
+      : recipe ? h('div', { class: 'preview' },
+        h('span', { class: 'cover' }, icon('fork', 24), photo(recipe)),
+        h('span', { class: 'grow' },
+          h('span', { class: 'found' }, icon('check', 14), t('recipes.found')),
+          h('span', { class: 'name' }, recipe.name),
+          h('span', { class: 'sub' }, [host(recipe.url), recipe.minutes && t('plan.minutes', { n: recipe.minutes }),
+            recipe.ingredients.length > 0 && tn('recipes.ingredient_count', recipe.ingredients.length)].filter(Boolean).join(' · '))))
+      : link && books ? h('div', { class: 'preview' }, h('span', { class: 'grow' },
+        h('span', { class: 'name' }, t('plan.site_title')),
+        h('span', { class: 'sub' }, tn('plan.site_books', books.length, { site: host(text), books: books.join(', ') })),
+        h('span', { class: 'sub' }, t(admin ? 'plan.site_hint' : 'plan.site_admin'))))
+      : link && problem ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t(problem.message?.startsWith('error.') ? problem.message : 'error.network')))
+      : '');
+    folderSection.hidden = link && !!books;
+    folderRow.replaceChildren(
+      ...[{ id: null, name: t('recipes.no_folder') }, ...folders()].map((f) => h('button', {
+        type: 'button', class: 'chip', 'aria-pressed': String(f.id === folderID), onclick: () => { folderID = f.id; draw(); },
+      }, f.name)),
+      h('button', {
+        type: 'button', class: 'chip dashed', 'aria-label': t('recipes.new_folder'),
+        onclick: async () => {
+          const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+          if (r.action !== 'ok' || !r.value) return;
+          folderID = crypto.randomUUID();
+          change({ entity: 'folders', entity_id: folderID, fields: { name: r.value } });
+          draw();
+        },
+      }, icon('plus', 18)));
+    const ready = text && (!link || recipe);
+    buttons.replaceChildren(...(link && books
+      ? [admin && h('button', { type: 'button', class: 'primary grow', onclick: addSite }, t('plan.site_add'))]
+      : [h('button', { type: 'submit', disabled: !ready }, t('action.save')),
+        h('button', { type: 'button', class: 'primary grow', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]));
+  }
+
+  function save(andPlan) {
+    const text = input.value.trim();
+    if (!text || (isLink(text) && !found)) return;
+    const recipe = isLink(text) && state.data.recipes.find((r) => r.id === found.id);
+    kept = true;
+    dialog.close();
+    if (recipe) {
+      if ((recipe.folder_id ?? null) !== folderID) change({ entity: 'recipes', entity_id: recipe.id, fields: { folder_id: folderID } });
+      if (andPlan) planRecipe(recipe);
+      toast(t(andPlan ? 'plan.planned_again' : 'recipes.added', { name: recipe.name }));
       return;
     }
-    noRecipe = e;
+    const id = crypto.randomUUID();
+    change({ entity: 'recipes', entity_id: id, fields: { name: text, kind: 'recipe', ingredients: [], folder_id: folderID } });
+    if (andPlan) planRecipe({ id, portions: null });
+    location.hash = `#/recipe/${id}`;
   }
-  try {
-    const { id } = await api('POST', path('/sources'), { url });
-    await sync();
-    toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
-  } catch (e) {
-    fail(e.message === 'error.not_recipe_book' ? noRecipe : e);
+
+  async function addSite() {
+    kept = true;
+    dialog.close();
+    toast(t('recipes.source_loading'));
+    try {
+      const { id } = await api('POST', path('/sources'), { url: input.value.trim() });
+      await sync();
+      toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
+    } catch (e) {
+      fail(e);
+    }
   }
+
+  dialog.addEventListener('close', () => {
+    clearTimeout(timer);
+    drop();
+    dialog.remove();
+  });
+  draw();
+  document.body.append(dialog);
+  dialog.showModal();
+  input.focus();
 }
 
 // folderChips put a recipe into one of the household's folders, or a new one; the chosen one tapped again takes it out.
