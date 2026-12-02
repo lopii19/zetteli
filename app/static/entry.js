@@ -181,8 +181,8 @@ function page(recipe, entry, back, backTitle) {
 }
 
 // The sheet is for a plan entry's recipe, or for a recipe without a plan, "r:<id>". It
-// keeps its choices while it is open: the portions, the ingredients left out or added, and the products chosen for
-// ingredients, by their number.
+// keeps its choices while it is open: the portions, the ingredients left out or added, the products chosen for
+// ingredients and the ingredients answered in the card on top, by their number.
 export function ingredientsScreen(id, sheet) {
   const unplanned = id.startsWith('r:') ? state.data.recipes.find((r) => r.id === id.slice(2)) : null;
   const entry = unplanned ? null : state.data.plan_entries.find((e) => e.id === id);
@@ -192,7 +192,7 @@ export function ingredientsScreen(id, sheet) {
     location.replace(id.startsWith('r:') ? '#/recipes' : '#/plan');
     return h('div');
   }
-  if (!sheet.picks) Object.assign(sheet, { portions: entry?.portions ?? recipe.portions ?? null, toggled: new Set(), picks: new Map(), picking: null });
+  if (!sheet.picks) Object.assign(sheet, { portions: entry?.portions ?? recipe.portions ?? null, toggled: new Set(), picks: new Map(), picking: null, answered: new Set(), match: {} });
   const rows = recipe.ingredients.map((text, i) => {
     const ing = ingredient(text);
     const product = sheet.picks.has(i) ? sheet.picks.get(i) : productFor(state.data, ing.name);
@@ -201,6 +201,20 @@ export function ingredientsScreen(id, sheet) {
     return { i, text, ing, product, on, staple: !usual, amount: scale(ing.amount, recipe.portions, sheet.portions) };
   });
   const chosen = rows.filter((r) => r.on);
+  // The ingredients without a product come one after another in a card on top. The list shows them greyed out until
+  // they are answered.
+  const open = rows.filter((r) => r.product === undefined && !sheet.answered.has(r.i));
+  const asked = open[0];
+  // answer takes a product, null for never bought, or nothing to skip.
+  const answer = (product) => {
+    sheet.answered.add(asked.i);
+    if (product !== undefined) {
+      sheet.picks.set(asked.i, product);
+      sheet.toggled.delete(asked.i);
+    }
+    sheet.match = {};
+    render();
+  };
   // With nothing to buy, the sheet still moves a plan entry on: to ready, unless some of it is on the list already.
   const waiting = entry && state.data.items.some((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id));
   const next = entry && (chosen.length || waiting ? (entry.state === 'idea' ? 'planned' : entry.state) : 'ready');
@@ -237,19 +251,22 @@ export function ingredientsScreen(id, sheet) {
             : r.product.package_amount && t('ingredients.package', { size: formatAmount(r.product.package_amount, r.product.package_unit) }),
           r.ing.optional && t('ingredients.optional')].filter(Boolean).join(' · ');
     const pick = () => { sheet.picking = sheet.picking === r.i ? null : r.i; delete sheet.search; render(); };
-    return h('li', { class: 'ingredient', 'data-id': r.i },
+    const waiting = open.includes(r);
+    return h('li', { class: `ingredient${waiting ? ' open' : ''}`, 'data-id': r.i },
       h('div', { class: 'pick' },
         h('input', { type: 'checkbox', id: `ing-${r.i}`, checked: r.on, disabled: !r.product, 'aria-label': r.ing.name,
           onchange: () => { sheet.toggled.has(r.i) ? sheet.toggled.delete(r.i) : sheet.toggled.add(r.i); render(); } }),
         h('span', { class: 'lines' },
           h('label', { class: 'name', for: `ing-${r.i}` }, r.ing.name),
           // The product is what the ingredient means: tapping it chooses another.
-          r.product === undefined
+          waiting
+            ? h('span', { class: 'sub' }, t('ingredients.open'))
+            : r.product === undefined
             ? h('button', { class: 'link small', onclick: pick }, t('ingredients.choose'))
             : h('button', { class: 'sub product', 'aria-label': t('ingredients.change_for', { name: r.ing.name }), onclick: pick },
               note || (r.product.staple ? t('ingredients.staple') : state.data.categories.find((c) => c.id === r.product.category_id)?.name))),
         h('span', { class: 'amount' }, formatAmount(r.amount, r.ing.unit))),
-      sheet.picking === r.i && productPicker({
+      !waiting && sheet.picking === r.i && productPicker({
         kept: sheet,
         name: quickAdd(r.ing.name, state.data.products).text,
         noneLabel: t('ingredients.never_buy'),
@@ -271,7 +288,16 @@ export function ingredientsScreen(id, sheet) {
         h('button', { class: 'round small', 'aria-label': t('ingredients.less'), onclick: () => { sheet.portions = Math.max(1, (sheet.portions ?? 1) - 1); render(); } }, '−'),
         h('span', { class: 'value', 'aria-live': 'polite' }, recipe.yield?.replace(/\d+([.,]\d+)?/, String(sheet.portions)) ?? String(sheet.portions)),
         h('button', { class: 'round small', 'aria-label': t('ingredients.more'), onclick: () => { sheet.portions = (sheet.portions ?? 0) + 1; render(); } }, '+'))),
-    [['ingredients.buy', rows.filter((r) => !r.staple)], ['ingredients.staples', rows.filter((r) => r.staple)]]
+    asked && h('section', { class: 'card match', 'data-id': `match-${asked.i}` },
+      h('div', { class: 'match-head' },
+        h('span', { class: 'name' }, asked.ing.name),
+        h('span', { class: 'sub' }, t('ingredients.match_of', { n: sheet.answered.size + 1, total: sheet.answered.size + open.length }))),
+      h('p', { class: 'hint' }, t('ingredients.which')),
+      productPicker({ kept: sheet.match, name: quickAdd(asked.ing.name, state.data.products).text, onChoose: answer }),
+      h('div', { class: 'match-actions' },
+        h('button', { class: 'link', onclick: () => answer(null) }, t('ingredients.never_buy')),
+        h('button', { class: 'link', onclick: () => answer() }, t('ingredients.skip')))),
+    [['ingredients.buy', rows.filter((r) => !r.staple || open.includes(r))], ['ingredients.staples', rows.filter((r) => r.staple && !open.includes(r))]]
       .filter(([, list]) => list.length)
       .map(([title, list]) => h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'card rows' }, list.map(row)))),
     h('p', { class: 'hint' }, t('ingredients.remembered')),

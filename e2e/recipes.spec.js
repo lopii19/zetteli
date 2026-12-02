@@ -13,11 +13,13 @@ test('a planned recipe goes on the list, turns ready once bought, and is cooked 
   // Six portions instead of four: 300 g rice become 450 g. The saffron's pinch is nothing to buy.
   await page.getByRole('button', { name: 'Mehr' }).click();
   await page.getByRole('button', { name: 'Mehr' }).click();
+  // Rice is no product yet: the card on top asks for it first, it becomes one and is remembered for the next time.
+  await expect(page.locator('.match .name')).toHaveText('Reis');
+  await expect(page.locator('.ingredient.open', { hasText: 'Reis' })).toContainText('Zuerst oben zuordnen');
+  await page.locator('.match summary').click();
+  await page.locator('.match').getByRole('button', { name: 'Vorrat' }).click();
+  await expect(page.locator('.match .name')).not.toHaveText('Reis');
   await expect(page.locator('.ingredient', { hasText: 'Reis' }).locator('.amount')).toHaveText('450 g');
-  // Rice is no product yet: it becomes one, and is remembered for the next time.
-  await page.locator('.ingredient', { hasText: 'Reis' }).getByRole('button', { name: 'Produkt wählen' }).click();
-  await page.locator('.picker summary').click();
-  await page.locator('.picker').getByRole('button', { name: 'Vorrat' }).click();
   // The pantry is usually at home, so rice starts unchecked and is chosen by hand.
   await expect(page.locator('.ingredient', { hasText: 'Reis' }).getByRole('checkbox')).not.toBeChecked();
   await page.locator('.ingredient', { hasText: 'Reis' }).getByRole('checkbox').check();
