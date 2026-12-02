@@ -96,18 +96,23 @@ h2 {
   flex-direction: column;
   --gap: 20px;
   gap: var(--gap);
-  padding: max(16px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
+  --top: max(16px, env(safe-area-inset-top));
+  padding: var(--top) 20px max(40px, env(safe-area-inset-bottom));
 }
 /* On the home screen, iOS blurs a band below the status bar that no page can reach
    (https://bugs.webkit.org/show_bug.cgi?id=301994): the top of a screen starts below it. */
 @media (display-mode: standalone) {
-  .screen { padding-top: calc(max(16px, env(safe-area-inset-top)) + 24px); }
+  .screen { --top: calc(max(16px, env(safe-area-inset-top)) + 24px); }
 }
 
 .screen.list { padding-bottom: calc(120px + env(safe-area-inset-bottom)); --gap: 16px; }
 
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; }
 .topbar:has(> h1) { min-height: 0; }
+/* The menu stays at the top of what is visible while the page scrolls, also when an iPhone pushes the page up for
+   its keyboard (--vv-top, which app.js keeps). It shows above the backdrop of the sheet that adds to the list. */
+.topbar:has(nav.tabs) { position: sticky; top: calc(var(--top) + var(--vv-top, 0px)); z-index: 1; }
+.screen:has(#composer) .topbar { z-index: 2; }
 
 header { display: flex; flex-direction: column; gap: 12px; }
 
@@ -279,7 +284,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--kb, 0px);
   padding: 12px 24px max(28px, env(safe-area-inset-bottom));
   display: flex;
   justify-content: space-between;
@@ -548,11 +553,12 @@ td.actions { display: flex; gap: 8px; }
 
 /* The sheet of an item rises over the list: its amount, its note and today's price. */
 .backdrop { position: fixed; inset: 0; z-index: 1; background: rgb(0 0 0 / 0.55); animation: fade 0.2s ease-out; }
+/* A sheet stands on the keyboard, whose height app.js keeps in --kb: an iPhone lays the keyboard over the page. */
 .item-sheet {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--kb, 0px);
   z-index: 2;
   max-width: 36rem;
   margin: 0 auto;
@@ -564,6 +570,7 @@ td.actions { display: flex; gap: 8px; }
   gap: 12px;
   animation: slide-up 0.25s ease-out;
 }
+.keyboard .item-sheet { padding-bottom: 12px; }
 .item-sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 26px; font-weight: 800; color: var(--text); }
 .item-sheet .pill { background: none; padding: 0 4px; }
 .item-sheet .stepper-row, .price-box { background: var(--raised); border-radius: var(--radius); padding: 6px 8px; }
@@ -649,7 +656,27 @@ a.thumb { position: relative; }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
-.item-sheet.composer :is(.card, .chip, form.idea input) { background: var(--raised); }
+.item-sheet.composer .chip { background: var(--raised); }
+.item-sheet.composer { padding-top: 12px; gap: 10px; }
+.composer .sheet-head { gap: 12px; }
+.composer .sheet-head .link { margin-left: auto; text-decoration: none; }
+/* What is usually bought, as small buttons in two rows at most: the name takes it into the field, the plus adds it. */
+.quick { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 88px; overflow: hidden; }
+.quick li { display: flex; height: 40px; border-radius: 10px; background: var(--raised); overflow: hidden; }
+.quick button { border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; }
+.quick .name { gap: 6px; padding: 0 10px 0 12px; font-size: 15px; }
+.quick .name + button { width: 40px; border-left: 1px solid var(--card); color: var(--accent-ink); }
+.quick .name + .added { color: var(--ok); }
+.quick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+#add-form { display: flex; flex-direction: column; gap: 10px; }
+#add-form :is(input, select) { min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--raised); padding: 0 14px; font-size: 16px; }
+#add-form .field { display: flex; align-items: center; border-radius: var(--radius); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
+#add-form .field input { flex: 1; background: none; outline: none; -webkit-appearance: none; appearance: none; }
+#add-form .field button { width: 44px; height: 48px; flex: none; border: 0; background: none; color: var(--accent-ink); display: grid; place-items: center; }
+#add-form .idle { visibility: hidden; }
+#add-form .details { display: flex; gap: 8px; }
+#add-form .amount { width: 4.5em; flex: none; text-align: center; font-weight: 700; }
+#add-form #add-note { flex: 1; }
 .new-label { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--soft); }
 .new-label svg { color: var(--accent-ink); flex: none; }
 .composer .chips { flex: none; }

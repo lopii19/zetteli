@@ -18,6 +18,18 @@ const screens = { '': listScreen, product: productScreen, settings: settingsScre
 
 navigator.serviceWorker?.register('/sw.js');
 
+// An iPhone lays its keyboard over the page and may push the page up under it: the sheets and the menu follow what is
+// visible, by the height the keyboard covers and by how far the page was pushed.
+const visible = window.visualViewport;
+const follow = () => {
+  const covered = Math.max(0, Math.round(document.documentElement.clientHeight - visible.height - visible.offsetTop));
+  document.documentElement.style.setProperty('--kb', `${covered}px`);
+  document.documentElement.style.setProperty('--vv-top', `${Math.round(visible.offsetTop)}px`);
+  document.documentElement.classList.toggle('keyboard', covered > 0);
+};
+visible?.addEventListener('resize', follow);
+visible?.addEventListener('scroll', follow);
+
 try {
   state.me = await api('GET', '/api/me');
   await db.save('me', state.me);

@@ -51,11 +51,22 @@ test('quick add reads the amount and the note, with the field across the screen'
   await expect(field).toHaveValue('Zitronen');
 
   await field.fill('3 Zitronen gelb');
-  await expect(page.locator('.result .name')).toHaveText(['Zitronen']);
+  await expect(page.locator('.quick .name')).toHaveText(['Zitronen']);
   await field.press('Enter');
   await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Zitronen (3)');
   await expect(field).toHaveValue('');
   await expect(page.locator('body')).not.toContainText('false');
+
+
+  // The fields below the product take the amount and the note too, and a suggestion's name fills the product in.
+  await field.fill('Moz');
+  await page.locator('.quick .name', { hasText: 'Mozzarella' }).click();
+  await expect(field).toHaveValue('Mozzarella');
+  await page.getByRole('textbox', { name: 'Menge' }).fill('2');
+  await page.getByRole('textbox', { name: 'Notiz' }).fill('Büffel');
+  await field.press('Enter');
+  await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Mozzarella (2)');
+  await expect(page.getByRole('textbox', { name: 'Menge' })).toHaveValue('');
 
   await page.getByRole('button', { name: 'Fertig' }).click();
   await expect(item(page, 'Zitronen')).toContainText('3 · gelb');

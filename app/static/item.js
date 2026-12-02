@@ -10,7 +10,7 @@ const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
 const steps = { g: 100, ml: 100, kg: 0.5, l: 0.5 };
 
 const date = (iso) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-const unitSelect = (attrs, value, all = units) => h('select', attrs,
+export const unitSelect = (attrs, value, all = units) => h('select', attrs,
   all.map((u) => h('option', { value: u, selected: u === value }, u ? t(`unit.${u}`) : '–')));
 
 // itemSheet rises over the list for the item tapped. The list keeps which item it is, and the store a price is

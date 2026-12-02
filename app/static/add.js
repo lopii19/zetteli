@@ -2,28 +2,33 @@
 // or create it.
 
 import { addToList, isChecked, isStaple, quantity, quickAdd, suggestions } from './model.js';
-import { formatAmount, h, icon, t, toast, tn } from './ui.js';
+import { formatAmount, h, icon, parseNumber, t, toast } from './ui.js';
+import { unitSelect } from './item.js';
 import { change, render, state } from './state.js';
 
 // composer is the sheet that the list's add button opens over it: it offers the products usually bought, or those that
-// match what is typed, above the field, until Done closes it. The list keeps what is typed, whether the sheet is open,
-// and what was added. The sheet and its form have an id, so that a redraw keeps them and the keyboard stays up.
+// match what is typed, above the field, and takes an amount and a note below it, until Done closes it. The list keeps
+// what is typed, whether the sheet is open, and what was added. The sheet and its form have an id, so that a redraw keeps them and the keyboard stays up.
 export function composer(kept) {
   if (!kept.adding) return null;
   kept.q ??= '';
   kept.added ??= new Set();
+  kept.amount ??= '';
+  kept.unit ??= '';
+  kept.note ??= '';
   const q = kept.q.trim();
   const parsed = quickAdd(q, state.data.products);
   const text = quantity(q).text;
-  const list = suggestions(state.data.products, parsed.product ? parsed.product.name : text, 5);
+  const list = suggestions(state.data.products, parsed.product ? parsed.product.name : text);
   const categories = new Map(state.data.categories.map((c) => [c.id, c.name]));
   const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
   const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !isChecked(i));
-  // clear empties the field for the next product. The field keeps its focus, so its text is set here.
-  const clear = () => {
-    kept.q = '';
-    document.getElementById('query').value = '';
+  // The fields keep their focus through a redraw, so their text is set here.
+  const set = (id, name, value) => {
+    kept[name] = value;
+    document.getElementById(id).value = value;
   };
+  const clear = () => set('query', 'q', '');
   const close = () => {
     clear();
     kept.adding = false;
@@ -31,10 +36,15 @@ export function composer(kept) {
     render();
   };
 
-  function add(product, parsed) {
+  // What the fields below say counts before what was typed with the product, "2 Zitronen gelb".
+  function add(product, typed) {
+    const fields = { amount: parseNumber(kept.amount) ?? typed.amount, unit: kept.unit || typed.unit, note: kept.note.trim() || typed.note };
     kept.added.add(product.id);
-    change(addToList(state.data, product, parsed));
-    const amount = formatAmount(parsed.amount, parsed.unit);
+    set('add-amount', 'amount', '');
+    set('add-unit', 'unit', '');
+    set('add-note', 'note', '');
+    change(addToList(state.data, product, fields));
+    const amount = formatAmount(fields.amount, fields.unit);
     toast(t('add.added', { name: amount ? `${product.name} (${amount})` : product.name }));
   }
 
@@ -46,26 +56,37 @@ export function composer(kept) {
     document.getElementById('query').focus();
   }
 
+  // take puts a product into the field, to give it an amount or a note; an amount typed before it moves to its field.
+  function take(product) {
+    const typed = quantity(q);
+    if (typed.amount != null && !kept.amount) {
+      set('add-amount', 'amount', String(typed.amount));
+      set('add-unit', 'unit', typed.unit);
+    }
+    set('query', 'q', product.name);
+    document.getElementById('query').focus();
+    render();
+  }
+
   return [
     h('div', { class: 'backdrop', onclick: close }),
     h('div', { id: 'composer', class: 'item-sheet composer', role: 'dialog', 'aria-label': t('add.title') },
-      h('h2', {}, t(q ? 'add.suggestions' : 'add.usual')),
-      h('ul', { class: 'cards suggestions' }, list.map((p) => {
+      h('div', { class: 'sheet-head' },
+        h('h2', {}, t(q ? 'add.suggestions' : 'add.usual')),
+        // Restocking what is usually at home starts here, on its own screen.
+        !q && staples > 0 && h('a', { class: 'link', href: '#/staples' }, t('staples.restock')),
+        h('button', { type: 'button', class: 'pill', onclick: close }, t('action.done'))),
+      h('ul', { class: 'quick' }, list.map((p) => {
         const added = kept.added.has(p.id);
-        return h('li', { class: 'row card result' },
-          h('span', { class: 'lines' }, h('span', { class: 'name' }, p.name), h('span', { class: 'sub' }, categories.get(p.category_id))),
-          onList(p) && !added && h('span', { class: 'meta' }, t('add.on_list')),
+        return h('li', {},
+          h('button', { class: 'name', onclick: () => take(p) },
+            onList(p) && !added && h('span', { class: 'dot', role: 'img', 'aria-label': t('add.on_list') }), p.name),
           h('button', {
-            class: added ? 'round small added' : 'round small accent',
+            class: added ? 'added' : '',
             'aria-label': t(added ? 'add.added' : 'add.add', { name: p.name }),
             onclick: () => add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' }),
-          }, icon(added ? 'check' : 'plus', 20)));
+          }, icon(added ? 'check' : 'plus', 18)));
       })),
-      // Restocking what is usually at home starts here, on its own screen.
-      !q && staples > 0 && h('a', { class: 'row card', href: '#/staples' },
-        h('span', { class: 'glyph' }, icon('home', 18)),
-        h('span', { class: 'lines' }, h('span', { class: 'name' }, t('staples.restock')), h('span', { class: 'sub' }, tn('staples.count', staples))),
-        icon('chevron', 18)),
       // A product the household does not have yet is made by choosing its category.
       q && !parsed.product && [
         h('p', { class: 'new-label' }, icon('plus', 16), t('add.new', { name: text })),
@@ -73,7 +94,6 @@ export function composer(kept) {
           state.data.categories.map((c) => h('button', { class: 'chip', onclick: () => create(c) }, c.name)))],
       h('form', {
         id: 'add-form',
-        class: 'idea',
         onsubmit: (e) => {
           e.preventDefault();
           if (!q) {
@@ -84,10 +104,22 @@ export function composer(kept) {
           }
         },
       },
-      h('input', {
-        id: 'query', type: 'search', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences',
-        placeholder: t('add.placeholder'), 'aria-label': t('add.search'), value: kept.q,
-        oninput: (e) => { kept.q = e.target.value; render(); },
-      }),
-      h('button', { type: 'button', class: 'pill', onclick: close }, t('action.done'))))];
+      h('div', { class: 'field' },
+        h('input', {
+          id: 'query', type: 'search', enterkeyhint: 'done', autocomplete: 'off', autocapitalize: 'sentences',
+          placeholder: t('add.placeholder'), 'aria-label': t('add.search'), value: kept.q,
+          oninput: (e) => { kept.q = e.target.value; render(); },
+        }),
+        // The button stays in the form while it has nothing to add: without one, Enter would not send the form.
+        h('button', { class: parsed.product ? '' : 'idle', 'aria-label': t('add.add', { name: parsed.product?.name ?? '' }) }, icon('plus', 24))),
+      h('div', { class: 'details' },
+        h('input', {
+          id: 'add-amount', class: 'amount', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '1', 'aria-label': t('field.amount'), value: kept.amount,
+          oninput: (e) => { kept.amount = e.target.value; },
+        }),
+        unitSelect({ id: 'add-unit', 'aria-label': t('field.unit'), onchange: (e) => { kept.unit = e.target.value; } }, kept.unit),
+        h('input', {
+          id: 'add-note', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('field.note'), 'aria-label': t('field.note'), value: kept.note,
+          oninput: (e) => { kept.note = e.target.value; },
+        }))))];
 }
