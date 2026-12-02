@@ -354,7 +354,8 @@ func TestRecipeFetchStaysOutside(t *testing.T) {
 	anna := loginAs(t, a, "Anna", true)
 	muster := newHousehold(t, h, anna, "Muster", "Anna")
 	site := recipeSite(t)
-	for _, u := range []string{site.URL + "/r/anna/Pizza", "http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/", "http://localhost:5432/"} {
+	for _, u := range []string{site.URL + "/r/anna/Pizza", "http://169.254.169.254/latest/meta-data/", "http://10.0.0.1/", "http://localhost:5432/",
+		"http://100.64.0.1/", "http://[64:ff9b::a00:1]/", "http://[::ffff:127.0.0.1]/"} {
 		resp := requestJSON(t, h, "POST", fmt.Sprintf("/api/households/%d/recipes", muster), fmt.Sprintf(`{"url": %q}`, u), anna)
 		expect(t, resp, http.StatusUnprocessableEntity, `"error.fetch_forbidden"`)
 	}
@@ -378,8 +379,12 @@ func TestSourceFollowsItsSite(t *testing.T) {
 	anna := loginAs(t, a, "Anna", true)
 	muster := newHousehold(t, h, anna, "Muster", "Anna")
 	annas := phone{t, h, muster, anna}
-	withPizza := true
+	withPizza, down := true, false
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		switch r.URL.Path {
 		case "/books.json":
 			fmt.Fprint(w, `{"anna": {"title": "Annas Rezepte"}}`)
@@ -407,6 +412,16 @@ func TestSourceFollowsItsSite(t *testing.T) {
 	}
 	entry := newUUID()
 	annas.send(set("plan_entries", entry, 1, map[string]any{"recipe_id": ids["Pizza"], "state": "idea"}))
+
+	// Adding the source again while its site is down leaves it and its recipes.
+	down = true
+	if resp := requestJSON(t, h, "POST", path("/sources"), fmt.Sprintf(`{"url": %q}`, site.URL), anna); resp.StatusCode == http.StatusCreated {
+		t.Errorf("added a source whose site is down")
+	}
+	down = false
+	if d := annas.plan(-1); len(d.Sources) != 1 || len(d.Recipes) != 2 {
+		t.Errorf("after adding again while down: %+v %+v", d.Sources, d.Recipes)
+	}
 
 	// The site drops Pizza; refreshing now drops it here too, and its plan entry keeps the name.
 	withPizza = false

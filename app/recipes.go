@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -30,23 +31,48 @@ var (
 	errNotRecipeBook  = errors.New("no books.json")
 )
 
+var (
+	sharedAddresses = netip.MustParsePrefix("100.64.0.0/10") // carrier-grade NAT, which Tailscale and some clouds use inside
+	nat64           = netip.MustParsePrefix("64:ff9b::/96")  // an IPv4 address in its last four bytes
+)
+
+// mayFetch says whether the server may connect to the address: never to link-local ones, such as a cloud's metadata;
+// to loopback, private and shared ones only if RATION_FETCH_PRIVATE allows them, for a recipe site in the same home
+// network.
+func (a *app) mayFetch(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	if nat64.Contains(ip) {
+		b := ip.As16()
+		ip = netip.AddrFrom4([4]byte(b[12:]))
+	}
+	if ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+		return false
+	}
+	return a.fetchPrivate || !(ip.IsLoopback() || ip.IsPrivate() || sharedAddresses.Contains(ip))
+}
+
 // fetchClient fetches pages that members name. It refuses to connect inside the server's network, on every redirect
-// too: link-local addresses, such as a cloud's metadata, always; loopback and private addresses unless
-// RATION_FETCH_PRIVATE allows them, for a recipe site in the same home network.
+// too.
 func (a *app) fetchClient() *http.Client {
-	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
-		host, _, err := net.SplitHostPort(address)
-		if err != nil {
-			return err
-		}
-		ip := net.ParseIP(host)
-		if ip == nil || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() ||
-			(!a.fetchPrivate && (ip.IsLoopback() || ip.IsPrivate())) {
-			return errFetchForbidden
-		}
-		return nil
-	}}
-	return &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{DialContext: dialer.DialContext}}
+	a.fetchOnce.Do(func() {
+		dialer := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return err
+			}
+			if !a.mayFetch(host) {
+				return errFetchForbidden
+			}
+			return nil
+		}}
+		a.fetchHTTP = &http.Client{Timeout: 30 * time.Second,
+			Transport: &http.Transport{DialContext: dialer.DialContext, IdleConnTimeout: time.Minute}}
+	})
+	return a.fetchHTTP
 }
 
 // fetch returns the body of the page at u, at most 5 MB of it.
@@ -602,13 +628,17 @@ func (a *app) addSource(w http.ResponseWriter, r *http.Request, m *member) {
 	// The site's root, as recipe-book's index links: "https://recipes.example/".
 	site.Path = strings.TrimSuffix(site.Path, "/")
 	var id string
+	var created bool
 	err = a.write(r.Context(), func(tx pgx.Tx) error {
+		// xmax is zero on a row this statement inserted.
 		return tx.QueryRow(r.Context(), `
-			INSERT INTO recipe_sources (url) VALUES ($1) ON CONFLICT (household_id, url) DO UPDATE SET url = EXCLUDED.url RETURNING id::text`,
-			site.String()+"/").Scan(&id)
+			INSERT INTO recipe_sources (url) VALUES ($1) ON CONFLICT (household_id, url) DO UPDATE SET url = EXCLUDED.url
+			RETURNING id::text, xmax = 0`,
+			site.String()+"/").Scan(&id, &created)
 	})
 	if err == nil {
-		if err = a.importSource(r.Context(), id, site); err != nil {
+		// A source that was there before keeps its recipes when its site is down.
+		if err = a.importSource(r.Context(), id, site); err != nil && created {
 			a.deleteSourceRow(r.Context(), id)
 		}
 	}

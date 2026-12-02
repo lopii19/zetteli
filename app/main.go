@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -24,6 +25,8 @@ type app struct {
 	frankfurterURL string
 	// fetchPrivate lets recipes come from addresses in the server's own network.
 	fetchPrivate bool
+	fetchOnce    sync.Once
+	fetchHTTP    *http.Client
 	// llm matches receipt lines to products, if one is set up.
 	llm *llm
 }
@@ -156,8 +159,11 @@ func (a *app) routes() http.Handler {
 			formAction += " " + u.Scheme + "://" + u.Host
 		}
 	}
-	return securityHeaders(formAction, http.NewCrossOriginProtection().Handler(mux))
+	return securityHeaders(formAction, http.NewCrossOriginProtection().Handler(http.MaxBytesHandler(mux, maxBody)))
 }
+
+// maxBody is the largest request the server reads: a receipt's 5 MB and some room.
+const maxBody = 6 << 20
 
 // securityHeaders forbid framing, inline and foreign scripts and styles, forms that post elsewhere, and content
 // sniffing.

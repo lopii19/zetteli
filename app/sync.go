@@ -230,6 +230,11 @@ func (s *syncTx) applyAlone(o operation) (string, error) {
 		key = "error.in_use"
 	case errors.Is(refused, errAdminsOnly):
 		key, ok = "error.admins_only", true
+	case errors.As(refused, &pg) && strings.HasPrefix(pg.Code, "42"):
+		// A mistake in the server's SQL for one kind of operation fails every time: failing the batch would hold back
+		// everything the phone sends after it, for good.
+		log.Printf("operation %s on %s refused: %v", o.ID, o.Entity, refused)
+		key, ok = "error.invalid", true
 	case errors.Is(refused, errNoMatch):
 		key, ok = "error.invalid", true
 	}
@@ -411,7 +416,7 @@ func (s *syncTx) insert(tx pgx.Tx, name string, e entity, id string, fields map[
 		}
 		keySQL := e.key + " = " + cast(1, e.fields[e.key])
 		if e.fields[e.key] == "text" {
-			keySQL = "lower(name) = lower(" + cast(1, "text") + ")"
+			keySQL = "lower(" + e.key + ") = lower(" + cast(1, "text") + ")"
 		}
 		var existing string
 		err := tx.QueryRow(s.ctx, "SELECT id FROM "+e.table+" WHERE "+keySQL, string(fields[e.key])).Scan(&existing)

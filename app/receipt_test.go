@@ -248,6 +248,8 @@ func TestReceipts(t *testing.T) {
 	// Once a member confirmed "Peterli glatt" as parsley, the next receipt knows it, without the model.
 	annas.send(set("receipt_matches", newUUID(), 2, map[string]any{"text": "peterli glatt", "product_id": petersilie}),
 		set("receipts", rc.ID, 2, map[string]any{"state": "done"}))
+	// The same line confirmed again, as a receipt with it twice does, stands for the match that is there.
+	annas.send(set("receipt_matches", newUUID(), 3, map[string]any{"text": "Peterli glatt", "product_id": petersilie}))
 	a.llm = nil
 	next := decode[struct{ ID string }](t, send(t, h, "POST", fmt.Sprintf("/api/households/%d/receipts", muster), "application/pdf", string(makePDF(migrosReceipt)), anna)).ID
 	d = decode[struct {
