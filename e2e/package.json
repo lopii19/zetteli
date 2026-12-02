@@ -2,7 +2,7 @@
   "name": "ration-e2e",
   "type": "module",
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.2"
   },
   "private": true
 }
