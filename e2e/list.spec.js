@@ -195,6 +195,8 @@ test('left-handed, the circle leads the row and Remove comes out from the left',
   const box = await row.boundingBox();
   expect((await row.locator('.check').boundingBox()).x).toBeLessThan(box.x + 10);
   expect((await page.getByRole('button', { name: 'Hinzufügen', exact: true }).boundingBox()).x).toBeLessThan(100);
+  // The menu comes to the left as well, with the list's tab outermost.
+  expect((await page.getByRole('navigation', { name: 'Bereiche' }).getByRole('link', { name: 'Einkaufsliste' }).boundingBox()).x).toBeLessThan(60);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2, { steps: 10 });
   await page.mouse.up();

@@ -208,6 +208,18 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] form.idea, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
 :root[data-hand="left"] .fab { margin: 0 auto 0 0; }
 :root[data-hand="left"] .trip { flex-direction: row-reverse; padding: 6px 8px 6px 6px; }
+/* The same holds on every screen: the menu, a sheet's Done and what a row or a bar offers to tap come to the left
+   edge, while text keeps its order. Going back stays on the left, where it is on an iPhone. */
+:root[data-hand="left"] :is(.topbar:has(nav.tabs), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .overlay .buttons) { flex-direction: row-reverse; }
+:root[data-hand="left"] :is(.pick .pill, .entry .actions, .price-line .round, .toast .undo) { order: -1; }
+:root[data-hand="left"] .sheet-head { text-align: end; }
+:root[data-hand="left"] .composer .sheet-head .link { margin: 0 auto 0 0; }
+:root[data-hand="left"] .quick .name { padding: 0 12px 0 10px; }
+:root[data-hand="left"] .quick .name + button { border-left: 0; border-right: 1px solid var(--card); }
+:root[data-hand="left"] .stepper { padding: 8px 16px 8px 8px; }
+:root[data-hand="left"] .plan-card .row-field { padding: 6px 16px 6px 8px; }
+:root[data-hand="left"] .toast .undo { padding: 0 8px 0 0; }
+:root[data-hand="left"] .recipe .corner { right: auto; left: 8px; }
 .items li.checked .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* The circle sits on the right, where the thumb is, and takes the row's whole height. */
@@ -673,7 +685,7 @@ a.thumb { position: relative; }
 #add-form .field { display: flex; align-items: center; border-radius: var(--radius); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
 #add-form .field input { flex: 1; background: none; outline: none; -webkit-appearance: none; appearance: none; }
 #add-form .field button { width: 44px; height: 48px; flex: none; border: 0; background: none; color: var(--accent-ink); display: grid; place-items: center; }
-#add-form .idle { visibility: hidden; }
+#add-form .idle { position: absolute; visibility: hidden; }
 #add-form .details { display: flex; gap: 8px; }
 #add-form .amount { width: 4.5em; flex: none; text-align: center; font-weight: 700; }
 #add-form #add-note { flex: 1; }
@@ -829,6 +841,7 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 /* The household and the title below it sit in the same place on every screen, whatever its gap. */
 .household-name { margin: calc(20px - var(--gap)) 0 calc(2px - var(--gap)); align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 
+.entry .actions:empty { display: none; }
 .entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .entry .actions .pill { min-height: 34px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; }
 .entry .actions .pill:not(.primary) { background: var(--raised); }
