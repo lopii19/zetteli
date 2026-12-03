@@ -87,10 +87,10 @@ export function planScreen(arg, kept) {
       h('button', { 'aria-label': longDay(d), onclick: () => { kept.day = d; render(); } },
         dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') }))))),
     sections.map(([title, list]) => h('section', {},
-      h('h2', {}, [t(title), title === 'plan.planned' && weekCost(list, recipes)].filter(Boolean).join(' · ')),
+      h('h2', {}, t(title)),
       h('ul', { class: 'cards' }, list.map((e) => row(e, recipes.get(e.recipe_id)))))),
     ideas.length > 0 && h('section', {},
-      h('div', { class: 'section-head' }, h('h2', {}, t('plan.ideas')), h('span', { class: 'hint' }, ideas.length)),
+      h('h2', {}, t('plan.ideas')),
       h('ul', { class: 'cards' }, ideas.map((e) => row(e, recipes.get(e.recipe_id))))),
     entries.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('plan.empty')), h('p', { class: 'hint' }, t('plan.empty_hint'))),
     cooked.length > 0 && h('a', { class: 'row card', href: '#/history' },
@@ -214,14 +214,24 @@ export function historyScreen(arg, kept) {
     cooked.length === 0 && h('p', { class: 'hint' }, t('plan.history_empty')),
     cooked.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('list.view') }, chip(false, 'plan.history_log'), chip(true, 'plan.history_by_recipe')),
     kept.byRecipe && byRecipe(),
-    cooked.length > 0 && !kept.byRecipe && h('ul', { class: 'card rows history-list' }, cooked.map((c) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow' }, c.name),
-      h('span', { class: 'meta' }, day(c.date)),
-      h('button', { class: 'icon', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, icon('plus', 18)),
-      h('button', {
-        class: 'icon', 'aria-label': t('plan.remove_cooked', { name: c.name }),
-        onclick: () => undoable(t('undo.removed', { name: c.name }), { entity: 'cooked', entity_id: c.id, delete: true }),
-      }, icon('trash', 18))))));
+    cooked.length > 0 && !kept.byRecipe && h('ul', { class: 'cards history-list' }, cooked.map(cookedRow)));
+}
+
+// cookedRow is a meal of the history, as a row of the plan is: to plan again, or pushed to the side to take out.
+function cookedRow(c) {
+  const recipe = state.data.recipes.find((r) => r.id === c.recipe_id);
+  const li = h('li', { class: isOut(c.id) ? 'row card entry by-recipe open' : 'row card entry by-recipe', 'data-id': c.id },
+    h('span', { class: 'thumb' }, thumb({}, recipe, 22)),
+    h(recipe ? 'a' : 'span', { class: 'lines', href: recipe && `#/recipe/${recipe.id}` },
+      h('span', { class: 'name' }, c.name), h('span', { class: 'sub' }, day(c.date))),
+    h('button', { class: 'pill', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, t('plan.plan_short')),
+    h('button', {
+      class: 'remove', 'aria-label': t('plan.remove_cooked', { name: c.name }),
+      onfocus: (e) => swiped(e.target.closest('li'), true),
+      onclick: () => undoable(t('undo.removed', { name: c.name }), { entity: 'cooked', entity_id: c.id, delete: true }),
+    }, t('list.remove')));
+  swipe(li);
+  return li;
 }
 
 // byRecipe is the history a recipe a row: what was not cooked in a while, and what is cooked most often.
@@ -269,12 +279,6 @@ function cost(entry, recipe) {
   return c?.total > 0 ? c : null;
 }
 const perPortion = (c) => c?.portion != null && t('cost.portion', { amount: money(c.portion, state.household.currency) });
-
-// weekCost is what the recipes of entries cost together, as far as their ingredients have prices.
-function weekCost(entries, recipes) {
-  const sum = entries.reduce((a, e) => a + (cost(e, recipes.get(e.recipe_id))?.total ?? 0), 0);
-  return sum > 0 && t('cost.about', { amount: money(sum, state.household.currency) });
-}
 
 // thumb is an entry's picture: its recipe's photo, or what it is, a recipe, a link or a note.
 export function thumb(entry, recipe, size = 26) {
@@ -328,15 +332,16 @@ function row(entry, recipe) {
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
       shopping(entry)),
-    // An idea's next step is putting its ingredients on the list, or opening its link; a ready entry's is cooking it;
-    // a planned one waits for the shopping.
+    // An idea's next step is putting its ingredients on the list, or, with none to buy, saying it is ready; a ready
+    // entry's is cooking it; a planned one waits for the shopping. A link opens from its thumb.
     h('span', { class: 'actions' },
       entry.state === 'idea' && recipe?.ingredients.length > 0 && h('a', {
         class: 'pill primary', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name: entryName(entry, recipe) }),
       }, t('plan.to_list')),
-      entry.state === 'idea' && !recipe && entry.url && h('a', {
-        class: 'pill', href: entry.url, target: '_blank', rel: 'noopener', 'aria-label': `${t('plan.open')}: ${entryName(entry, recipe)}`,
-      }, t('plan.open'), icon('external', 14)),
+      entry.state === 'idea' && !recipe && h('button', {
+        class: 'pill', 'aria-label': `${t('entry.ready')}: ${name}`,
+        onclick: () => change({ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'ready' } }),
+      }, t('entry.ready')),
       entry.state === 'ready' && h('button', {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),

@@ -7,7 +7,8 @@ const receipt = fileURLToPath(new URL('./fixtures/migros-receipt.pdf', import.me
 test.beforeEach(({ page }) => signIn(page, 'anna'));
 
 test("a receipt's lines are matched, the open one first, and their prices saved and remembered", async ({ page }) => {
-  await page.getByRole('link', { name: 'Belege' }).click();
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('link', { name: /^Belege/ }).click();
   await page.locator('#receipt-file').setInputFiles(receipt);
   await expect(page.getByRole('heading', { name: 'Migros', level: 1 })).toBeVisible();
   await expect(page.getByLabel('Geschäft').locator('option:checked')).toHaveText('Migros');
@@ -38,11 +39,22 @@ test("a receipt's lines are matched, the open one first, and their prices saved 
   await expect(page.locator('.receipt-line.open')).toHaveCount(0);
 });
 
-test('a receipt added when the trip ends opens to be confirmed, matched with that trip', async ({ page }) => {
+test('a receipt added when the trip ends is confirmed in the sheet, and what it lacks goes back on the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Migros', exact: true }).click();
   await page.getByRole('button', { name: 'Abhaken: Mozzarella' }).click();
   await expect(page.locator('.totals')).toContainText('offen');
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  const trip = page.getByRole('dialog', { name: 'Einkauf bei Migros' });
+  await expect(trip).toContainText('Mozzarella');
   await page.locator('#trip-receipt').setInputFiles(receipt);
-  await expect(page.getByRole('heading', { name: 'Migros', level: 1 })).toBeVisible();
+  // The receipt's lines are remembered from the receipt before; the mozzarella is not on it.
+  await expect(trip).toContainText('Beleg gelesen');
+  await expect(trip.locator('.receipt-line', { hasText: 'Mozzarella' })).toContainText('Abgehakt, aber nicht auf dem Beleg');
+  await trip.getByRole('button', { name: '1 Zeile prüfen' }).click();
+  await trip.getByRole('button', { name: /Zurück auf die Liste/ }).click();
+  await expect(trip.locator('.receipt-line', { hasText: 'Mozzarella' })).toContainText('Kommt zurück auf die Liste');
+  await trip.getByRole('button', { name: /Preise speichern und abschliessen/ }).click();
+  await expect(trip).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveText('3 Preise bei Migros gespeichert');
+  await expect(page.locator('.items li', { hasText: 'Mozzarella' })).not.toHaveClass(/checked/);
 });

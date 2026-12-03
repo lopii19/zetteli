@@ -50,6 +50,8 @@ export function h(tag, attrs = {}, ...children) {
   for (const [k, v] of Object.entries(attrs)) {
     if (k.startsWith('on')) (el.handlers ??= {})[k] = el[k] = v || null;
     else if (k === 'value') el.value = v;
+    // Set through the style object: the content security policy refuses a style attribute.
+    else if (k === 'style') el.style.cssText = v;
     else if (v === true) el.setAttribute(k, '');
     else if (v !== false && v != null) el.setAttribute(k, v);
   }
@@ -74,7 +76,11 @@ export function morph(shown, next) {
   }
   if (!(shown instanceof HTMLElement)) return;
   for (const { name } of [...shown.attributes]) if (!next.hasAttribute(name) && !(name === 'open' && shown.nodeName === 'DETAILS')) shown.removeAttribute(name);
-  for (const { name, value } of next.attributes) if (shown.getAttribute(name) !== value) shown.setAttribute(name, value);
+  for (const { name, value } of next.attributes) {
+    if (shown.getAttribute(name) === value) continue;
+    if (name === 'style') shown.style.cssText = value;
+    else shown.setAttribute(name, value);
+  }
   for (const k of Object.keys({ ...shown.handlers, ...next.handlers })) shown[k] = next.handlers?.[k] ?? null;
   shown.handlers = next.handlers;
   const kids = [...next.childNodes];
@@ -271,7 +277,6 @@ export function nav(current, household) {
     h('div', { class: 'topbar' },
       h('a', { class: 'round', href: '#/settings', 'aria-label': t('settings.title'), 'aria-current': current === 'settings' ? 'page' : null }, icon('gear')),
       h('nav', { class: 'tabs', 'aria-label': t('nav.sections') },
-        tab('receipts', '#/receipts', t('receipts.title'), 'receipt'),
         tab('recipes', '#/recipes', t('recipes.title'), 'book'),
         tab('plan', '#/plan', t('plan.title'), 'calendar'),
         tab('list', '#/', t('list.title'), 'list'))),

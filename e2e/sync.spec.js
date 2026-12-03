@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { item, signIn } from './helpers.js';
 
+// The phones a test opened. They are closed after it: a phone left open keeps syncing, and enough of them slow the
+// tests after it down until one runs out of time.
+const opened = [];
+test.afterEach(() => Promise.all(opened.splice(0).map((context) => context.close())));
+
 // Anna and Ben, each on their own phone.
 async function twoPhones(browser) {
   const phones = [];
@@ -9,6 +14,7 @@ async function twoPhones(browser) {
     const page = await context.newPage();
     await signIn(page, name);
     phones.push({ context, page });
+    opened.push(context);
   }
   return phones;
 }

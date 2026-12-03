@@ -43,6 +43,10 @@
 :root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #a35200; }
 :root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0058b8; }
 :root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #8a2fb8; }
+/* A colour of the phone's own choosing, which theme.js sets with the text on it.
+   ponytail: the ink is a fixed mix, so a very dark colour reads badly on the dark theme; clamp its lightness if that bites. */
+:root[data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, white); }
+:root[data-theme="light"][data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 60%, black); }
 
 * { box-sizing: border-box; }
 
@@ -271,10 +275,6 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .price .hint { font-size: 12px; color: var(--info); display: flex; align-items: center; gap: 2px; }
 
 .totals { display: flex; flex-direction: column; gap: 10px; }
-.totals progress { appearance: none; -webkit-appearance: none; width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: var(--raised); }
-.totals progress::-webkit-progress-bar { background: var(--raised); }
-.totals progress::-webkit-progress-value { background: var(--accent); border-radius: 3px; }
-.totals progress::-moz-progress-bar { background: var(--accent); border-radius: 3px; }
 .totals .total { margin: 0; display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .totals .total .sub { font-weight: 400; }
 .totals .count { display: flex; justify-content: space-between; gap: 12px; }
@@ -351,7 +351,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   flex: 1;
   min-width: 0;
   height: 56px;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 0;
   background: none;
   color: var(--text);
@@ -362,7 +362,34 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   gap: 10px;
   white-space: nowrap;
 }
-.trip .tick { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; }
+/* The ring around the tick is how much of the list is checked off; the tick's shadow is the gap between them. */
+@property --p { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+.trip .ring { transition: --p 0.26s ease-out; flex: none; width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(var(--accent) var(--p), var(--strong-line) 0); display: grid; place-items: center; }
+.trip .tick { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 4px var(--raised); display: flex; align-items: center; justify-content: center; }
+/* Pressed, the ring closes and the tick lifts, and then the bar grows into the trip's sheet: the two share a name, so
+   the browser moves one into the other, and a sheet that leaves no bar behind sinks out of the screen. With a name the
+   sheet does not slide up by itself. */
+.trip .tick { transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.trip .done.pressed .ring { --p: 100% !important; }
+.trip .done.pressed .tick { transform: scale(1.18); }
+.trip { transition: transform 0.16s ease; }
+.trip:has(.pressed) { transform: scale(0.97); }
+@supports (view-transition-name: none) {
+  .trip, .trip-sheet { view-transition-name: trip; }
+  .trip-sheet { animation: none; }
+}
+::view-transition-group(trip) { animation-duration: 0.4s; animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1); overflow: clip; border-radius: 28px 28px 22px 22px; }
+/* Both stand on the box's lower edge, so the bar stays where the thumb left it while the sheet rises behind it. */
+::view-transition-old(trip), ::view-transition-new(trip) { inset-block: auto 0; }
+::view-transition-old(trip):only-child { animation: sink 0.3s ease-in both; }
+/* The shade behind the sheet has a name too: it is drawn over the rows that get names for the move, and fades. A name
+   that is new in a move is drawn last, so the sheet is lifted above the shade that comes with it. */
+.backdrop:has(+ .trip-sheet) { view-transition-name: trip-shade; }
+::view-transition-group(trip) { z-index: 1; }
+.rows-moving .items .remove { visibility: hidden; }
+@keyframes sink { to { transform: translateY(100%); } }
+.trip .lines { min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.trip .sub { font-size: 13px; font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 
 .toast {
   position: fixed;
@@ -640,7 +667,6 @@ nav.tabs svg { position: relative; }
 nav.tabs a:nth-child(1) svg { view-transition-name: tab-1; }
 nav.tabs a:nth-child(2) svg { view-transition-name: tab-2; }
 nav.tabs a:nth-child(3) svg { view-transition-name: tab-3; }
-nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 
 /* The plan */
 
@@ -659,14 +685,20 @@ a.thumb { position: relative; }
 .cover { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; place-items: center; background: var(--raised); color: var(--muted); }
 .cover > * { grid-area: 1 / 1; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
-/* A recipe without a photo gets one of six warm backgrounds, chosen by its name. */
-.cover[data-tone] { color: rgb(255 255 255 / 0.8); }
-.cover[data-tone="1"] { background: linear-gradient(135deg, #c9813a, #7a3f17); }
-.cover[data-tone="2"] { background: linear-gradient(135deg, #e2a72e, #b4471c); }
-.cover[data-tone="3"] { background: linear-gradient(135deg, #8c2f3c, #3d1420); }
-.cover[data-tone="4"] { background: linear-gradient(135deg, #d8503a, #8f2a1c); }
-.cover[data-tone="5"] { background: linear-gradient(135deg, #a5764a, #5a3a22); }
-.cover[data-tone="6"] { background: linear-gradient(135deg, #e4c26a, #a9782f); }
+/* A recipe without a photo gets one of six backgrounds, chosen by its name: shades around the accent, each a turn of
+   its hue (--th) at a lightness of its own (--tl). */
+.cover[data-tone] {
+  color: rgb(255 255 255 / 0.8);
+  background: linear-gradient(135deg,
+    oklch(from var(--accent) var(--tl) calc(c * 0.75) calc(h + var(--th))),
+    oklch(from var(--accent) calc(var(--tl) - 0.18) calc(c * 0.6) calc(h + var(--th) - 8)));
+}
+.cover[data-tone="1"] { --th: -36; --tl: 0.62; }
+.cover[data-tone="2"] { --th: -24; --tl: 0.72; }
+.cover[data-tone="3"] { --th: -12; --tl: 0.54; }
+.cover[data-tone="4"] { --th: 0; --tl: 0.64; }
+.cover[data-tone="5"] { --th: 10; --tl: 0.58; }
+.cover[data-tone="6"] { --th: 20; --tl: 0.68; }
 .week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .week li { position: relative; height: 64px; border-radius: 14px; border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .week li.today { border-color: var(--accent); }
@@ -690,7 +722,7 @@ a.thumb { position: relative; }
 .week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .screen.plan { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 /* A plan's row is pushed to the side as an item of the list is, and its list clips the Remove button that waits. */
-.plan .cards { overflow-x: clip; }
+:is(.plan, .history) .cards { overflow-x: clip; }
 li.entry { position: relative; touch-action: pan-y; transition: transform 0.2s ease-out; }
 li.entry a { -webkit-user-drag: none; }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
@@ -734,7 +766,6 @@ progress::-webkit-progress-bar { background: var(--strong-line); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 .pill.primary { background: var(--accent); color: var(--on-accent); }
-.history-list .row-field { min-height: 48px; }
 
 /* An entry of the plan */
 
@@ -812,7 +843,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .receipt-line.open .raw { font-size: 15px; color: var(--text); }
 .receipt-line .product-name { font-size: 17px; font-weight: 600; }
 .price-row .lines { padding: 6px 0; }
-.card.row.entry { padding: 10px 10px 10px 10px; }
+.card.row.entry:not(.by-recipe) { padding: 10px 10px 10px 10px; }
 .receipt-line .product-name.ignored { color: var(--muted); font-weight: 400; }
 .line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
 .receipt-line .picker { margin: 0 16px 12px; }
@@ -829,6 +860,12 @@ progress::-moz-progress-bar { background: var(--accent); }
 .swatch[data-swatch="blue"] { --swatch: #0a84ff; }
 .swatch[data-swatch="purple"] { --swatch: #bf5af2; }
 .row-field .swatch svg { color: #000; }
+/* The last swatch opens the phone's colour picker: every colour until one is chosen, then that one. */
+.swatch.own { position: relative; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
+.swatch.own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.swatch.own.on { --swatch: var(--accent); background: var(--swatch); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
+.swatch.own:not(.on) svg { display: none; }
+.row-field .swatch.own svg { color: var(--on-accent); }
 
 /* The settings' overview: the account, a row per part of the household, and this phone's look */
 
@@ -876,8 +913,6 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 .entry .actions .pill { min-height: 34px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; }
 .entry .actions .pill:not(.primary) { background: var(--raised); }
 
-.history-list .row-field { gap: 4px; padding-right: 4px; }
-.history-list .meta { margin-right: 6px; }
 
 /* The instance's pages, which the server renders without script: a link to a sheet's id opens it. */
 
@@ -921,10 +956,40 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .by-recipe .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
 .trip-sheet .card, .trip-sheet .button:not(.primary) { background: var(--raised); }
 .trip-sheet .pill { background: none; padding: 0 4px; align-self: center; }
-.trip-sheet .button { box-shadow: none; }
+.trip-sheet .button { box-shadow: none; flex-shrink: 0; }
 .trip-sheet .sheet-head .link { min-height: 44px; }
 .trip-sheet .buttons .button { flex: 1 1 0; min-width: 0; }
 .trip-sheet .buttons .primary { flex-grow: 2; }
 .trip-sheet .reading { position: relative; overflow: hidden; }
 .trip-sheet .reading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: var(--accent); animation: sweep 1s ease-in-out infinite alternate; }
 @keyframes sweep { to { left: 60%; } }
+
+/* The trip's sheet with its receipt: the rows scroll between the head and the button, and each row leads with a mark
+   for how sure its match is. */
+.trip-sheet { max-height: calc(100dvh - 24px - var(--kb, 0px)); }
+.trip-sheet .scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.trip-sheet h3 { margin: 4px 0 -4px; font-size: 13px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.trip-sheet .read { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--ok); white-space: nowrap; }
+.trip-sheet .paid { margin: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; font-variant-numeric: tabular-nums; }
+.trip-sheet .paid span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.trip-sheet .paid span + span { align-items: flex-end; padding-bottom: 3px; }
+.trip-sheet .paid b { font-size: 17px; font-weight: 500; color: var(--soft); }
+.trip-sheet .paid span:first-child b { font-size: 34px; font-weight: 700; line-height: 1.1; color: var(--text); }
+.trip-sheet .line-head { padding: 8px 14px; color: inherit; }
+.trip-sheet .line-head .ok { color: var(--ok); }
+.trip-sheet .tight .line-head { min-height: 36px; padding-block: 4px; }
+.trip-sheet .tight .product-name { font-size: 16px; }
+.trip-sheet .mark { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--accent-ink); }
+.trip-sheet .mark.none { border: 0; color: var(--muted); font-size: 17px; }
+.trip-sheet .mark.warn, .trip-sheet .raw.warn, .trip-sheet .sub.warn { color: var(--danger); }
+.trip-sheet .raw.ask { color: var(--accent-ink); }
+.trip-sheet .raw:is(.ask, .warn, .plain) { font-family: inherit; font-size: 13px; }
+.trip-sheet .total { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.trip-sheet .was { font-size: 12px; color: var(--info); }
+.trip-sheet .says { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.trip-sheet .says .what { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 22px; font-weight: 700; }
+.trip-sheet .says .meta { font-size: 17px; font-weight: 400; }
+.trip-sheet .picker { margin: 0; }
+.trip-sheet .picker-results .chip:not(.dashed-text) { background: var(--raised); }
+.trip-sheet .sheet-head .link { display: inline-flex; align-items: center; gap: 4px; }
+.trip-sheet button.row { border: 0; color: inherit; }

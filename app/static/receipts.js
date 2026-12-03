@@ -1,7 +1,7 @@
 // Receipts: the PDF from the Migros, Coop or Kaufland app, read on the server, and confirmed here line by line. The
 // prices go into the store's prices, and each confirmed line is remembered for the next receipt.
 
-import { day, formatAmount, h, icon, money, nav, t, tn, toast } from './ui.js';
+import { day, formatAmount, h, icon, money, t, tn, toast } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { productPicker } from './picker.js';
 import { dayTile } from './plan.js';
@@ -23,6 +23,33 @@ export async function importReceipts(files) {
   }
   if (ids.length) await sync();
   return ids;
+}
+
+// setReceiptLine says which product line i of a receipt means, or that it is ignored.
+export function setReceiptLine(r, i, fields) {
+  change({ entity: 'receipts', entity_id: r.id, fields: { lines: r.lines.map((l, j) => (j === i ? { ...l, ...fields } : l)) } });
+}
+
+// receiptChanges are the changes that close a receipt: the prices of its matched lines for its store, each line's match
+// to remember, and its state. saved is how many prices that is.
+export function receiptChanges(r) {
+  const products = new Map(state.data.products.map((p) => [p.id, p]));
+  const changes = [];
+  let saved = 0;
+  for (const l of r.lines) {
+    const product = l.product_id && products.get(l.product_id);
+    if (product && !l.ignored && l.quantity > 0) {
+      const per = l.weighed ? { price: l.total, package_amount: l.quantity, package_unit: 'kg' }
+        : { price: Math.round((l.total / l.quantity) * 100) / 100, package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
+      changes.push({ entity: 'prices', entity_id: crypto.randomUUID(), fields: { product_id: product.id, store_id: r.store_id, source: 'receipt', at: r.at, ...per } });
+      saved++;
+    }
+    if ((product || l.ignored) && l.by !== 'memory') {
+      changes.push({ entity: 'receipt_matches', entity_id: crypto.randomUUID(), fields: { text: l.text.toLowerCase(), product_id: l.ignored ? null : product.id } });
+    }
+  }
+  changes.push({ entity: 'receipts', entity_id: r.id, fields: { state: 'done' } });
+  return { changes, saved };
 }
 
 export function receiptsScreen() {
@@ -50,7 +77,7 @@ export function receiptsScreen() {
     },
   });
   return h('div', { class: 'screen receipts' },
-    nav('receipts', state.household),
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title'))),
     h('h1', {}, t('receipts.title')),
     h('label', { class: 'row dashed', for: 'receipt-file' },
       h('span', { class: 'round small accent' }, icon('plus', 20)),
@@ -72,7 +99,7 @@ export function receiptScreen(id, kept) {
   const products = new Map(state.data.products.map((p) => [p.id, p]));
   const store = state.data.stores.find((s) => s.id === r.store_id);
   const done = r.state === 'done';
-  const setLine = (i, fields) => change({ entity: 'receipts', entity_id: r.id, fields: { lines: r.lines.map((l, j) => (j === i ? { ...l, ...fields } : l)) } });
+  const setLine = (i, fields) => setReceiptLine(r, i, fields);
   const tripItems = state.data.trips
     .filter((tr) => tr.store_id === r.store_id && tr.at.slice(0, 10) === r.at.slice(0, 10))
     .flatMap((tr) => tr.items).length;
@@ -105,23 +132,8 @@ export function receiptScreen(id, kept) {
   };
   const list = (title, rows) => rows.length > 0 && h('section', {}, title && h('h2', {}, title), h('ul', { class: 'card receipt-lines' }, rows.map(line)));
 
-  // apply records the prices of the matched lines for the store, remembers each line's match, and closes the receipt.
   const apply = () => {
-    const changes = [];
-    let saved = 0;
-    for (const l of r.lines) {
-      const product = l.product_id && products.get(l.product_id);
-      if (product && !l.ignored && l.quantity > 0) {
-        const per = l.weighed ? { price: l.total, package_amount: l.quantity, package_unit: 'kg' }
-          : { price: Math.round((l.total / l.quantity) * 100) / 100, package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
-        changes.push({ entity: 'prices', entity_id: crypto.randomUUID(), fields: { product_id: product.id, store_id: store.id, source: 'receipt', at: r.at, ...per } });
-        saved++;
-      }
-      if ((product || l.ignored) && l.by !== 'memory') {
-        changes.push({ entity: 'receipt_matches', entity_id: crypto.randomUUID(), fields: { text: l.text.toLowerCase(), product_id: l.ignored ? null : product.id } });
-      }
-    }
-    changes.push({ entity: 'receipts', entity_id: r.id, fields: { state: 'done' } });
+    const { changes, saved } = receiptChanges(r);
     change(...changes);
     toast(tn('receipts.saved', saved, { store: store.name }));
     location.hash = '#/receipts';

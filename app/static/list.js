@@ -2,11 +2,12 @@
 
 import { composer } from './add.js';
 import { itemSheet } from './item.js';
-import { doneShopping, groups, isChecked, prices } from './model.js';
-import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn } from './ui.js';
-import { change, held, RECENT_MS, render, setView, state, store, undoable } from './state.js';
+import { addToList, doneShopping, groups, isChecked, prices } from './model.js';
+import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
+import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 import { thumb } from './plan.js';
-import { importReceipts } from './receipts.js';
+import { importReceipts, receiptChanges, setReceiptLine } from './receipts.js';
+import { productPicker } from './picker.js';
 
 export function listScreen(arg, kept) {
   const view = store();
@@ -15,6 +16,7 @@ export function listScreen(arg, kept) {
   const checked = visible.filter((e) => isChecked(e.item));
   const pricing = prices(state.data, state.household.currency);
   const sum = pricing.total(visible, view);
+  const running = pricing.total(checked, view);
   const shown = visible.find((e) => e.item.id === kept.item);
 
   return h('div', { class: 'screen list' },
@@ -34,7 +36,6 @@ export function listScreen(arg, kept) {
     gs.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name),
       h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view, kept))))),
     visible.length > 0 && h('div', { class: 'totals' },
-      h('progress', { value: checked.length, max: visible.length, 'aria-label': tn('list.bought', checked.length) }),
       h('p', { class: 'total' },
         h('span', {}, t('list.total'), h('span', { class: 'sub' }, ` · ${tn('list.open', visible.length - checked.length)}`)),
         sum.total > 0 && h('span', {}, money(sum.total, sum.currency))),
@@ -44,10 +45,13 @@ export function listScreen(arg, kept) {
           ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
           : t('list.vat_ok')),
       ]),
-    h('div', { class: 'bottombar' }, checked.length > 0
+    // While the trip's sheet shows there is no bar: the bar has grown into the sheet.
+    h('div', { class: 'bottombar' }, trip ? null : checked.length > 0
       ? h('div', { class: 'trip' },
-        h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked, pricing) },
-          h('span', { class: 'tick' }, icon('check', 18)), `${t('list.done_label')} · ${checked.length}`),
+        h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: (e) => press(e.currentTarget, () => done(view, checked, pricing)) },
+          h('span', { class: 'ring', style: `--p: ${checked.length / visible.length * 100}%` }, h('span', { class: 'tick' }, icon('check', 16))),
+          h('span', { class: 'lines' }, t('list.done_label'),
+            h('span', { class: 'sub' }, [t('list.progress', { n: checked.length, of: visible.length }), running.total > 0 && money(running.total, running.currency)].filter(Boolean).join(' · ')))),
         addButton(kept))
       : addButton(kept)),
     composer(kept),
@@ -179,80 +183,274 @@ function price(s) {
       : h('span', { class: 'unit' }, s.from ? `${s.from.name} · ${perUnit(s.unit, s.per)}` : perUnit(s.unit, s.per)));
 }
 
-// The trip just ended, while its sheet shows: what it was, and its changes, which wait on the phone.
+// The trip about to end, while its sheet shows: what was taken, the changes that end it, and, once a receipt is added,
+// what its user says about the lines and items that are unclear.
 let trip = null;
-// ponytail: a sheet left open this long sends the trip, and it can't be undone any more; the sheet then drops Undo.
-const TRIP_MS = 10 * 60 * 1000;
 
-// done ends the trip: the checked items leave the list, and a sheet says what the trip was until it is closed.
+// moved shows a change of the trip's sheet as a move: the bar grows into the sheet, and the sheet sinks back into the
+// bar or out of the screen. The names the two share in the style sheet make the browser draw it.
+const moved = (update) => {
+  if (!document.startViewTransition || !motion(1)) return update();
+  document.startViewTransition(update).ready.catch(() => {});
+};
+
+// rowsMoved is moved for a change that takes rows off the list: the rows in sight get names of their own for the move,
+// so that those that stay slide into the gaps of those that leave. The names are given before the move and again once
+// the list is drawn anew, which drops them, and taken away after it; the Remove buttons beside the rows hide meanwhile.
+function rowsMoved(update) {
+  if (!document.startViewTransition || !motion(1)) return update();
+  const rows = (kept) => [...document.querySelectorAll('.items li')].filter((li) => {
+    const box = li.getBoundingClientRect();
+    return kept ? kept.has(li.dataset.id) : box.top >= top && box.bottom <= innerHeight;
+  });
+  const name = (list) => list.map((li) => {
+    li.style.viewTransitionName = `row-${li.dataset.id}`;
+    return li.dataset.id;
+  });
+  const top = document.querySelector('.topbar').getBoundingClientRect().bottom;
+  document.documentElement.classList.add('rows-moving');
+  const kept = new Set(name(rows()));
+  const move = document.startViewTransition(() => {
+    update();
+    name(rows(kept));
+  });
+  move.ready.catch(() => {});
+  move.finished.finally(() => {
+    document.documentElement.classList.remove('rows-moving');
+    for (const li of document.querySelectorAll('.items li')) li.style.viewTransitionName = '';
+  });
+}
+
+// press closes the ring and lifts the tick of the button pressed, and then runs what the press is for.
+function press(button, run) {
+  if (button.classList.contains('pressed')) return;
+  button.classList.add('pressed');
+  setTimeout(run, motion(260));
+}
+
+// done shows what the trip was in a sheet; the checked items stay crossed out on the list until the sheet ends the trip.
 function done(view, taken, pricing) {
   const changes = doneShopping(state.data, view, state.household.currency);
-  const summary = {
+  const next = {
     store: view?.name,
-    n: taken.length,
-    sum: pricing.total(taken, view),
-    open: taken.filter((e) => !pricing.shown(e.item, e.product, view)).map((e) => e.product.name),
+    taken: taken.map((e) => ({ ...e, shown: pricing.shown(e.item, e.product, view) })),
     ready: changes.filter((c) => c.entity === 'plan_entries').map((c) => {
       const entry = state.data.plan_entries.find((e) => e.id === c.entity_id);
       return { entry, recipe: state.data.recipes.find((r) => r.id === entry.recipe_id) };
     }),
+    changes,
+    missing: {},
+    picks: {},
   };
-  trip = { ...summary, ...held(TRIP_MS, ...changes) };
-  render();
+  moved(() => {
+    trip = next;
+    render();
+  });
 }
 
-// tripSheet says what the trip was: how much was bought for what, the recipes it made ready, and what has no price
-// yet, which a receipt brings. A receipt added here sends the trip, which the server matches it with, and opens to be
-// confirmed; done without one sends the trip too; Undo, or a tap beside the sheet, puts everything back on the list.
+const marks = {
+  ok: () => {
+    const svg = icon('check', 20);
+    svg.classList.add('ok');
+    return svg;
+  },
+  ask: () => h('span', { class: 'mark', 'aria-hidden': 'true' }, '?'),
+  warn: () => h('span', { class: 'mark warn', 'aria-hidden': 'true' }, '!'),
+  none: () => h('span', { class: 'mark none', 'aria-hidden': 'true' }, '–'),
+};
+
+// tripRow is a row of the sheet: a mark for how sure it is, a name over a line about it, and what it costs.
+function tripRow({ kind, name, sub, tone = '', amount, was, onclick }) {
+  return h('li', { class: 'receipt-line' }, h(onclick ? 'button' : 'div', { class: 'line-head', onclick },
+    kind && marks[kind](),
+    h('span', { class: 'lines' }, h('span', { class: kind === 'none' ? 'product-name ignored' : 'product-name' }, name), sub && h('span', { class: `raw ${tone}` }, sub)),
+    amount && h('span', { class: 'total' }, amount, was && h('span', { class: 'was' }, was))));
+}
+
+// matched sets a receipt's lines against the trip: the items taken at its store with the line that names each, the
+// other lines, and what is unclear, the lines without a product and the items without a line nothing was said about.
+function matched(r) {
+  const products = new Map(state.data.products.map((p) => [p.id, p]));
+  const lines = r.lines.map((l, i) => ({ l, i, product: l.product_id && products.get(l.product_id) }));
+  const mine = trip.taken.filter((e) => !e.item.checked_store_id || e.item.checked_store_id === r.store_id)
+    .map((e) => ({ ...e, line: lines.find((x) => x.product?.id === e.product.id && !x.l.ignored) }));
+  const used = new Set(mine.map((m) => m.line?.i));
+  const unclear = [
+    ...lines.filter((x) => !x.product && !x.l.ignored).map((x) => ({ line: x.i })),
+    ...mine.filter((m) => !m.line && !trip.missing[m.product.id]).map((m) => ({ missing: m.product.id })),
+  ];
+  return { lines, mine, others: lines.filter((x) => !used.has(x.i)), unclear };
+}
+
+// tripSheet says what the trip was: what was bought, the recipes it made ready, and what has no price yet, which a
+// receipt brings. A receipt added here sends the trip, which the server matches it with, and is confirmed in the
+// sheet; done without one sends the trip too; Keep shopping, or a tap beside the sheet, leaves the list as it was.
 function tripSheet() {
   const title = trip.store ? t('trip.title', { store: trip.store }) : t('trip.title_plain');
+  // The changes are made once: after a receipt that could not be read, the sheet is still open with nothing left to make.
+  const end = () => {
+    if (!trip.changes.length) return;
+    trip.sent = trip.changes.splice(0);
+    change(...trip.sent);
+  };
+  const leave = () => moved(() => {
+    trip = null;
+    render();
+  });
   const close = () => {
-    trip.release();
-    trip = null;
-    render();
+    if (trip.changes.length) toast(`${t('trip.saved')} · ${tn('list.bought', trip.taken.length)}`);
+    rowsMoved(() => {
+      end();
+      trip = null;
+      render();
+    });
   };
-  const undo = () => {
-    trip.undo();
-    trip = null;
-    render();
-  };
+  const receipt = trip.receipt && state.data.receipts.find((r) => r.id === trip.receipt);
+  if (receipt) return [h('div', { class: 'backdrop', onclick: leave }), receiptSheet(receipt, title, leave)];
+
   const input = h('input', {
     type: 'file', accept: 'application/pdf,.pdf', class: 'hidden-file', id: 'trip-receipt',
     onchange: async (e) => {
       const files = [...e.target.files];
       if (!files.length) return;
-      trip.release();
+      end();
       trip.reading = true;
       render();
       const [id] = await importReceipts(files);
-      if (id) {
+      trip.reading = false;
+      // A receipt of a chain no store is named after needs its store chosen, which its own page asks for.
+      if (id && !state.data.receipts.find((r) => r.id === id)?.store_id) {
         trip = null;
         location.hash = `#/receipt/${id}`;
-      } else {
-        trip.reading = false;
-        render();
+        return;
       }
+      trip.receipt = id;
+      render();
     },
   });
+  const open = trip.taken.filter((e) => !e.shown).map((e) => e.product.name);
   return [
-    h('div', { class: 'backdrop', onclick: () => trip.reading || (trip.waiting() ? undo() : close()) }),
+    h('div', { class: 'backdrop', onclick: () => trip.reading || (trip.changes.length ? leave() : close()) }),
     h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title },
-      h('div', { class: 'sheet-head' }, h('h2', {}, title), !trip.reading && trip.waiting() && h('button', { class: 'link', onclick: undo }, t('action.undo'))),
-      h('div', { class: 'row card' },
-        h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('list.bought', trip.n))),
-        trip.sum.total > 0 && h('span', { class: 'meta' }, t('cost.about', { amount: money(trip.sum.total, trip.sum.currency) }))),
-      trip.ready.map(({ entry, recipe }) => h('div', { class: 'row card' },
-        h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
-        h('span', { class: 'lines' }, h('span', { class: 'name' }, recipe?.name ?? entry.text ?? entry.url), h('span', { class: 'sub' }, t('trip.ready'))))),
+      h('div', { class: 'sheet-head' }, h('h2', {}, title), !trip.reading && trip.changes.length > 0 && h('button', { class: 'link', onclick: leave }, t('trip.keep'))),
+      h('div', { class: 'scroll' },
+        h('ul', { class: 'card receipt-lines tight' }, trip.taken.map(({ product, shown }) => tripRow({
+          name: product.name, amount: shown && money(shown.cost, shown.currency),
+        }))),
+        trip.ready.map(({ entry, recipe }) => h('div', { class: 'row card' },
+          h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
+          h('span', { class: 'lines' }, h('span', { class: 'name' }, recipe?.name ?? entry.text ?? entry.url), h('span', { class: 'sub' }, t('trip.ready')))))),
       trip.reading
         ? h('div', { class: 'row card reading', role: 'status' }, icon('receipt', 24), h('span', { class: 'name' }, t('trip.reading')))
         : [
-          trip.open.length > 0 && h('label', { class: 'row dashed', for: 'trip-receipt' },
-            h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', trip.open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: trip.open.join(', ') })))),
+          open.length > 0 && h('label', { class: 'row dashed', for: 'trip-receipt' },
+            h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: open.join(', ') })))),
           h('div', { class: 'buttons' },
-            h('button', { class: 'button', onclick: close }, t('action.done')),
+            h('button', { class: 'button', onclick: close }, t('trip.finish')),
             h('label', { class: 'button primary', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
         ],
       input),
   ];
+}
+
+// receiptSheet is the trip's sheet once its receipt is read: what was paid, the trip's items with the line that names
+// each, and the receipt's other lines. What is unclear is asked one at a time, a line's product or what became of an
+// item the receipt does not have; then the prices are saved, as on the receipt's own page, and the trip is finished.
+function receiptSheet(r, title, leave) {
+  const { lines, mine, others, unclear } = matched(r);
+  const store = state.data.stores.find((s) => s.id === r.store_id);
+  const cash = (amount) => money(amount, r.currency);
+  const next = () => {
+    trip.check = matched(state.data.receipts.find((x) => x.id === r.id)).unclear[0] ?? null;
+    render();
+  };
+  const dialog = (...children) => h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title }, children);
+  const checkHead = () => h('div', { class: 'sheet-head' },
+    h('button', { class: 'link', onclick: () => { trip.check = null; render(); } }, icon('back', 18), t('trip.back')),
+    unclear.length > 0 && h('span', { class: 'meta' }, t('trip.to_check', { n: unclear.length })));
+
+  if (trip.check?.line != null) {
+    const { l, i } = lines[trip.check.line];
+    return dialog(checkHead(),
+      h('p', { class: 'says' }, h('span', { class: 'sub' }, t('trip.says')), h('span', { class: 'what' }, h('span', {}, l.text), h('span', { class: 'meta' }, cash(l.total)))),
+      productPicker({
+        kept: trip.picks[i] ??= {},
+        name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),
+        noneLabel: t('receipts.ignore'),
+        onChoose: (p) => {
+          setReceiptLine(r, i, p ? { product_id: p.id, by: 'member', ignored: false } : { product_id: null, by: 'member', ignored: true });
+          next();
+        },
+      }));
+  }
+
+  if (trip.check?.missing) {
+    const m = mine.find((x) => x.product.id === trip.check.missing);
+    const say = (what) => () => {
+      trip.missing[m.product.id] = what;
+      next();
+    };
+    return dialog(checkHead(),
+      h('p', { class: 'says' }, h('span', { class: 'sub warn' }, t('trip.missing')),
+        h('span', { class: 'what' }, h('span', {}, m.product.name), m.shown && h('span', { class: 'meta' }, t('cost.about', { amount: money(m.shown.cost, m.shown.currency) })))),
+      h('button', { class: 'row card', onclick: say('back') }, h('span', { class: 'lines' }, h('span', { class: 'name' }, t('trip.put_back')), h('span', { class: 'sub' }, t('trip.put_back_sub')))),
+      h('button', { class: 'row card', onclick: say('bought') }, h('span', { class: 'lines' }, h('span', { class: 'name' }, t('trip.bought_anyway')), h('span', { class: 'sub' }, t('trip.bought_anyway_sub')))));
+  }
+
+  const { changes, saved } = receiptChanges(r);
+  // save closes the receipt and puts back on the list what was checked off but not bought, which leaves its trip.
+  const save = () => {
+    const back = mine.filter((m) => !m.line && trip.missing[m.product.id] === 'back');
+    const ids = new Set(back.map((m) => m.product.id));
+    for (const c of trip.sent ?? []) {
+      if (c.entity === 'trips' && c.fields.items.some((i) => ids.has(i.product_id))) {
+        changes.push({ entity: 'trips', entity_id: c.entity_id, fields: { items: c.fields.items.filter((i) => !ids.has(i.product_id)) } });
+      }
+    }
+    // ponytail: a recipe this made ready stays ready; set its plan entry back to planned if that misleads.
+    for (const { item, product } of back) {
+      const again = addToList(state.data, product, item);
+      if (item.plan?.length) again.fields.plan = item.plan;
+      changes.push(again);
+    }
+    change(...changes);
+    toast(tn('receipts.saved', saved, { store: store.name }));
+    leave();
+  };
+  const lineRow = ({ l, i, product }, was) => tripRow({
+    kind: product ? 'ok' : l.ignored ? 'none' : 'ask',
+    name: product?.name ?? (l.ignored ? t('receipts.ignored_line') : l.text),
+    sub: product || l.ignored ? [l.text, l.by && t(`receipts.by.${l.by}`)].filter(Boolean).join(' · ') : t('trip.which'),
+    tone: product || l.ignored ? '' : 'ask',
+    amount: cash(l.total),
+    was,
+    onclick: () => { trip.check = { line: i }; render(); },
+  });
+  // changed tells whether a counted line's price for one differs from the price the list showed.
+  const changed = ({ shown, line: { l } }) => shown && !l.weighed && l.quantity > 0 && Math.abs(shown.price - l.total / l.quantity) >= 0.005;
+  const found = mine.filter((m) => m.line);
+  return dialog(
+    h('div', { class: 'sheet-head' }, h('h2', {}, title), h('span', { class: 'read' }, icon('check', 16), t('trip.read'))),
+    h('p', { class: 'paid' },
+      h('span', {}, t('trip.paid'), h('b', {}, cash(r.total))),
+      found.length > 0 && h('span', {}, t('trip.of_list'), h('b', {}, cash(found.reduce((sum, m) => sum + m.line.l.total, 0))))),
+    h('div', { class: 'scroll' },
+      mine.length > 0 && [
+        h('h3', {}, t('trip.from_list', { found: found.length, n: mine.length })),
+        h('ul', { class: 'card receipt-lines' }, mine.map((m) => (m.line
+          ? lineRow(m.line, changed(m) && t('trip.was', { amount: money(m.shown.price, m.shown.currency) }))
+          : tripRow({
+            kind: trip.missing[m.product.id] ? 'none' : 'warn',
+            name: m.product.name,
+            sub: t(trip.missing[m.product.id] ? `trip.missing_${trip.missing[m.product.id]}` : 'trip.missing'),
+            tone: trip.missing[m.product.id] ? '' : 'warn',
+            onclick: () => { trip.check = { missing: m.product.id }; render(); },
+          })))),
+      ],
+      others.length > 0 && [
+        h('h3', {}, t('trip.also', { n: others.length })),
+        h('ul', { class: 'card receipt-lines' }, others.map((x) => lineRow(x))),
+      ]),
+    h('button', { class: 'button primary', onclick: unclear.length ? () => { trip.check = unclear[0]; render(); } : save },
+      unclear.length ? tn('trip.check', unclear.length) : tn('trip.save', saved)));
 }

@@ -27,7 +27,7 @@ test('a store shows its aisles in order and done shopping takes what was checked
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
   // The sheet says what the trip was, and closes with Done.
   const trip = page.getByRole('dialog', { name: 'Einkauf bei Coop' });
-  await expect(trip).toContainText('2 gekauft');
+  await expect(trip).toContainText('Zwiebeln rot');
   await trip.getByRole('button', { name: 'Fertig' }).click();
   await expect(trip).toHaveCount(0);
   await expect(item(page, 'Zwiebeln rot')).toHaveCount(0);
@@ -158,12 +158,12 @@ test('categories are ordered, renamed and marked as usually at home on one page'
 test('done shopping and a removed item are taken back from the toast', async ({ page }) => {
   await page.getByRole('button', { name: 'Abhaken: Teelichter' }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(item(page, 'Teelichter')).toHaveCount(0);
-  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Weiter einkaufen' }).click();
   await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
   // A tap beside the sheet takes the trip back too.
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(item(page, 'Teelichter')).toHaveCount(0);
+  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
   await page.locator('.backdrop').click({ position: { x: 10, y: 10 } });
   await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
 
@@ -243,7 +243,7 @@ test('an instance admin in no household finds the instance page', async ({ page 
 
 test('the gear opens the settings, which lead to the households', async ({ page }) => {
   await expect(page.locator('.household-name')).toHaveText('Muster');
-  expect(await page.locator('nav.tabs a').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label')))).toEqual(['Belege', 'Rezepte', 'Plan', 'Einkaufsliste']);
+  expect(await page.locator('nav.tabs a').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label')))).toEqual(['Rezepte', 'Plan', 'Einkaufsliste']);
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('link', { name: /^Haushalte/ }).click();
   await expect(page.getByRole('heading', { name: 'Haushalte' })).toBeVisible();
@@ -267,4 +267,8 @@ test('the appearance and the accent are chosen per phone and kept', async ({ pag
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'blue');
+  await page.getByLabel('Eigene Farbe').fill('#0b6e4f');
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'custom');
+  await expect(page.locator('html')).toHaveCSS('--accent', '#0b6e4f');
+  await expect(page.locator('html')).toHaveCSS('--on-accent', '#fff');
 });

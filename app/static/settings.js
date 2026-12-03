@@ -37,6 +37,7 @@ function overview() {
     h('span', { class: 'lines' }, h('span', { class: 'name' }, title), sub && h('span', { class: 'sub' }, sub)),
     icon('chevron', 16)));
   const staples = state.data.categories.filter((c) => c.staple).map((c) => c.name);
+  const review = state.data.receipts.filter((r) => r.state === 'review').length;
   return h('div', { class: 'screen settings' },
     nav('settings', state.household),
     h('h1', {}, t('settings.title')),
@@ -56,6 +57,7 @@ function overview() {
         row('#/settings/products', 'list', t('products.title'), tn('products.count', state.data.products.length)),
         row('#/settings/recipes', 'book', t('recipes.title'),
           [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
+        row('#/receipts', 'receipt', t('receipts.title'), review > 0 ? `${t('receipts.to_review')}: ${review}` : t('receipts.import_hint')),
         row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
         state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))),
     h('section', {},
@@ -329,6 +331,9 @@ function membersSection(admin) {
 // The accents a phone can choose; app.css has their shades.
 const accents = ['yellow', 'orange', 'blue', 'purple'];
 
+// own is the colour this phone chose as its accent, if it is not one of the accents.
+const own = () => (/^#[0-9a-f]{6}$/i.test(localStorage.getItem('accent')) ? localStorage.getItem('accent') : null);
+
 // setLook keeps the phone's theme, accent or hand, which theme.js applies.
 function setLook(key, value) {
   localStorage.setItem(key, value);
@@ -357,9 +362,15 @@ function look() {
       h('div', { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'accent' }, accents.map((name) => h('button', {
         class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`),
         // A phone set to an accent that is gone shows yellow, as app.css does.
-        'aria-checked': String(name === (accents.includes(localStorage.getItem('accent')) ? localStorage.getItem('accent') : 'yellow')),
+        'aria-checked': String(!own() && name === (accents.includes(localStorage.getItem('accent')) ? localStorage.getItem('accent') : 'yellow')),
         onclick: () => { setLook('accent', name); render(); },
-      }, icon('check', 18))))),
+      }, icon('check', 18))),
+      // While the picker is open the colour follows it; the row is drawn again only once it closes, which would close it.
+      h('label', { class: own() ? 'swatch own on' : 'swatch own' }, icon('check', 18), h('input', {
+        type: 'color', 'aria-label': t('accent.own'), value: own() ?? '#ffd60a',
+        oninput: (e) => { setLook('accent', e.target.value); e.target.parentElement.classList.add('on'); },
+        onchange: render,
+      })))),
     h('li', { class: 'row-field switch' }, h('label', { class: 'grow', for: 'hand' }, t('field.left_handed')),
       h('input', { id: 'hand', type: 'checkbox', role: 'switch', checked: localStorage.getItem('hand') === 'left', onchange: (e) => setLook('hand', e.target.checked ? 'left' : 'right') })),
   ];

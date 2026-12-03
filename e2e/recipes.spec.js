@@ -241,10 +241,10 @@ test.describe(() => {
 
 test('a plan entry shows its one next step: an idea is planned, a planned one waits', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  // Nothing is ready, so nothing is cooked from the plan, and a note has no ingredients to put on the list.
+  // Nothing is ready, so nothing is cooked from the plan; a note has no ingredients to put on the list, and is said to be ready.
   await expect(page.getByRole('button', { name: /^Gekocht:/ })).toHaveCount(0);
   await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.actions > *')).toHaveCount(0);
-  await expect(page.locator('.entry', { hasText: 'Das Curry' }).locator('.actions > *')).toHaveCount(0);
+  await expect(page.locator('.entry', { hasText: 'Das Curry' }).locator('.actions > *')).toHaveText(['Bereit']);
   await page.getByRole('link', { name: 'Auf die Liste: Coq au Vin' }).click();
   await expect(page.getByRole('heading', { name: 'Coq au Vin' })).toBeVisible();
 
@@ -262,6 +262,13 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
   await page.goto('/#/plan');
   await expect(page.locator('.entry', { hasText: 'Kartoffelgratin' })).toBeVisible();
   await page.goto('/#/history');
+  const row = page.locator('.history-list li', { hasText: 'Beef Stroganoff' });
+  await row.hover();
+  const box = await row.boundingBox();
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 150, box.y + box.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(row).toHaveClass(/open/);
   await page.getByRole('button', { name: 'Aus dem Verlauf entfernen: Beef Stroganoff' }).click();
   await expect(page.locator('.history-list li', { hasText: 'Beef Stroganoff' })).toHaveCount(0);
   await page.reload();
@@ -270,7 +277,7 @@ test('a cooked meal is planned again or taken out of the history', async ({ page
 
 test('the history shows by recipe what was not cooked in a while and what most often', async ({ page }) => {
   await page.goto('/#/history');
-  await page.getByRole('button', { name: 'Nach Rezept' }).click();
+  await page.getByRole('button', { name: 'Am häufigsten' }).click();
   const long = page.locator('section', { hasText: 'Lange nicht mehr' });
   await expect(long.locator('li')).toHaveText([/Flammkuchen.*2× · zuletzt vor 4 Wochen/]);
   const often = page.locator('section', { hasText: 'Am häufigsten' }).locator('li', { hasText: 'Kartoffelgratin' });
