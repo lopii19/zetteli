@@ -920,7 +920,9 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .trip-sheet .card, .trip-sheet .button:not(.primary) { background: var(--raised); }
 .trip-sheet .pill { background: none; padding: 0 4px; align-self: center; }
 .trip-sheet .button { box-shadow: none; }
-.trip-sheet .link { align-self: center; }
+.trip-sheet .sheet-head .link { min-height: 44px; }
+.trip-sheet .buttons .button { flex: 1 1 0; min-width: 0; }
+.trip-sheet .buttons .primary { flex-grow: 2; }
 .trip-sheet .reading { position: relative; overflow: hidden; }
 .trip-sheet .reading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: var(--accent); animation: sweep 1s ease-in-out infinite alternate; }
 @keyframes sweep { to { left: 60%; } }

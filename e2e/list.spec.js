@@ -161,6 +161,11 @@ test('done shopping and a removed item are taken back from the toast', async ({ 
   await expect(item(page, 'Teelichter')).toHaveCount(0);
   await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Rückgängig' }).click();
   await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+  // A tap beside the sheet takes the trip back too.
+  await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  await expect(item(page, 'Teelichter')).toHaveCount(0);
+  await page.locator('.backdrop').click({ position: { x: 10, y: 10 } });
+  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
 
   await item(page, 'Teelichter').locator('.label').click();
   await page.getByRole('dialog', { name: 'Teelichter' }).getByRole('button', { name: 'Von der Liste entfernen' }).click();

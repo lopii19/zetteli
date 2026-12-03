@@ -203,11 +203,16 @@ function done(view, taken, pricing) {
 
 // tripSheet says what the trip was: how much was bought for what, the recipes it made ready, and what has no price
 // yet, which a receipt brings. A receipt added here sends the trip, which the server matches it with, and opens to be
-// confirmed; done without one sends the trip too; Undo puts everything back on the list.
+// confirmed; done without one sends the trip too; Undo, or a tap beside the sheet, puts everything back on the list.
 function tripSheet() {
   const title = trip.store ? t('trip.title', { store: trip.store }) : t('trip.title_plain');
   const close = () => {
     trip.release();
+    trip = null;
+    render();
+  };
+  const undo = () => {
+    trip.undo();
     trip = null;
     render();
   };
@@ -230,11 +235,11 @@ function tripSheet() {
     },
   });
   return [
-    h('div', { class: 'backdrop', onclick: () => trip.reading || close() }),
+    h('div', { class: 'backdrop', onclick: () => trip.reading || (trip.waiting() ? undo() : close()) }),
     h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title },
-      h('h2', {}, title),
+      h('div', { class: 'sheet-head' }, h('h2', {}, title), !trip.reading && trip.waiting() && h('button', { class: 'link', onclick: undo }, t('action.undo'))),
       h('div', { class: 'row card' },
-        h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('list.bought', trip.n)), h('span', { class: 'sub' }, t('trip.priced', { n: trip.n - trip.open.length }))),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('list.bought', trip.n))),
         trip.sum.total > 0 && h('span', { class: 'meta' }, t('cost.about', { amount: money(trip.sum.total, trip.sum.currency) }))),
       trip.ready.map(({ entry, recipe }) => h('div', { class: 'row card' },
         h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
@@ -245,9 +250,8 @@ function tripSheet() {
           trip.open.length > 0 && h('label', { class: 'row dashed', for: 'trip-receipt' },
             h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', trip.open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: trip.open.join(', ') })))),
           h('div', { class: 'buttons' },
-            trip.waiting() && h('button', { class: 'button', onclick: () => { trip.undo(); trip = null; render(); } }, t('action.undo')),
-            h('label', { class: 'button primary grow', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
-          h('button', { class: 'link', onclick: close }, t('trip.done_plain')),
+            h('button', { class: 'button', onclick: close }, t('action.done')),
+            h('label', { class: 'button primary', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
         ],
       input),
   ];

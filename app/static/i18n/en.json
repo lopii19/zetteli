@@ -428,11 +428,9 @@
   "plan.plan_short": "Plan",
   "trip.title": "Trip to {store}",
   "trip.title_plain": "Trip",
-  "trip.priced": "{n} with a price",
   "trip.ready": "all bought · ready to cook",
   "trip.open": "{n} without a price",
   "trip.open_sub": "{names} · the receipt brings the prices",
   "trip.receipt": "Add receipt",
-  "trip.done_plain": "Done without receipt",
   "trip.reading": "Reading the receipt…"
 }
