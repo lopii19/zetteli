@@ -532,6 +532,7 @@ dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-r
 .preview .found { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
 .preview .name { font-size: 15px; line-height: 1.25; }
 .preview + .hint { margin-top: 8px; }
+.preview input.name { width: 100%; height: 36px; padding: 0 10px; background: var(--card); font-size: 15px; }
 
 /* Server-rendered pages: sign-in, password and the instance */
 
@@ -645,8 +646,9 @@ nav.tabs a:nth-child(4) svg { view-transition-name: tab-4; }
 /* A picture that opens its recipe's page says so in its corner. */
 a.thumb { position: relative; }
 .thumb .out { position: absolute; right: 3px; bottom: 3px; width: 20px; height: 20px; border-radius: 10px; background: rgb(0 0 0 / 0.72); color: #fff; display: grid; place-items: center; }
-/* A picture's place: the photo over an icon of what it is, which shows when there is no photo. */
-.cover { display: grid; place-items: center; background: var(--raised); color: var(--muted); }
+/* A picture's place: the photo over an icon of what it is, which shows when there is no photo. The place keeps its
+   shape and the photo is cut to it: without the fixed row, a portrait photo makes it as tall as itself. */
+.cover { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; place-items: center; background: var(--raised); color: var(--muted); }
 .cover > * { grid-area: 1 / 1; }
 .cover img { width: 100%; height: 100%; object-fit: cover; }
 /* A recipe without a photo gets one of six warm backgrounds, chosen by its name. */

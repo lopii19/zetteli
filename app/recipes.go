@@ -610,7 +610,8 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 			RETURNING id::text`,
 			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language, r.Steps).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			err = tx.QueryRow(ctx, "SELECT id::text FROM recipes WHERE url = $1", u.String()).Scan(&id)
+			// An edited recipe keeps its words, but its photo follows the page: TikTok's address of one is good for two days.
+			err = tx.QueryRow(ctx, "UPDATE recipes SET image = NULLIF($2, ''), fetched_at = now() WHERE url = $1 RETURNING id::text", u.String(), r.Image).Scan(&id)
 		}
 		return err
 	})
@@ -854,7 +855,7 @@ func (a *app) refreshRecipes(ctx context.Context) error {
 	rows, _ := a.db.Query(allHouseholds(ctx), `
 		SELECT household_id, 'sources', id::text, url, NULL, NULL FROM recipe_sources WHERE coalesce(fetched_at, '-infinity') < now() - interval '1 day'
 		UNION ALL
-		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE url IS NOT NULL AND NOT edited AND fetched_at < now() - interval '1 day'`)
+		SELECT household_id, 'recipes', id::text, url, source_id::text, book FROM recipes WHERE url IS NOT NULL AND fetched_at < now() - interval '1 day'`)
 	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[stale])
 	if err != nil {
 		return err

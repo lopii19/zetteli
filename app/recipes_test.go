@@ -304,7 +304,7 @@ func TestRecipes(t *testing.T) {
 	}
 
 	// A site's recipe that a phone edited keeps its address, but neither the refresh nor its recipe-book overwrites it
-	// or adds it a second time.
+	// or adds it a second time. Only its photo follows the page, whose address of it may change.
 	annas.send(set("recipes", curry, 9, map[string]any{"name": "Unser Curry"}), set("recipes", flammkuchen, 9, map[string]any{"ingredients": []string{"Teig"}}))
 	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET fetched_at = now() - interval '2 days'"); err != nil {
 		t.Fatal(err)
@@ -317,7 +317,7 @@ func TestRecipes(t *testing.T) {
 	}
 	flammkuchens := 0
 	for _, r := range annas.plan(-1).Recipes {
-		if r.ID == curry && (r.Name != "Unser Curry" || r.URL != site.URL+"/elsewhere/curry" || r.FolderID == nil) {
+		if r.ID == curry && (r.Name != "Unser Curry" || r.URL != site.URL+"/elsewhere/curry" || r.FolderID == nil || r.Image == nil || *r.Image == site.URL+"/r/anna/Pizza") {
 			t.Errorf("edited curry: %+v", r)
 		}
 		if strings.HasSuffix(r.URL, "/r/anna/Flammkuchen") {

@@ -87,6 +87,15 @@ export function newRecipe(shown, text = '') {
   let loading = false;
   let kept = false;
   let timer;
+  // The found recipe's name, to change before it is kept.
+  let nameInput = null;
+  // The folders that are made only when the recipe is kept: the one of the link's site, while no folder is called
+  // that, and the one named here. auto is the folder the link chose, which goes with the link.
+  let siteFolder = null;
+  let ownFolder = null;
+  let auto = null;
+  const site = 'site';
+  const own = 'own';
   const input = h('input', {
     id: 'new-recipe', autocomplete: 'off', placeholder: t('own.name_placeholder'), value: text,
     oninput: () => {
@@ -112,6 +121,10 @@ export function newRecipe(shown, text = '') {
   const drop = () => {
     if (found?.created && !kept) change({ entity: 'recipes', entity_id: found.id, delete: true });
     found = null;
+    nameInput = null;
+    siteFolder = null;
+    if (folderID === auto) folderID = shown;
+    auto = null;
   };
 
   async function look() {
@@ -128,7 +141,13 @@ export function newRecipe(shown, text = '') {
       await sync();
       found = answer;
       const recipe = state.data.recipes.find((r) => r.id === answer.id);
-      if (!answer.created && recipe?.folder_id) folderID = recipe.folder_id;
+      nameInput = h('input', { class: 'name', autocomplete: 'off', 'aria-label': t('own.name'), value: recipe?.name ?? '' });
+      // The recipe goes where it is, else where the sheet was opened, else into its site's folder.
+      if (recipe?.folder_id) folderID = recipe.folder_id;
+      else if (recipe && !folderID) {
+        folderID = auto = folders().find((f) => f.name === host(recipe.url))?.id ?? site;
+        if (auto === site) siteFolder = host(recipe.url);
+      }
       if (asked !== text || !dialog.open) drop();
     } catch (e) {
       if (e.message === 'error.no_recipe') {
@@ -150,7 +169,7 @@ export function newRecipe(shown, text = '') {
         h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon('fork', 24), photo(recipe)),
         h('span', { class: 'lines' },
           h('span', { class: 'found' }, icon('check', 14), t('recipes.found')),
-          h('span', { class: 'name' }, recipe.name),
+          nameInput,
           h('span', { class: 'sub' }, [host(recipe.url), recipe.minutes && t('plan.minutes', { n: recipe.minutes }),
             recipe.ingredients.length > 0 && tn('recipes.ingredient_count', recipe.ingredients.length),
             recipe.steps?.length ? tn('recipes.step_count', recipe.steps.length) : t('recipes.no_steps')].filter(Boolean).join(' · ')))),
@@ -163,7 +182,7 @@ export function newRecipe(shown, text = '') {
       : ''].flat().filter(Boolean));
     folderSection.hidden = link && !!(books || problem);
     folderRow.replaceChildren(
-      ...[{ id: null, name: t('recipes.no_folder') }, ...folders()].map((f) => h('button', {
+      ...[{ id: null, name: t('recipes.no_folder') }, ...folders(), siteFolder && { id: site, name: siteFolder }, ownFolder && { id: own, name: ownFolder }].filter(Boolean).map((f) => h('button', {
         type: 'button', class: 'chip', 'aria-pressed': String(f.id === folderID), onclick: () => { folderID = f.id; draw(); },
       }, f.name)),
       h('button', {
@@ -171,8 +190,8 @@ export function newRecipe(shown, text = '') {
         onclick: async () => {
           const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
           if (r.action !== 'ok' || !r.value) return;
-          folderID = crypto.randomUUID();
-          change({ entity: 'folders', entity_id: folderID, fields: { name: r.value } });
+          ownFolder = r.value;
+          folderID = own;
           draw();
         },
       }, icon('plus', 18)));
@@ -190,14 +209,23 @@ export function newRecipe(shown, text = '') {
     const recipe = isLink(text) && state.data.recipes.find((r) => r.id === found.id);
     kept = true;
     dialog.close();
+    const changes = [];
+    const made = { [site]: siteFolder, [own]: ownFolder }[folderID];
+    if (made) {
+      folderID = crypto.randomUUID();
+      changes.push({ entity: 'folders', entity_id: folderID, fields: { name: made } });
+    }
     if (recipe) {
-      if ((recipe.folder_id ?? null) !== folderID) change({ entity: 'recipes', entity_id: recipe.id, fields: { folder_id: folderID } });
+      const name = nameInput.value.trim() || recipe.name;
+      const fields = { ...(name !== recipe.name && { name }), ...((recipe.folder_id ?? null) !== folderID && { folder_id: folderID }) };
+      if (Object.keys(fields).length) changes.push({ entity: 'recipes', entity_id: recipe.id, fields });
+      if (changes.length) change(...changes);
       if (andPlan) planRecipe(recipe);
-      toast(t(andPlan ? 'plan.planned_again' : 'recipes.added', { name: recipe.name }));
+      toast(t(andPlan ? 'plan.planned_again' : 'recipes.added', { name }));
       return;
     }
     const id = crypto.randomUUID();
-    change({ entity: 'recipes', entity_id: id, fields: { name: text, ingredients: [], folder_id: folderID } });
+    change(...changes, { entity: 'recipes', entity_id: id, fields: { name: text, ingredients: [], folder_id: folderID } });
     if (andPlan) planRecipe({ id, portions: null });
     location.hash = `#/recipe/${id}`;
   }

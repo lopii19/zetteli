@@ -155,7 +155,7 @@ test.describe(() => {
     await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
     await page.getByRole('textbox', { name: 'Name oder Link' }).fill('https://www.chefkoch.de/rezepte/1/paella.html');
     await expect(page.locator('.preview')).toContainText('Rezept gefunden');
-    await expect(page.locator('.preview')).toContainText('Paella');
+    await expect(page.locator('.preview').getByRole('textbox', { name: 'Name' })).toHaveValue('Paella');
     // The seed's Paella has ingredients and no steps, which the sheet says.
     await expect(page.locator('.new-recipe')).toContainText('Es wurden keine Schritte gefunden.');
     await page.locator('.new-recipe').getByRole('button', { name: 'Neuer Ordner' }).click();
@@ -166,6 +166,49 @@ test.describe(() => {
 
     await page.getByRole('button', { name: 'Spanien' }).click();
     await expect(page.locator('.recipe')).toHaveText([/Paella.*Geplant/]);
+  });
+
+  test("a link's recipe is renamed in the sheet and goes into a folder named after its site, which the next sheet offers", async ({ page }) => {
+    const { recipes } = await (await page.request.get('/api/households/1/changes')).json();
+    const paella = recipes.find((r) => r.name === 'Paella');
+    const loose = recipes.find((r) => r.url && !r.folder_id);
+    const site = new URL(loose.url).hostname.replace(/^www\./, '');
+    let answer = loose;
+    await page.route('**/api/households/*/recipes', (r) => r.fulfill({ status: 201, json: { id: answer.id, created: false } }));
+    const sheet = page.locator('.new-recipe');
+    const open = async (recipe) => {
+      answer = recipe;
+      await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
+      await page.getByRole('textbox', { name: 'Name oder Link' }).fill(recipe.url);
+      await expect(page.locator('.preview')).toContainText('Rezept gefunden');
+    };
+
+    // A recipe in no folder goes into its site's, which is then a folder like any other.
+    await page.goto('/#/recipes');
+    await open(loose);
+    await expect(sheet.getByRole('button', { name: site })).toHaveAttribute('aria-pressed', 'true');
+    await sheet.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
+    await expect(sheet.getByRole('button', { name: site })).toHaveAttribute('aria-pressed', 'false');
+
+    // A folder named in the sheet is made only when the recipe is kept.
+    await sheet.getByRole('button', { name: 'Neuer Ordner' }).click();
+    await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Verworfen');
+    await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
+    await expect(sheet.getByRole('button', { name: 'Verworfen' })).toHaveAttribute('aria-pressed', 'true');
+    await sheet.getByRole('button', { name: 'Abbrechen' }).click();
+    await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
+    await expect(sheet.getByRole('button', { name: site })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: 'Verworfen' })).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Abbrechen' }).click();
+
+    // The name is changed before the recipe is kept; the other tests know it as Paella, so it is changed back.
+    for (const name of ['Paella Valenciana', 'Paella']) {
+      await open(paella);
+      await page.locator('.preview').getByRole('textbox', { name: 'Name' }).fill(name);
+      await sheet.getByRole('button', { name: 'Speichern', exact: true }).click();
+      await expect(page.locator('.recipe .name', { hasText: name }).first()).toHaveText(name);
+    }
   });
 
   test('a link without ingredients, such as a TikTok that names none, says so and is planned as a link', async ({ page }) => {
