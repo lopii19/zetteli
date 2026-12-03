@@ -33,7 +33,7 @@ export function listScreen(arg, kept) {
       h('p', { class: 'hint' }, t('list.empty_hint'))),
     gs.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name),
       h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view, kept))))),
-    visible.length > 0 && h('div', { class: 'totals card' },
+    visible.length > 0 && h('div', { class: 'totals' },
       h('progress', { value: checked.length, max: visible.length, 'aria-label': tn('list.bought', checked.length) }),
       h('p', { class: 'total' },
         h('span', {}, t('list.total'), h('span', { class: 'sub' }, ` · ${tn('list.open', visible.length - checked.length)}`)),
