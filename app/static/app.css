@@ -278,7 +278,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .price { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .price .amount { font-size: 16px; color: var(--soft); }
 .price .unit { font-size: 12px; color: var(--muted); }
-.price .hint { font-size: 12px; color: var(--info); display: flex; align-items: center; gap: 2px; }
+.price .hint { font-size: 12px; color: oklch(from var(--accent-ink) l c calc(h + 180)); display: flex; align-items: center; gap: 2px; }
 
 .totals { display: flex; flex-direction: column; gap: 10px; }
 .totals .total { margin: 0; display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -796,6 +796,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .tiles.four .tile { align-items: center; padding: 10px 6px; }
 .tile .label { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .tile .value { font-size: 17px; font-weight: 700; }
+.tile input.value { width: 100%; min-width: 0; height: 32px; border: 0; border-radius: 8px; background: var(--raised); text-align: center; }
 .tile .sub { font-size: 12px; }
 .tiles + .hint { margin-top: -12px; }
 .line-edit { min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
