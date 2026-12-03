@@ -21,14 +21,31 @@ navigator.serviceWorker?.register('/sw.js');
 // An iPhone lays its keyboard over the page and may push the page up under it: the sheets and the menu follow what is
 // visible, by the height the keyboard covers and by how far the page was pushed.
 const visible = window.visualViewport;
+// An iPhone says how high its keyboard is only once it is up. The sheet that adds to the list rises with it all the
+// same: by the height the keyboard had last time, until the phone says what is so.
+// ponytail: a page zoomed with two fingers counts as a keyboard here; tell them apart if a sheet ever stands too high.
+let expected = 0;
+let settled;
 const follow = () => {
-  const covered = Math.max(0, Math.round(document.documentElement.clientHeight - visible.height - visible.offsetTop));
+  const height = Math.max(0, Math.round(document.documentElement.clientHeight - visible.height));
+  if (height > 0) localStorage.setItem('keyboard', height);
+  const covered = Math.max(0, height - Math.round(visible.offsetTop)) || expected;
   document.documentElement.style.setProperty('--kb', `${covered}px`);
   document.documentElement.style.setProperty('--vv-top', `${Math.round(visible.offsetTop)}px`);
   document.documentElement.classList.toggle('keyboard', covered > 0);
 };
 visible?.addEventListener('resize', follow);
 visible?.addEventListener('scroll', follow);
+if (visible) {
+  document.addEventListener('focusin', (e) => {
+    if (!e.target.closest('#composer')) return;
+    expected = Number(localStorage.getItem('keyboard')) || 0;
+    follow();
+    clearTimeout(settled);
+    // Without a keyboard after all, one of its own for instance, the sheet goes back down.
+    settled = setTimeout(() => { expected = 0; follow(); }, 700);
+  });
+}
 
 try {
   state.me = await api('GET', '/api/me');

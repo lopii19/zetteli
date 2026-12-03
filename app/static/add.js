@@ -2,7 +2,7 @@
 // or create it.
 
 import { addToList, isChecked, isStaple, quantity, quickAdd, suggestions } from './model.js';
-import { formatAmount, h, icon, parseNumber, t, toast } from './ui.js';
+import { formatAmount, h, icon, motion, parseNumber, t, toast } from './ui.js';
 import { unitSelect } from './item.js';
 import { change, render, state } from './state.js';
 
@@ -16,6 +16,8 @@ export function composer(kept) {
   kept.amount ??= '';
   kept.unit ??= '';
   kept.note ??= '';
+  // The items added while the sheet is open: they glow once it closes, to show where they went.
+  kept.rows ??= new Set();
   const q = kept.q.trim();
   const parsed = quickAdd(q, state.data.products);
   const text = quantity(q).text;
@@ -29,11 +31,32 @@ export function composer(kept) {
     document.getElementById(id).value = value;
   };
   const clear = () => set('query', 'q', '');
+  // The sheet sinks with the keyboard, which goes as the field loses its focus, and only then is it gone.
   const close = () => {
-    clear();
-    kept.adding = false;
-    kept.added = new Set();
-    render();
+    if (kept.closing) return;
+    kept.closing = true;
+    const sheet = document.getElementById('composer');
+    document.activeElement.blur();
+    sheet.previousElementSibling.animate({ opacity: [1, 0] }, { duration: motion(300), fill: 'forwards' });
+    sheet.animate([{}, { transform: 'translateY(calc(100% + var(--kb, 0px)))' }], { duration: motion(420), easing: 'cubic-bezier(0.38, 0.7, 0.125, 1)', fill: 'forwards' }).onfinish = () => {
+      if (!sheet.isConnected) return;
+      clear();
+      Object.assign(kept, { adding: false, closing: false, added: new Set() });
+      render();
+      const glow = 'color-mix(in srgb, var(--accent) 28%, var(--card))';
+      [...kept.rows].forEach((id, i) => row(id)?.animate([{ background: glow }, { background: glow, offset: 0.3 }, {}], { duration: motion(900), delay: motion(i * 90), fill: 'backwards' }));
+      kept.rows = new Set();
+    };
+  };
+  const row = (id) => document.querySelector(`.items li[data-id="${id}"]`);
+  // lift shows what was typed leave the field upward.
+  const lift = () => {
+    const field = document.getElementById('query');
+    const box = field.getBoundingClientRect();
+    const ghost = h('span', { class: 'lift', 'aria-hidden': 'true' }, field.value);
+    Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, lineHeight: `${box.height}px` });
+    document.body.append(ghost);
+    ghost.animate([{}, { transform: 'translateY(-16px)', opacity: 0 }], { duration: motion(200), easing: 'ease-in' }).onfinish = () => ghost.remove();
   };
 
   // What the fields below say counts before what was typed with the product, "2 Zitronen gelb".
@@ -43,13 +66,22 @@ export function composer(kept) {
     set('add-amount', 'amount', '');
     set('add-unit', 'unit', '');
     set('add-note', 'note', '');
-    change(addToList(state.data, product, fields));
+    const isNew = !state.data.items.some((i) => i.product_id === product.id);
+    const [{ entity_id: id }] = change(addToList(state.data, product, fields));
+    kept.rows.add(id);
+    // A new row grows into its place in the list.
+    const li = isNew && row(id);
+    if (li) {
+      li.animate([{ height: 0, minHeight: 0, marginBottom: `-${getComputedStyle(li.parentElement).rowGap}`, opacity: 0, overflow: 'hidden' }, { height: `${li.offsetHeight}px`, overflow: 'hidden' }],
+        { duration: motion(260), easing: 'ease-out' });
+    }
     const amount = formatAmount(fields.amount, fields.unit);
     toast(t('add.added', { name: amount ? `${product.name} (${amount})` : product.name }));
   }
 
   function create(category) {
     const id = crypto.randomUUID();
+    lift();
     clear();
     change({ entity: 'products', entity_id: id, fields: { name: text, category_id: category.id, store_ids: [] } });
     add(state.data.products.find((p) => p.id === id), parsed);
@@ -99,6 +131,7 @@ export function composer(kept) {
           if (!q) {
             close();
           } else if (parsed.product) {
+            lift();
             clear();
             add(parsed.product, parsed);
           }

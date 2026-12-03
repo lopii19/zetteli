@@ -72,6 +72,16 @@ test('quick add reads the amount and the note, with the field across the screen'
   await expect(item(page, 'Zitronen')).toContainText('3 · gelb');
 });
 
+test('the add sheet rises by the height the keyboard had last time, and comes down when none shows', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('keyboard', '300'));
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Hinzufügen' });
+  await expect(sheet).toHaveCSS('bottom', '300px');
+  await expect(sheet).toHaveCSS('bottom', '0px');
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
 test('a new product gets its category and goes on the list', async ({ page }) => {
   await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
   await page.getByRole('searchbox').fill('Rüebli');

@@ -207,6 +207,9 @@ export function ask({ title, value = '', placeholder = '', ok = t('action.save')
   });
 }
 
+// motion is how long something takes to move: no time for whoever asked their phone for less motion.
+export const motion = (ms) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
+
 let toastTimer;
 
 // toast shows a short message at the bottom for a few seconds, with a button for action ({label, run}) if given.
@@ -216,7 +219,7 @@ export function toast(text, kind = 'done', action = null, ms = 3500) {
     action && h('button', { class: 'undo', onclick: () => { el.remove(); action.run(); } }, action.label));
   document.body.append(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.remove(), ms);
+  toastTimer = setTimeout(() => { el.animate([{}, { opacity: 0, transform: 'translateY(12px)' }], motion(200)).onfinish = () => el.remove(); }, ms);
 }
 
 // fail shows why a change was refused.

@@ -380,7 +380,10 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
-@keyframes slide-up { from { transform: translateY(100%); } }
+/* A sheet that stands on the keyboard comes from below the screen's edge, as the keyboard does. */
+@keyframes slide-up { from { transform: translateY(calc(100% + var(--kb, 0px))); } }
+@keyframes pop { from { transform: scale(0.3); } 60% { transform: scale(1.35); } }
+@keyframes lit { from { background: var(--strong-line); } }
 
 dialog.sheet[open] { animation: rise 0.2s ease-out; }
 dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
@@ -388,7 +391,7 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 ::view-transition-group(*) { animation-duration: 0.2s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, .item-sheet { animation: none; }
+  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, .item-sheet, .quick li, .quick svg { animation: none; }
   .items li { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
@@ -583,6 +586,8 @@ td.actions { display: flex; gap: 8px; }
   animation: slide-up 0.25s ease-out;
 }
 .keyboard .item-sheet { padding-bottom: 12px; }
+/* The sheet's colour runs on behind the bars an iPhone floats over its keyboard, so that no band of the page shows. */
+.item-sheet:not(.day-sheet)::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--kb, 0px); background: inherit; }
 .item-sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 26px; font-weight: 800; color: var(--text); }
 .item-sheet .pill { background: none; padding: 0 4px; }
 .item-sheet .stepper-row, .price-box { background: var(--raised); border-radius: var(--radius); padding: 6px 8px; }
@@ -669,7 +674,8 @@ a.thumb { position: relative; }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .item-sheet.composer .chip { background: var(--raised); }
-.item-sheet.composer { padding-top: 12px; gap: 10px; }
+/* The sheet rises as an iPhone's keyboard does, in about its time and pace. */
+.item-sheet.composer { padding-top: 12px; gap: 10px; animation: slide-up 0.42s cubic-bezier(0.38, 0.7, 0.125, 1); }
 .composer .sheet-head { gap: 12px; }
 .composer .sheet-head .link { margin-left: auto; text-decoration: none; }
 /* What is usually bought, as small buttons in two rows at most: the name takes it into the field, the plus adds it. */
@@ -679,6 +685,11 @@ a.thumb { position: relative; }
 .quick .name { gap: 6px; padding: 0 10px 0 12px; font-size: 15px; }
 .quick .name + button { width: 40px; border-left: 1px solid var(--card); color: var(--accent-ink); }
 .quick .name + .added { color: var(--ok); }
+/* What was just added shows it: the check pops up and its button lights up. */
+.quick .added svg { animation: pop 0.3s ease-out; }
+.quick li:has(.added) { animation: lit 0.4s; }
+/* What was typed leaves the field upward as it is added: add.js puts it over the field and moves it. */
+.lift { position: fixed; z-index: 3; padding: 0 14px; font-size: 16px; pointer-events: none; }
 .quick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 #add-form { display: flex; flex-direction: column; gap: 10px; }
 #add-form :is(input, select) { min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--raised); padding: 0 14px; font-size: 16px; }
