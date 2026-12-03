@@ -113,7 +113,7 @@ h2 {
    its keyboard (--vv-top, which app.js keeps). It shows above the backdrop of the sheet that adds to the list. */
 .topbar:has(nav.tabs) { position: sticky; top: calc(var(--top) + var(--vv-top, 0px)); z-index: 1; }
 /* What scrolls under the menu fades into the page's colour towards the top of the screen. */
-.topbar:has(nav.tabs)::before { content: ""; position: absolute; inset: calc(-1 * var(--top)) -20px -24px; z-index: -1; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+.topbar:has(nav.tabs)::before { content: ""; position: absolute; inset: calc(-1 * var(--top)) -20px -24px; z-index: -1; background: linear-gradient(var(--bg) 30%, color-mix(in srgb, var(--bg) 75%, transparent) 65%, transparent); pointer-events: none; }
 .screen:has(#composer) .topbar { z-index: 2; }
 
 header { display: flex; flex-direction: column; gap: 12px; }
