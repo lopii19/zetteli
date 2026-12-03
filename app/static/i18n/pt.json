@@ -480,5 +480,20 @@
   "receipts.by.llm": "sugerido",
   "receipts.by.member": "escolhido por ti",
   "entry.note_placeholder": "O que não esquecer",
-  "undo.ready": "{name} está pronto"
+  "undo.ready": "{name} está pronto",
+  "members.you": "Tu",
+  "members.add": "Adicionar membro",
+  "members.admin_count": "{n} administradores",
+  "members.admin_count_one": "1 administrador",
+  "members.ask_admins": "Só os administradores adicionam membros ou mudam uma função. Pergunta a {names}.",
+  "members.leave": "Sair do agregado",
+  "members.leave_detail": "Deixas de ver a lista, o plano e as receitas dele. Um administrador pode voltar a adicionar-te.",
+  "role.admin_hint": "Adiciona membros e organiza lojas, corredores e categorias.",
+  "role.member_hint": "Trabalha na lista, no plano e nas receitas. Só os administradores mudam lojas, categorias e membros.",
+  "field.colour": "A tua cor",
+  "settings.colour_hint": "Os outros veem-te na tua cor: entre os membros e nas tuas ideias no plano.",
+  "instance.remove_admin": "Remover como administrador",
+  "instance.admins_hint": "Adicionar e remover aplicam-se de imediato. Quem é removido continua membro.",
+  "instance.active_hint": "Pode iniciar sessão",
+  "instance.admin_hint": "Gere agregados e utilizadores"
 }

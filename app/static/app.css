@@ -298,6 +298,14 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .sub { font-size: 13px; color: var(--muted); }
 .glyph { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--accent-ink); }
 .avatar { width: 48px; height: 48px; border-radius: 24px; flex: none; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
+.avatar.small { width: 40px; height: 40px; font-size: 17px; }
+/* On the instance's pages a user has no colour, and one who cannot sign in only an outline. */
+.avatar.plain { background: var(--raised); color: var(--text); }
+.avatar.off { background: none; border: 1.5px dashed var(--strong-line); color: var(--soft); }
+/* A name with what marks it beside it, such as "You". */
+.name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.sub.soft { color: var(--soft); }
+.glyph.off { color: var(--muted); }
 
 .count { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
 
@@ -694,10 +702,15 @@ a.thumb { position: relative; }
 /* Who added an idea stands out over its picture's corner, so the picture is cut to its shape one element further in. */
 .thumb:has(.by) { position: relative; overflow: visible; }
 .thumb:has(.by) .cover { border-radius: inherit; overflow: hidden; }
-.by { position: absolute; left: -6px; top: -6px; width: 22px; height: 22px; border-radius: 50%; background: #64d2ff; color: #000; box-shadow: 0 0 0 2px var(--card); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
-.by[data-who="1"] { background: #ff9f0a; }
-.by[data-who="2"] { background: #bf5af2; }
-.by[data-who="3"] { background: #30d158; }
+.by { position: absolute; left: -6px; top: -6px; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+/* A member's colour, behind the first letter of their name: the one they chose, or one of four by their place among the
+   household's members. The letter is white on a dark colour of their own. */
+[data-who="0"] { --swatch: #64d2ff; }
+[data-who="1"] { --swatch: #ff9f0a; }
+[data-who="2"] { --swatch: #bf5af2; }
+[data-who="3"] { --swatch: #30d158; }
+.by, .avatar.who { background: var(--swatch); color: #000; }
+:is(.by, .avatar.who)[style] { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
 /* A picture's place: the photo over an icon of what it is, which shows when there is no photo. The place keeps its
    shape and the photo is cut to it: without the fixed row, a portrait photo makes it as tall as itself. */
 .cover { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; place-items: center; background: var(--raised); color: var(--muted); }
@@ -1056,3 +1069,28 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .trip-sheet .picker-results .chip:not(.dashed-text) { background: var(--raised); }
 .trip-sheet .sheet-head .link { display: inline-flex; align-items: center; gap: 4px; }
 .trip-sheet button.row { border: 0; color: inherit; }
+
+/* The members and the instance: a row's own button, a line under the title, the sheets of a member, and the user's
+   colour among their own settings */
+
+button.row { cursor: pointer; font: inherit; }
+.hint.lead { font-size: 15px; margin-top: -12px; }
+.screen > header { gap: 6px; }
+.screen > header .hint { font-size: 15px; }
+.sheet .segmented { background: var(--raised); }
+.segmented button { color: var(--text); }
+.segmented button:disabled { opacity: 0.4; }
+.sheet .error:empty { display: none; }
+.sheet-head .name-line { gap: 12px; flex-wrap: nowrap; }
+.sheet-head .name-line h2 { font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
+.rows .colour { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; }
+.colour .swatches { justify-content: space-between; }
+.colour .swatch { width: 44px; height: 44px; }
+.segmented a { gap: 6px; }
+.segmented .meta { font-weight: 400; }
+.segmented a[aria-current] .meta { color: var(--soft); }
+.row-field.fixed { padding-right: 16px; }
+.row-field.fixed .meta { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; color: var(--soft); }
+.row-field form { display: flex; margin: 0; }
+.row-field .lines { flex: 1; }
+.add-line .pill { align-self: center; flex: none; background: var(--raised); }

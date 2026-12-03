@@ -42,3 +42,31 @@ test('a user creates a household in its colour, hides it, archives it and brings
   await away.getByRole('button', { name: 'Wiederherstellen' }).click();
   await expect(sheet.getByRole('button', { name: /^Zeltlager/ })).toBeVisible();
 });
+
+test('an admin changes a role in a member\'s sheet, a name no login has is refused there, and a user picks their colour', async ({ page }) => {
+  await signIn(page, 'anna');
+  await page.goto('/#/settings/members');
+  const sheet = page.locator('dialog.sheet');
+  await page.getByRole('button', { name: /Ben/ }).click();
+  await sheet.getByRole('radio', { name: 'Admin' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Admin' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('radio', { name: 'Mitglied' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Mitglied' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+
+  // Anna is the household's only admin, and stays one.
+  await page.getByRole('button', { name: /Anna/ }).click();
+  await expect(sheet.getByRole('radio', { name: 'Mitglied' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+
+  await page.getByRole('button', { name: 'Mitglied hinzufügen' }).click();
+  await sheet.getByLabel('Name oder E-Mail').fill('niemand');
+  await sheet.getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('Keinen Benutzer');
+  await sheet.getByRole('button', { name: 'Abbrechen' }).click();
+
+  await page.goto('/#/settings/account');
+  await page.getByRole('radio', { name: 'Violett' }).click();
+  await page.goto('/#/settings/members');
+  await expect(page.locator('.avatar[data-swatch="purple"]')).toHaveText('A');
+});

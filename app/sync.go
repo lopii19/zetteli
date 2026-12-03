@@ -584,12 +584,13 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 			return err
 		}
 		out["rates"] = rates
-		// The members' names, for what says who did it: few, so a phone gets them with every answer too.
+		// The members' names and colours, for what says who did it: few, so a phone gets them with every answer too.
 		type who struct {
-			ID   int64  `json:"id"`
-			Name string `json:"name"`
+			ID     int64  `json:"id"`
+			Name   string `json:"name"`
+			Colour string `json:"colour"`
 		}
-		rows, _ = tx.Query(ctx, "SELECT u.id, u.name FROM household_members m JOIN users u ON u.id = m.user_id ORDER BY u.id")
+		rows, _ = tx.Query(ctx, "SELECT u.id, u.name, coalesce(u.colour, '') FROM household_members m JOIN users u ON u.id = m.user_id ORDER BY u.id")
 		out["members"], err = pgx.CollectRows(rows, pgx.RowToStructByPos[who])
 		return err
 	})

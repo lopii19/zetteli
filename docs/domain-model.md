@@ -7,7 +7,7 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 | Entity | What it is |
 | --- | --- |
 | Household | What everything below belongs to: a name, a currency, a time zone, whether it follows prices, an accent colour and members, each of whom can see it in a colour of their own. An instance keeps several, each apart from the others. An admin can archive it, and each member can hide it from their own list. |
-| User | A login (OIDC subject or local user) with a language and a hand, a member of zero or more households with a role in each (admin or member). |
+| User | A login (OIDC subject or local user) with a language, a hand and the colour the others see them in, a member of zero or more households with a role in each (admin or member). A member leaves a household by themselves; an admin removes anyone. |
 | Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories, a currency, by default the household's, and a switch for whether its prices are followed. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
 | Category | An aisle or area, such as fruit and vegetables. Belongs to the household, or to one store as an aisle only it has, with a default order for the "All" view. A new household starts with a default set it can edit. Has a VAT rate, reduced or standard. |
 | Product | Something the household buys: a name, a category, zero or more stores (none means any store), how often it was put on the list, a usual package (amount and unit, such as 500 g), a staple flag and a VAT rate (reduced or standard, by default from its category). |

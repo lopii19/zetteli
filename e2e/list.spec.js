@@ -225,7 +225,7 @@ test('left-handed, the circle leads the row and Remove comes out from the left',
 
 test('an instance admin in no household finds the instance page', async ({ page }) => {
   await page.goto('/instance');
-  await page.getByRole('link', { name: 'Benutzer', exact: true }).click();
+  await page.getByRole('link', { name: /^Benutzer \d+$/ }).click();
   await page.getByRole('link', { name: 'Benutzer hinzufügen' }).click();
   const sheet = page.getByRole('dialog', { name: 'Benutzer hinzufügen' });
   await sheet.getByLabel('Name').fill('Clara');

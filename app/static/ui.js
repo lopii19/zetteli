@@ -26,6 +26,15 @@ export function tn(key, n, vars = {}) {
 
 export class APIError extends Error {}
 
+// reason says why a request failed, for a sheet that shows it where it was asked.
+export const reason = (e) => (e instanceof APIError ? t(e.message) : t('error.network'));
+
+// The accents a household or a user can choose; app.css has their shades.
+export const accents = ['yellow', 'orange', 'blue', 'purple'];
+
+// swatchOf marks an element with an accent, one of the app's or a colour of one's own, for app.css to paint.
+export const swatchOf = (accent) => (accents.includes(accent) ? { 'data-swatch': accent } : { style: `--swatch: ${accent}` });
+
 // api sends a request to the server. A session that ended is error.signed_out, also when a proxy in front of the
 // app sends the request to its sign-in page; no connection is a TypeError.
 export async function api(method, path, body) {
@@ -238,7 +247,7 @@ export function toast(text, kind = 'done', action = null, ms = 3500) {
 
 // fail shows why a change was refused.
 export function fail(e) {
-  toast(e instanceof APIError ? t(e.message) : t('error.network'), 'error');
+  toast(reason(e), 'error');
 }
 
 // sortable is the pointerdown handler of a list whose rows are dragged by their handle; onEnd gets the new order of

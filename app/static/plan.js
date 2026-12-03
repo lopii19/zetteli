@@ -2,7 +2,7 @@
 
 import { bought, cookedByRecipe, normalize, readyChanges, recipeCost, recipePicks } from './model.js';
 import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
-import { change, path, render, state, undoable } from './state.js';
+import { change, colourOf, path, render, state, undoable } from './state.js';
 import { newRecipe } from './recipes.js';
 import { sink } from './add.js';
 import { addButton, isOut, swipe, swiped } from './list.js';
@@ -300,14 +300,14 @@ export function thumb(entry, recipe, size = 26) {
   return h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
 }
 
-// addedBy is who put an idea into the plan, as their initial in one of four colours on the corner of its picture. A
+// addedBy is who put an idea into the plan, as their initial in their colour on the corner of its picture. A
 // household of one has nobody to tell apart.
 function addedBy(entry) {
   const { members } = state.data;
   const i = entry.state === 'idea' && members.length > 1 ? members.findIndex((m) => m.id === entry.added_by) : -1;
   if (i < 0) return null;
   const { name } = members[i];
-  return h('span', { class: 'by', 'data-who': i % 4, role: 'img', 'aria-label': t('plan.added_by', { name }) }, name.slice(0, 1).toUpperCase());
+  return h('span', { class: 'by', ...colourOf(entry.added_by), role: 'img', 'aria-label': t('plan.added_by', { name }) }, name.slice(0, 1).toUpperCase());
 }
 
 // ideaSub is the line under an idea: how long its recipe takes, what it costs and where it is from, or what it is.

@@ -49,7 +49,7 @@ func TestLocalUsers(t *testing.T) {
 	}
 	// She is the instance's admin, and the page is a sign-in from now on: nobody else can make themselves one.
 	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, de["instance.users"])
-	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"admin":true,"local":true,"left_handed":false,"account_url":"","households":[]`)
+	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"admin":true,"local":true,"left_handed":false,"colour":"","account_url":"","households":[]`)
 	if page := request(t, h, "GET", "/login", nil).body; strings.Contains(page, de["login.setup"]) {
 		t.Errorf("the setup is still offered:\n%s", page)
 	}
@@ -71,6 +71,8 @@ func TestLocalUsers(t *testing.T) {
 		return cookieNamed(resp, sessionCookie)
 	}
 	expect(t, request(t, h, "GET", "/instance/users/2", nil, anna), http.StatusOK, "<h1>Carla</h1>")
+	// A user's page names the households they are in.
+	expect(t, request(t, h, "GET", "/instance/users/2", nil, anna), http.StatusOK, `href="/instance/households/1">Muster</a>`)
 	carla := signIn("carla", "carlas first password") // The name is not case sensitive.
 	expect(t, request(t, h, "GET", "/api/me", nil, carla), http.StatusOK, `"name":"Muster"`)
 	if resp := request(t, h, "POST", "/instance/users", carlaForm, carla); resp.StatusCode != http.StatusForbidden {

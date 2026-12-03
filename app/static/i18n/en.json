@@ -480,5 +480,20 @@
   "receipts.by.llm": "suggested",
   "receipts.by.member": "chosen by you",
   "entry.note_placeholder": "What to remember for it",
-  "undo.ready": "{name} is ready"
+  "undo.ready": "{name} is ready",
+  "members.you": "You",
+  "members.add": "Add member",
+  "members.admin_count": "{n} admins",
+  "members.admin_count_one": "1 admin",
+  "members.ask_admins": "Only admins add members or change a role. Ask {names}.",
+  "members.leave": "Leave household",
+  "members.leave_detail": "You no longer see its list, plan and recipes. An admin can add you again.",
+  "role.admin_hint": "Adds members and arranges stores, aisles and categories.",
+  "role.member_hint": "Works on the list, the plan and the recipes. Only admins change stores, categories and members.",
+  "field.colour": "Your colour",
+  "settings.colour_hint": "The others see you in your colour: among the members and on your ideas in the plan.",
+  "instance.remove_admin": "Remove as admin",
+  "instance.admins_hint": "Adding and removing apply at once. Whoever is removed stays a member.",
+  "instance.active_hint": "Can sign in",
+  "instance.admin_hint": "Manages households and users"
 }

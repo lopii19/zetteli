@@ -79,10 +79,19 @@ func TestHouseholdsAreApart(t *testing.T) {
 	expect(t, in(beispiel, "POST", "/members", `{"login":"Dora","role":"member"}`, carla), http.StatusNoContent, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"role":"member","hidden":false,"archived":false,"accent":"yellow","members":2,"prices":true},{"id":`+fmt.Sprint(muster))
 
-	// The instance's admin renames a household and makes another login its admin.
+	// The instance's admin renames a household, makes another login its admin and an admin a member, but not the last.
 	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d", muster),
-		url.Values{"name": {"Muster-Beispiel"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, anna), http.StatusSeeOther, "")
+		url.Values{"name": {"Muster-Beispiel"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}}, anna), http.StatusSeeOther, "")
+	admins := fmt.Sprintf("/instance/households/%d/admins", muster)
+	expect(t, request(t, h, "POST", admins, url.Values{"admin": {"Nobody"}}, anna), http.StatusUnprocessableEntity, de["error.no_login"])
+	expect(t, request(t, h, "POST", admins, url.Values{"admin": {"Ben"}}, ben), http.StatusForbidden, "")
+	expect(t, request(t, h, "POST", admins, url.Values{"admin": {"Ben"}}, anna), http.StatusSeeOther, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"name":"Muster-Beispiel","currency":"CHF","time_zone":"Europe/Zurich","role":"admin"`)
+	expect(t, request(t, h, "GET", fmt.Sprintf("/instance/households/%d", muster), nil, anna), http.StatusOK, "2 Mitglieder")
+	expect(t, request(t, h, "POST", fmt.Sprintf("%s/%d/delete", admins, doraID), nil, anna), http.StatusSeeOther, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"name":"Muster-Beispiel","currency":"CHF","time_zone":"Europe/Zurich","role":"member"`)
+	expect(t, request(t, h, "POST", fmt.Sprintf("%s/%d/delete", admins, benID), nil, anna), http.StatusUnprocessableEntity, de["error.last_admin"])
+	expect(t, request(t, h, "POST", fmt.Sprintf("%s/%d/delete", admins, doraID), nil, anna), http.StatusNotFound, "")
 
 	// A query that names no household sees none of their rows.
 	var n int
@@ -167,6 +176,18 @@ func TestOwnHouseholds(t *testing.T) {
 	me := request(t, h, "GET", "/api/me", nil, dora)
 	expect(t, me, http.StatusOK, `"language":"en"`)
 	expect(t, me, http.StatusOK, `"left_handed":true`)
+
+	// So does the colour the others see them in, which the household's phones get with its members.
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"colour":"pink"}`, dora), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"colour":"#0b6e4f"}`, dora), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"left_handed":true,"colour":"#0b6e4f"`)
+	expect(t, in("GET", "/changes", "", ben), http.StatusOK, `"name":"Dora","colour":"#0b6e4f"}`)
+
+	// A member takes nobody out of the household but themselves, and the last admin stays.
+	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Ben")), "", dora), http.StatusForbidden, "")
+	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Ben")), "", ben), http.StatusUnprocessableEntity, `"error":"error.last_admin"`)
+	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Dora")), "", dora), http.StatusNoContent, "")
+	expect(t, in("GET", "/changes", "", dora), http.StatusNotFound, "")
 }
 
 func householdID(t *testing.T, name string) int64 {

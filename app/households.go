@@ -102,25 +102,33 @@ func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 		Admin      bool        `json:"admin"`
 		Local      bool        `json:"local"`
 		LeftHanded bool        `json:"left_handed"`
+		Colour     string      `json:"colour"`
 		AccountURL string      `json:"account_url"`
 		Households []household `json:"households"`
-	}{u.ID, u.Name, u.Language, u.Admin, a.local(), u.LeftHanded, a.accountURL, households})
+	}{u.ID, u.Name, u.Language, u.Admin, a.local(), u.LeftHanded, u.Colour, a.accountURL, households})
 }
 
 // updateMe remembers, on every device, the language a user picked, or forgets it to follow the browser again, and
-// their hand. What the request leaves out stays.
+// their hand and the colour the others see them in. What the request leaves out stays.
 func (a *app) updateMe(w http.ResponseWriter, r *http.Request, u *user) {
 	var in struct {
 		Language   *string `json:"language"`
 		LeftHanded *bool   `json:"left_handed"`
+		Colour     *string `json:"colour"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || (in.Language != nil && *in.Language != "" && !slices.Contains(languages, *in.Language)) {
 		writeError(w, http.StatusUnprocessableEntity, "error.invalid")
 		return
 	}
-	if _, err := a.db.Exec(r.Context(), `
-		UPDATE users SET language = CASE WHEN $2::text IS NULL THEN language ELSE NULLIF($2, '') END, left_handed = coalesce($3, left_handed)
-		WHERE id = $1`, u.ID, in.Language, in.LeftHanded); err != nil {
+	_, err := a.db.Exec(r.Context(), `
+		UPDATE users SET language = CASE WHEN $2::text IS NULL THEN language ELSE NULLIF($2, '') END, left_handed = coalesce($3, left_handed),
+		    colour = coalesce($4, colour)
+		WHERE id = $1`, u.ID, in.Language, in.LeftHanded, in.Colour)
+	if key, ok := inputError(err); ok {
+		writeError(w, http.StatusUnprocessableEntity, key)
+		return
+	}
+	if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -270,7 +278,12 @@ func (a *app) updateMember(w http.ResponseWriter, r *http.Request, m *member) {
 	})
 }
 
+// deleteMember takes a member out of the household: an admin anyone, a member only themselves, to leave.
 func (a *app) deleteMember(w http.ResponseWriter, r *http.Request, m *member) {
+	if m.Role != "admin" && r.PathValue("id") != fmt.Sprint(m.ID) {
+		writeError(w, http.StatusForbidden, "error.admins_only")
+		return
+	}
 	a.changeMembers(w, r, func(tx pgx.Tx, _ memberForm) error {
 		return oneRow(tx.Exec(r.Context(), "DELETE FROM household_members WHERE user_id::text = $1", r.PathValue("id")))
 	})
@@ -352,20 +365,26 @@ func (a *app) instance(w http.ResponseWriter, r *http.Request, u *user) {
 	a.renderInstance(w, r, u, "")
 }
 
-// renderInstance shows the instance's page the request is on: its households with their admins, its users, or one
-// of them to change. A form that was refused shows its page again, with why. It shows nothing a household holds.
+// renderInstance shows the instance's page the request is on: its households with their admins and how many members
+// they have, its users, or one of them to change, with the households they are in. A form that was refused shows its page again, with why. It shows nothing a household holds.
 func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, errKey string) {
 	type householdRow struct {
 		ID                       int64
 		Name, Currency, TimeZone string
 		Admins                   []string
 		Priced                   bool
+		AdminIDs                 []int64
+		Members                  int
+		Archived                 bool
 	}
 	rows, _ := a.db.Query(r.Context(), `
 		SELECT h.id, h.name, h.currency, h.time_zone,
 		       ARRAY(SELECT u.name FROM household_members m JOIN users u ON u.id = m.user_id
-		             WHERE m.household_id = h.id AND m.role = 'admin' ORDER BY u.name),
-		       EXISTS (SELECT FROM prices WHERE household_id = h.id)
+		             WHERE m.household_id = h.id AND m.role = 'admin' ORDER BY u.name, u.id),
+		       EXISTS (SELECT FROM prices WHERE household_id = h.id),
+		       ARRAY(SELECT m.user_id FROM household_members m JOIN users u ON u.id = m.user_id
+		             WHERE m.household_id = h.id AND m.role = 'admin' ORDER BY u.name, u.id),
+		       (SELECT count(*) FROM household_members WHERE household_id = h.id), h.archived
 		FROM households h ORDER BY h.name`)
 	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[householdRow])
 	if err != nil {
@@ -383,13 +402,33 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 		serverError(w, err)
 		return
 	}
+	// Those who can sign in come first, the others in a group of their own.
+	type userGroup struct {
+		Inactive bool
+		Users    []userRow
+	}
+	groups := []userGroup{{}, {Inactive: true}}
+	for _, x := range users {
+		g := &groups[0]
+		if !x.Active {
+			g = &groups[1]
+		}
+		g.Users = append(g.Users, x)
+	}
 	data := map[string]any{
-		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users,
+		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users, "UserGroups": groups,
 		"MinPassword": minPassword, "Form": r.PostForm, "Open": "",
 	}
 	view := "households"
 	if strings.HasPrefix(r.URL.Path, "/instance/users") {
 		view = "users"
+	} else {
+		// The time zones Postgres knows, to choose a household's from.
+		rows, _ = a.db.Query(r.Context(), "SELECT name FROM pg_timezone_names WHERE name !~ '^(posix|right)/' ORDER BY name")
+		if data["TimeZones"], err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			serverError(w, err)
+			return
+		}
 	}
 	if id := r.PathValue("id"); id != "" {
 		var selected any
@@ -411,6 +450,19 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 			return
 		}
 		data["Selected"] = selected
+		if view == "users" {
+			type membership struct {
+				ID         int64
+				Name, Role string
+			}
+			rows, _ = a.db.Query(r.Context(), `
+				SELECT h.id, h.name, m.role FROM household_members m JOIN households h ON h.id = m.household_id
+				WHERE m.user_id::text = $1 ORDER BY h.name`, id)
+			if data["Memberships"], err = pgx.CollectRows(rows, pgx.RowToStructByPos[membership]); err != nil {
+				serverError(w, err)
+				return
+			}
+		}
 		view = strings.TrimSuffix(view, "s")
 	} else if errKey != "" {
 		// The form to add one was refused: it opens again, with what was typed.
@@ -452,8 +504,7 @@ func insertHousehold(ctx context.Context, tx pgx.Tx, name, currency, timeZone, l
 	return id, addDefaultCategories(ctx, tx, id, lang)
 }
 
-// updateHousehold renames a household, changes its time zone and, while it has no price, its currency, and makes the
-// login named, if any, one of its admins.
+// updateHousehold renames a household and changes its time zone and, while it has no price, its currency.
 func (a *app) updateHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -461,25 +512,59 @@ func (a *app) updateHousehold(w http.ResponseWriter, r *http.Request, u *user) {
 		return
 	}
 	ctx := r.Context()
-	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
-		if err := oneRow(tx.Exec(ctx, `
-			UPDATE households SET name = $2, time_zone = (SELECT name FROM pg_timezone_names WHERE name = $4),
-			    -- Prices are compared in the household's currency, so it stays once a price is recorded.
-			    currency = CASE WHEN EXISTS (SELECT FROM prices WHERE household_id = $1) THEN currency ELSE upper($3) END
-			WHERE id = $1`, id, strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("currency")),
-			strings.TrimSpace(r.PostFormValue("time_zone")))); err != nil {
-			return err
-		}
-		if admin := strings.TrimSpace(r.PostFormValue("admin")); admin != "" {
-			return addMember(ctx, tx, admin, "admin", &id)
-		}
-		return nil
-	})
+	err = oneRow(a.db.Exec(ctx, `
+		UPDATE households SET name = $2, time_zone = (SELECT name FROM pg_timezone_names WHERE name = $4),
+		    -- Prices are compared in the household's currency, so it stays once a price is recorded.
+		    currency = CASE WHEN EXISTS (SELECT FROM prices WHERE household_id = $1) THEN currency ELSE upper($3) END
+		WHERE id = $1`, id, strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("currency")),
+		strings.TrimSpace(r.PostFormValue("time_zone"))))
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.NotFound(w, r)
 		return
 	}
 	a.householdResult(w, r, u, err)
+}
+
+// addHouseholdAdmin makes the login named one of a household's admins, at once.
+func (a *app) addHouseholdAdmin(w http.ResponseWriter, r *http.Request, u *user) {
+	a.changeAdmins(w, r, u, func(tx pgx.Tx, id int64) error {
+		return addMember(r.Context(), tx, strings.TrimSpace(r.PostFormValue("admin")), "admin", &id)
+	})
+}
+
+// removeHouseholdAdmin makes one of a household's admins a member of it.
+func (a *app) removeHouseholdAdmin(w http.ResponseWriter, r *http.Request, u *user) {
+	a.changeAdmins(w, r, u, func(tx pgx.Tx, id int64) error {
+		return oneRow(tx.Exec(r.Context(), "UPDATE household_members SET role = 'member' WHERE household_id = $1 AND user_id::text = $2 AND role = 'admin'",
+			id, r.PathValue("user")))
+	})
+}
+
+// changeAdmins runs change on a household, refuses it when it would leave the household without an admin, and shows
+// the household's page again, with why if it was refused.
+func (a *app) changeAdmins(w http.ResponseWriter, r *http.Request, u *user, change func(pgx.Tx, int64) error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	err = pgx.BeginFunc(r.Context(), a.db, func(tx pgx.Tx) error {
+		if err := change(tx, id); err != nil {
+			return err
+		}
+		return keepAdmin(r.Context(), tx, &id)
+	})
+	key, refused := userError(err)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		http.NotFound(w, r)
+	case refused:
+		a.renderInstance(w, r, u, key)
+	case err != nil:
+		serverError(w, err)
+	default:
+		http.Redirect(w, r, fmt.Sprintf("/instance/households/%d?done", id), http.StatusSeeOther)
+	}
 }
 
 // deleteHousehold deletes a household with all it has: its list, plan, recipes, prices and receipts. Its members stay

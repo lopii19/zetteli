@@ -24,6 +24,8 @@ type user struct {
 	Language string
 	// LeftHanded puts the app's buttons on the left, on every device.
 	LeftHanded bool
+	// Colour is the one the others see the user in, or empty for one of the app's four.
+	Colour string
 }
 
 const (
@@ -194,8 +196,8 @@ func (a *app) sessionUser(r *http.Request) (*user, error) {
 	hash := sha256.Sum256([]byte(c.Value))
 	var u user
 	err = a.db.QueryRow(r.Context(), `
-		SELECT u.id, u.name, u.admin, coalesce(u.language, ''), u.left_handed FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, hash[:]).Scan(&u.ID, &u.Name, &u.Admin, &u.Language, &u.LeftHanded)
+		SELECT u.id, u.name, u.admin, coalesce(u.language, ''), u.left_handed, coalesce(u.colour, '') FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, hash[:]).Scan(&u.ID, &u.Name, &u.Admin, &u.Language, &u.LeftHanded, &u.Colour)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

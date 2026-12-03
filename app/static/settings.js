@@ -1,8 +1,8 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
 import { aisles, categoryOrder, normalize } from './model.js';
-import { api, APIError, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
-import { applyLook, change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
+import { accents, api, ask, fail, h, icon, languages, money, nav, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast } from './ui.js';
+import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -49,7 +49,7 @@ function overview() {
     nav('settings', state.household),
     h('h1', {}, t('settings.title')),
     h('a', { class: 'row card', href: '#/settings/account' },
-      h('span', { class: 'avatar' }, state.me.name.slice(0, 1).toUpperCase()),
+      avatar(state.me, 'avatar who'),
       h('span', { class: 'lines' },
         h('span', { class: 'name' }, state.me.name),
         h('span', { class: 'sub' }, t('settings.account_sub'))),
@@ -343,45 +343,128 @@ async function editCategory(c) {
   else if (r.action === 'delete') undoable(t('undo.deleted', { name: c.name }), { entity: 'categories', entity_id: c.id, delete: true });
 }
 
+// avatar is a member as the first letter of their name in their colour.
+const avatar = (m, cls = 'avatar who small') => h('span', { class: cls, ...colourOf(m.id), 'aria-hidden': 'true' }, m.name.slice(0, 1).toUpperCase());
+
+// membersSection lists the household's members with their roles. An admin taps one to change their role or remove
+// them, and adds one; a member reads who to ask, and leaves.
 function membersSection(admin) {
-  if (!members) return h('section', {}, h('h2', {}, t('members.title')), h('p', { class: 'hint' }, t('members.offline')));
-  const save = async (method, url, body) => {
-    try {
-      await api(method, path(url), body);
-      members = await api('GET', path('/members'));
-      render();
-    } catch (e) {
-      fail(e);
-    }
-  };
-  const roleSelect = (attrs, role) => h('select', attrs,
-    ['member', 'admin'].map((r) => h('option', { value: r, selected: r === role }, t(`role.${r}`))));
-  return h('section', {},
-    h('h2', {}, t('members.title')),
-    h('ul', { class: 'card rows' }, members.map((m) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow' }, m.name),
-      admin
-        ? [roleSelect({ 'aria-label': `${t('field.role')}: ${m.name}`, onchange: (e) => save('PUT', `/members/${m.id}`, { role: e.target.value }) }, m.role),
-          h('button', {
-            class: 'icon danger', 'aria-label': `${t('members.remove')}: ${m.name}`,
-            onclick: async () => await sure({ title: `${t('members.remove')}: ${m.name}`, ok: t('members.remove') }) && save('DELETE', `/members/${m.id}`),
-          }, icon('trash', 18))]
-        : h('span', { class: 'meta' }, t(`role.${m.role}`))))),
-    admin && h('form', {
-      class: 'inline',
-      onsubmit: (e) => {
-        e.preventDefault();
-        save('POST', '/members', Object.fromEntries(new FormData(e.target)));
-      },
-    }, h('input', { name: 'login', required: true, autocomplete: 'off', placeholder: t('field.login_name'), 'aria-label': t('field.login_name') }),
-    roleSelect({ name: 'role', 'aria-label': t('field.role') }, 'member'), h('button', { class: 'primary' }, t('action.add'))));
+  if (!members) return h('p', { class: 'hint' }, t('members.offline'));
+  const admins = members.filter((m) => m.role === 'admin');
+  const row = (m) => [
+    avatar(m),
+    h('span', { class: 'lines' }, h('span', { class: 'name-line' },
+      h('span', { class: 'name' }, m.name), m.id === state.me.id && h('span', { class: 'tag' }, t('members.you')))),
+    h('span', { class: m.role === 'admin' ? 'tag accent' : 'meta' }, t(`role.${m.role}`)),
+  ];
+  return h('section', { class: 'stack-l' },
+    h('p', { class: 'hint lead' }, [state.household.name, tn('households.members', members.length), tn('members.admin_count', admins.length)].join(' · ')),
+    h('ul', { class: 'card rows' }, members.map((m) => h('li', {}, admin
+      ? h('button', { class: 'row', onclick: () => memberSheet(m.id) }, row(m), icon('chevron', 16))
+      : h('div', { class: 'row' }, row(m))))),
+    admin
+      ? h('button', { class: 'row dashed', onclick: addMemberSheet }, icon('plus', 20), h('span', { class: 'name' }, t('members.add')))
+      : [h('p', { class: 'hint' }, t('members.ask_admins', { names: admins.map((m) => m.name).join(', ') })),
+        h('button', { class: 'pill danger', onclick: leave }, t('members.leave'))]);
 }
 
-// The accents a household can choose; app.css has their shades.
-const accents = ['yellow', 'orange', 'blue', 'purple'];
+// roleChoice offers the two roles, with what the chosen one may do below. fixed keeps the role as it is: the
+// household's only admin stays one.
+const roleChoice = (role, pick, fixed = false) => [
+  h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('field.role') }, ['member', 'admin'].map((r) => h('button', {
+    type: 'button', role: 'radio', 'aria-checked': String(r === role), disabled: fixed && r !== role, onclick: () => pick(r),
+  }, t(`role.${r}`)))),
+  h('p', { class: 'hint' }, fixed ? t('error.last_admin') : t(`role.${role}_hint`)),
+];
 
-// swatchOf marks an element with an accent, one of the app's or a colour of a household's own, for app.css to paint.
-const swatchOf = (accent) => (accents.includes(accent) ? { 'data-swatch': accent } : { style: `--swatch: ${accent}` });
+// memberSheet rises over the members with one of them, for an admin: their role, which is saved as it is chosen, and
+// the red button that removes them, or with which the admin leaves.
+function memberSheet(id) {
+  const error = h('p', { class: 'error', role: 'alert' });
+  const dialog = h('dialog', { class: 'sheet bottom', onclick: (e) => { if (e.target === dialog) dialog.close(); } });
+  const save = async (method, body) => {
+    try {
+      await api(method, path(`/members/${id}`), body);
+      members = await api('GET', path('/members'));
+      error.textContent = '';
+    } catch (e) {
+      error.textContent = reason(e);
+    }
+    draw();
+    render();
+  };
+  const draw = () => {
+    const m = members.find((x) => x.id === id);
+    if (!m) return dialog.close();
+    const only = m.role === 'admin' && members.filter((x) => x.role === 'admin').length === 1;
+    dialog.replaceChildren(h('form', { method: 'dialog' },
+      h('div', { class: 'sheet-head' },
+        h('span', { class: 'name-line' }, avatar(m, 'avatar who'), h('h2', {}, m.name)),
+        h('button', {
+          type: 'button', class: 'round small danger', disabled: only, 'aria-label': `${t(m.id === state.me.id ? 'members.leave' : 'members.remove')}: ${m.name}`,
+          onclick: async () => {
+            if (m.id === state.me.id) {
+              dialog.close();
+              leave();
+            } else if (await sure({ title: `${t('members.remove')}: ${m.name}`, ok: t('members.remove') })) save('DELETE');
+          },
+        }, icon('trash', 20))),
+      roleChoice(m.role, (role) => role !== m.role && save('PUT', { role }), only),
+      error,
+      h('div', { class: 'buttons' }, h('button', { class: 'primary', autofocus: true }, t('action.done')))));
+  };
+  dialog.addEventListener('close', () => dialog.remove());
+  draw();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// addMemberSheet asks for a login's name or email and a role, and adds that login to the household. Why it was
+// refused, such as a name no login has, shows in the sheet.
+function addMemberSheet() {
+  let role = 'member';
+  const error = h('p', { class: 'error', role: 'alert' });
+  const choice = h('div', { class: 'field' });
+  const drawRole = () => choice.replaceChildren(...roleChoice(role, (r) => { role = r; drawRole(); }));
+  drawRole();
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('POST', path('/members'), { login: form.login.value, role });
+        members = await api('GET', path('/members'));
+        dialog.close();
+        render();
+      } catch (err) {
+        error.textContent = reason(err);
+      }
+    },
+  },
+  h('h2', {}, t('members.add')),
+  h('label', { class: 'field' }, t('field.login_name'), h('input', { name: 'login', required: true, autocomplete: 'off', autocapitalize: 'none', autofocus: true })),
+  choice,
+  error,
+  h('div', { class: 'buttons' },
+    h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
+    h('button', { class: 'primary' }, t('action.add'))));
+  const dialog = h('dialog', { class: 'sheet bottom' }, form);
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// leave takes the user out of the household, after a yes: the app then shows another of theirs, or none.
+async function leave() {
+  if (!await sure({ title: `${t('members.leave')}: ${state.household.name}`, detail: t('members.leave_detail'), ok: t('members.leave') })) return;
+  try {
+    await api('DELETE', path(`/members/${state.me.id}`));
+    members = null;
+    location.hash = '#/settings';
+    await refreshMe();
+  } catch (e) {
+    fail(e);
+  }
+}
 
 // swatches offer the app's accents and, last, the phone's colour picker for a colour of one's own. pick gets the
 // choice; live gets the picker's colour while it is open.
@@ -403,8 +486,8 @@ function swatches(label, current, pick, live = () => {}) {
     })));
 }
 
-// account is what goes with the user to every device, their language, hand and password, and whether this device
-// shows the app light or dark. The language and the look are each chosen from a row of small buttons.
+// account is what goes with the user to every device, their language, colour, hand and password, and whether this
+// device shows the app light or dark. The language and the look are each chosen from a row of small buttons.
 function account() {
   const host = URL.canParse(state.me.account_url) && new URL(state.me.account_url).host;
   const theme = localStorage.getItem('theme') || 'system';
@@ -427,6 +510,9 @@ function account() {
           render();
         },
       })))),
+    h('li', { class: 'colour' }, h('span', { class: 'lines' }, t('field.colour'), h('span', { class: 'sub' }, t('settings.colour_hint'))),
+      // The household's phones get the colour with its members, this one with the next sync.
+      swatches(t('field.colour'), state.me.colour || null, (colour) => api('PUT', '/api/me', { colour }).then(() => refreshMe()).then(sync, fail))),
     h('li', { class: 'row-field switch' }, h('label', { class: 'grow', for: 'hand' }, t('field.left_handed')),
       h('input', {
         id: 'hand', type: 'checkbox', role: 'switch', checked: !!state.me.left_handed,
@@ -488,7 +574,7 @@ function newHousehold(done) {
         await refreshMe(id);
         done();
       } catch (err) {
-        error.textContent = err instanceof APIError ? t(err.message) : t('error.network');
+        error.textContent = reason(err);
       }
     },
   },

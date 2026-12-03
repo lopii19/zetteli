@@ -4,7 +4,7 @@
 
 import * as db from './db.js';
 import { apply, merge, translateCategories, withoutPrices } from './model.js';
-import { api, APIError, lang, t, toast } from './ui.js';
+import { api, APIError, lang, swatchOf, t, toast } from './ui.js';
 
 export const state = {
   me: null,
@@ -82,6 +82,14 @@ export function applyLook() {
   if (state.household?.accent) localStorage.setItem('accent', state.household.accent);
   if (state.me) localStorage.setItem('hand', state.me.left_handed ? 'left' : 'right');
   dispatchEvent(new Event('themechange'));
+}
+
+// colourOf marks an element with a member's colour: the one they chose, or one of four by their place among the
+// household's members.
+export function colourOf(id) {
+  const i = state.data.members.findIndex((m) => m.id === id);
+  const colour = state.data.members[i]?.colour;
+  return colour ? swatchOf(colour) : { 'data-who': Math.max(i, 0) % 4 };
 }
 
 // store is the store of the view shown, or null for "All".

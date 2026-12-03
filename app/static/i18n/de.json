@@ -480,5 +480,20 @@
   "receipts.by.llm": "vorgeschlagen",
   "receipts.by.member": "von dir gewählt",
   "entry.note_placeholder": "Was wir dazu wissen müssen",
-  "undo.ready": "{name} ist bereit"
+  "undo.ready": "{name} ist bereit",
+  "members.you": "Du",
+  "members.add": "Mitglied hinzufügen",
+  "members.admin_count": "{n} Admins",
+  "members.admin_count_one": "1 Admin",
+  "members.ask_admins": "Nur Admins nehmen Mitglieder auf oder ändern eine Rolle. Frag {names}.",
+  "members.leave": "Haushalt verlassen",
+  "members.leave_detail": "Du siehst seine Liste, seinen Plan und seine Rezepte nicht mehr. Ein Admin kann dich wieder aufnehmen.",
+  "role.admin_hint": "Nimmt Mitglieder auf und ordnet Geschäfte, Gänge und Kategorien.",
+  "role.member_hint": "Führt Liste, Plan und Rezepte mit. Geschäfte, Kategorien und Mitglieder ändern nur Admins.",
+  "field.colour": "Deine Farbe",
+  "settings.colour_hint": "In deiner Farbe sehen dich die anderen: bei den Mitgliedern und bei deinen Ideen im Plan.",
+  "instance.remove_admin": "Als Admin entfernen",
+  "instance.admins_hint": "Hinzufügen und Entfernen gelten sofort. Wer entfernt wird, bleibt Mitglied.",
+  "instance.active_hint": "Kann sich anmelden",
+  "instance.admin_hint": "Verwaltet Haushalte und Benutzer"
 }

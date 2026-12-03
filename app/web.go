@@ -10,6 +10,8 @@ import (
 	"html/template"
 	"io/fs"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"golang.org/x/text/language"
 )
@@ -75,6 +77,22 @@ func parsePage(name string) *template.Template {
 				return s
 			}
 			return key
+		},
+		// tn translates a key with a count: key_one for one, key for any other number.
+		"tn": func(lang, key string, n int) string {
+			s, ok := translations[lang][key+"_one"]
+			if n != 1 || !ok {
+				s = translations[lang][key]
+			}
+			return strings.ReplaceAll(s, "{n}", strconv.Itoa(n))
+		},
+		"join": strings.Join,
+		// initial is the first letter of a name, for the circle that stands for its user.
+		"initial": func(name string) string {
+			for _, r := range name {
+				return strings.ToUpper(string(r))
+			}
+			return ""
 		},
 	}
 	return template.Must(template.New("").Funcs(funcs).ParseFS(assets, "templates/layout.html", "templates/"+name+".html"))
