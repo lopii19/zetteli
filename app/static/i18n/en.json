@@ -90,6 +90,7 @@
   "list.empty_view": "Nothing to buy here.",
   "list.empty_hint": "Tap + to add something.",
   "list.open": "{n} left",
+  "list.total": "Total",
   "list.done_label": "Done shopping",
   "list.done": "Done shopping ({n})",
   "list.check": "Check off: {name}",
@@ -431,5 +432,7 @@
   "trip.ready": "all bought · ready to cook",
   "trip.open": "{n} without a price",
   "trip.open_sub": "{names} · the receipt brings the prices",
-  "trip.receipt": "Receipt"
+  "trip.receipt": "Add receipt",
+  "trip.done_plain": "Done without receipt",
+  "trip.reading": "Reading the receipt…"
 }

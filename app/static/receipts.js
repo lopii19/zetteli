@@ -6,6 +6,25 @@ import { change, path, render, state, sync } from './state.js';
 import { productPicker } from './picker.js';
 import { dayTile } from './plan.js';
 
+// importReceipts sends PDFs to the server, which reads them, and gives the ids of the receipts they became; a file that
+// fails says so in a toast.
+export async function importReceipts(files) {
+  const ids = [];
+  // The server matches by what it knows: the matches just confirmed on this phone go first.
+  await sync();
+  for (const file of files) {
+    try {
+      const res = await fetch(path('/receipts'), { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/pdf' }, body: file });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'error.server');
+      ids.push((await res.json()).id);
+    } catch (err) {
+      toast(`${file.name}: ${t(err.message.startsWith('error.') ? err.message : 'error.network')}`, 'error');
+    }
+  }
+  if (ids.length) await sync();
+  return ids;
+}
+
 export function receiptsScreen() {
   const receipts = [...state.data.receipts].sort((a, b) => b.at.localeCompare(a.at));
   const stores = new Map(state.data.stores.map((s) => [s.id, s.name]));
@@ -26,21 +45,8 @@ export function receiptsScreen() {
     onchange: async (e) => {
       const files = [...e.target.files];
       e.target.value = '';
-      const ids = [];
-      // The server matches by what it knows: the matches just confirmed on this phone go first.
-      await sync();
-      for (const file of files) {
-        try {
-          const res = await fetch(path('/receipts'), { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/pdf' }, body: file });
-          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'error.server');
-          ids.push((await res.json()).id);
-        } catch (err) {
-          toast(`${file.name}: ${t(err.message.startsWith('error.') ? err.message : 'error.network')}`, 'error');
-        }
-      }
-      if (!ids.length) return;
-      await sync();
-      location.hash = `#/receipt/${ids[0]}`;
+      const [id] = await importReceipts(files);
+      if (id) location.hash = `#/receipt/${id}`;
     },
   });
   return h('div', { class: 'screen receipts' },

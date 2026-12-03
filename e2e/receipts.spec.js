@@ -37,3 +37,12 @@ test("a receipt's lines are matched, the open one first, and their prices saved 
   await expect(page.locator('.receipt-line')).toHaveCount(3);
   await expect(page.locator('.receipt-line.open')).toHaveCount(0);
 });
+
+test('a receipt added when the trip ends opens to be confirmed, matched with that trip', async ({ page }) => {
+  await page.getByRole('button', { name: 'Migros', exact: true }).click();
+  await page.getByRole('button', { name: 'Abhaken: Mozzarella' }).click();
+  await expect(page.locator('.totals')).toContainText('offen');
+  await page.getByRole('button', { name: /Einkauf beenden/ }).click();
+  await page.locator('#trip-receipt').setInputFiles(receipt);
+  await expect(page.getByRole('heading', { name: 'Migros', level: 1 })).toBeVisible();
+});

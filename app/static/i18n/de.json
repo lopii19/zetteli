@@ -90,6 +90,7 @@
   "list.empty_view": "Hier gibt es nichts zu kaufen.",
   "list.empty_hint": "Mit + kommt etwas dazu.",
   "list.open": "{n} offen",
+  "list.total": "Total",
   "list.done_label": "Einkauf beenden",
   "list.done": "Einkauf beenden ({n})",
   "list.check": "Abhaken: {name}",
@@ -431,5 +432,7 @@
   "trip.ready": "alles gekauft · bereit zum Kochen",
   "trip.open": "{n} ohne Preis",
   "trip.open_sub": "{names} · der Beleg bringt die Preise",
-  "trip.receipt": "Beleg"
+  "trip.receipt": "Beleg hinzufügen",
+  "trip.done_plain": "Fertig ohne Beleg",
+  "trip.reading": "Beleg wird gelesen…"
 }

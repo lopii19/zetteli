@@ -6,6 +6,7 @@ import { doneShopping, groups, isChecked, prices } from './model.js';
 import { formatAmount, h, icon, locale, money, nav, perUnit, t, tn } from './ui.js';
 import { change, held, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 import { thumb } from './plan.js';
+import { importReceipts } from './receipts.js';
 
 export function listScreen(arg, kept) {
   const view = store();
@@ -14,14 +15,13 @@ export function listScreen(arg, kept) {
   const checked = visible.filter((e) => isChecked(e.item));
   const pricing = prices(state.data, state.household.currency);
   const sum = pricing.total(visible, view);
-  const amount = (s) => s.total > 0 && money(s.total, s.currency);
   const shown = visible.find((e) => e.item.id === kept.item);
 
   return h('div', { class: 'screen list' },
     nav('list', state.household),
     h('header', {},
       h('h1', {}, t('list.title')),
-      status(visible.length > 0 && [tn('list.open', visible.length - checked.length), amount(sum)]),
+      status(),
       state.data.stores.length > 0 && h('div', { class: 'chips', role: 'group', 'aria-label': t('list.view') },
         [{ id: '', name: t('list.all') }, ...state.data.stores].map((s) => h('button', {
           class: 'chip',
@@ -33,11 +33,17 @@ export function listScreen(arg, kept) {
       h('p', { class: 'hint' }, t('list.empty_hint'))),
     gs.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name),
       h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view, kept))))),
-    sum.refund && h('div', { class: 'totals' },
-      h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
-      h('p', { class: 'vat-note' }, sum.refund.missing > 0
-        ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
-        : t('list.vat_ok'))),
+    visible.length > 0 && h('div', { class: 'totals card' },
+      h('progress', { value: checked.length, max: visible.length, 'aria-label': tn('list.bought', checked.length) }),
+      h('p', { class: 'total' },
+        h('span', {}, t('list.total'), h('span', { class: 'sub' }, ` · ${tn('list.open', visible.length - checked.length)}`)),
+        sum.total > 0 && h('span', {}, money(sum.total, sum.currency))),
+      sum.refund && [
+        h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
+        h('p', { class: 'vat-note' }, sum.refund.missing > 0
+          ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
+          : t('list.vat_ok')),
+      ]),
     h('div', { class: 'bottombar' }, checked.length > 0
       ? h('div', { class: 'trip' },
         h('button', { class: 'done', 'aria-label': t('list.done', { n: checked.length }), onclick: () => done(view, checked, pricing) },
@@ -62,9 +68,9 @@ function since(at) {
   return `${d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
-// status says whether the phone is in touch with the server, what it has not sent yet, for a moment what the last
-// exchange did, and what the list holds: how much is left to buy and what it all costs.
-function status(holds) {
+// status says whether the phone is in touch with the server, what it has not sent yet, and for a moment what the last
+// exchange did.
+function status() {
   const waiting = state.queue.length;
   let parts;
   if (state.signedOut) parts = [t('status.signed_out')];
@@ -72,7 +78,7 @@ function status(holds) {
   else if (waiting) parts = [tn('status.sending', waiting)];
   else if (!state.live) parts = [t('status.connecting')];
   else parts = [t('status.live'), state.recent && Date.now() - state.recent.at < RECENT_MS && t(state.recent.key)];
-  const text = [...parts, ...(holds || [])].filter(Boolean).join(' · ');
+  const text = parts.filter(Boolean).join(' · ');
   const kind = state.signedOut || !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
   return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
     h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
@@ -195,7 +201,8 @@ function done(view, taken, pricing) {
 }
 
 // tripSheet says what the trip was: how much was bought for what, the recipes it made ready, and what has no price
-// yet, which a receipt brings. Done sends it; Undo puts everything back on the list.
+// yet, which a receipt brings. A receipt added here sends the trip, which the server matches it with, and opens to be
+// confirmed; done without one sends the trip too; Undo puts everything back on the list.
 function tripSheet() {
   const title = trip.store ? t('trip.title', { store: trip.store }) : t('trip.title_plain');
   const close = () => {
@@ -203,8 +210,26 @@ function tripSheet() {
     trip = null;
     render();
   };
+  const input = h('input', {
+    type: 'file', accept: 'application/pdf,.pdf', class: 'hidden-file', id: 'trip-receipt',
+    onchange: async (e) => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+      trip.release();
+      trip.reading = true;
+      render();
+      const [id] = await importReceipts(files);
+      if (id) {
+        trip = null;
+        location.hash = `#/receipt/${id}`;
+      } else {
+        trip.reading = false;
+        render();
+      }
+    },
+  });
   return [
-    h('div', { class: 'backdrop', onclick: close }),
+    h('div', { class: 'backdrop', onclick: () => trip.reading || close() }),
     h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title },
       h('h2', {}, title),
       h('div', { class: 'row card' },
@@ -213,11 +238,16 @@ function tripSheet() {
       trip.ready.map(({ entry, recipe }) => h('div', { class: 'row card' },
         h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
         h('span', { class: 'lines' }, h('span', { class: 'name' }, recipe?.name ?? entry.text ?? entry.url), h('span', { class: 'sub' }, t('trip.ready'))))),
-      trip.open.length > 0 && h('a', { class: 'row dashed', href: '#/receipts', onclick: () => { trip.release(); trip = null; } },
-        h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', trip.open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: trip.open.join(', ') }))),
-        h('span', { class: 'pill' }, t('trip.receipt'))),
-      h('div', { class: 'buttons' },
-        trip.waiting() && h('button', { class: 'button', onclick: () => { trip.undo(); trip = null; render(); } }, t('action.undo')),
-        h('button', { class: 'button primary grow', onclick: close }, t('action.done')))),
+      trip.reading
+        ? h('div', { class: 'row card reading', role: 'status' }, icon('receipt', 24), h('span', { class: 'name' }, t('trip.reading')))
+        : [
+          trip.open.length > 0 && h('label', { class: 'row dashed', for: 'trip-receipt' },
+            h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', trip.open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: trip.open.join(', ') })))),
+          h('div', { class: 'buttons' },
+            trip.waiting() && h('button', { class: 'button', onclick: () => { trip.undo(); trip = null; render(); } }, t('action.undo')),
+            h('label', { class: 'button primary grow', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
+          h('button', { class: 'link', onclick: close }, t('trip.done_plain')),
+        ],
+      input),
   ];
 }
