@@ -137,6 +137,8 @@ test.describe(() => {
     await expect(page.locator('.new-recipe .preview')).toContainText('recipes.example.org hat 2 Bücher: Claras Rezepte, Davids Rezepte.');
     await page.getByRole('button', { name: 'Alle Rezepte hinzufügen' }).click();
     await expect.poll(() => added).toBe('https://recipes.example.org/');
+    // The sheet sinks before it is gone.
+    await expect(page.locator('.new-recipe')).toHaveCount(0);
     await expect(page.locator('.entry', { hasText: 'recipes.example.org' })).toHaveCount(0);
 
     await page.getByRole('textbox', { name: 'Idee hinzufügen' }).fill('https://recipes.example.org/');
@@ -163,6 +165,7 @@ test.describe(() => {
     await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
     await expect(page.locator('.new-recipe').getByRole('button', { name: 'Spanien' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Speichern und planen' }).click();
+    await expect(page.locator('.new-recipe')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Spanien' }).click();
     await expect(page.locator('.recipe')).toHaveText([/Paella.*Geplant/]);

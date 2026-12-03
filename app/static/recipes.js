@@ -2,7 +2,7 @@
 // restock.
 
 import { addToList, isChecked, isStaple, normalize, recipePicks } from './model.js';
-import { api, ask, fail, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
+import { api, ask, fail, h, icon, locale, money, motion, nav, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { photo, planRecipe, tile, tone } from './plan.js';
 
@@ -11,8 +11,9 @@ const ours = 'ours';
 const shelf = { group: null, query: '' };
 
 const host = (url) => new URL(url).hostname.replace(/^(www|vm|vt)\./, '');
-// group is where a recipe shows: its folder, else its book, the site it came from, or the household's own.
-const group = (r) => r.folder_id ?? (r.url ? r.book ?? host(r.url) : ours);
+// group is where a recipe shows: its folder, else its book or the household's own. A link's recipe in no folder shows
+// in none, only under all.
+const group = (r) => r.folder_id ?? (r.url ? r.book ?? null : ours);
 const folders = () => [...state.data.folders].sort((a, b) => a.name.localeCompare(b.name));
 const groupName = (g) => state.data.folders.find((f) => f.id === g)?.name ?? (g === ours ? t('recipes.ours') : g);
 
@@ -32,7 +33,7 @@ function pick({ recipe, portion, days, cheap, quick, due }) {
 }
 
 export function recipesScreen() {
-  const groups = [...folders().map((f) => f.id), ...[...new Set(state.data.recipes.map(group))].filter((g) => !state.data.folders.some((f) => f.id === g))
+  const groups = [...folders().map((f) => f.id), ...[...new Set(state.data.recipes.map(group))].filter((g) => g && !state.data.folders.some((f) => f.id === g))
     .sort((a, b) => (a === ours) - (b === ours) || a.localeCompare(b))];
   if (!groups.includes(shelf.group)) shelf.group = null;
   const planned = new Set(state.data.plan_entries.map((e) => e.recipe_id));
@@ -59,7 +60,7 @@ export function recipesScreen() {
     picks.length > 0 && h('section', {}, h('h2', {}, t('recipes.suggestions')), h('ul', { class: 'cards' }, picks.map(pick))),
     h('ul', { class: 'recipe-grid' }, shown.map((r) => {
       const sub = [r.minutes && t('plan.minutes', { n: r.minutes }),
-        !shelf.group && groups.length > 1 && groupName(group(r)), r.note && t('recipes.with_note')].filter(Boolean).join(' · ');
+        !shelf.group && groups.length > 1 && groupName(group(r) ?? host(r.url)), r.note && t('recipes.with_note')].filter(Boolean).join(' · ');
       return tile({
         href: `#/recipe/${r.id}`, cover: h('span', { class: 'cover', 'data-tone': tone(r) }, icon('book', 28), photo(r)),
         name: r.name, sub, id: r.id,
@@ -86,6 +87,7 @@ export function newRecipe(shown, text = '') {
   let problem = null;
   let loading = false;
   let kept = false;
+  let leaving = false;
   let timer;
   // The found recipe's name, to change before it is kept.
   let nameInput = null;
@@ -112,7 +114,7 @@ export function newRecipe(shown, text = '') {
     h('form', { onsubmit: (e) => { e.preventDefault(); save(false); } },
       h('div', { class: 'sheet-head' },
         h('h2', {}, t('recipes.new_title')),
-        h('button', { type: 'button', class: 'link', onclick: () => dialog.close() }, t('action.cancel'))),
+        h('button', { type: 'button', class: 'link', onclick: () => leave() }, t('action.cancel'))),
       h('label', { class: 'hint', for: 'new-recipe' }, t('recipes.name_or_link')),
       input, preview, folderSection, buttons,
       h('p', { class: 'hint' }, t('recipes.new_hint'))));
@@ -157,6 +159,9 @@ export function newRecipe(shown, text = '') {
     }
     loading = false;
     draw();
+    // What the link brought rises into the sheet, and the folder it chose pops.
+    preview.firstElementChild?.animate([{ opacity: 0, transform: 'translateY(8px)' }, {}], { duration: motion(200), easing: 'ease-out' });
+    if (auto) folderRow.querySelector('[aria-pressed="true"]')?.animate([{ transform: 'scale(0.8)' }, { transform: 'scale(1.1)', offset: 0.6 }, {}], motion(300));
   }
 
   function draw() {
@@ -205,10 +210,9 @@ export function newRecipe(shown, text = '') {
 
   function save(andPlan) {
     const text = input.value.trim();
-    if (!text || (isLink(text) && !found)) return;
+    if (leaving || !text || (isLink(text) && !found)) return;
     const recipe = isLink(text) && state.data.recipes.find((r) => r.id === found.id);
     kept = true;
-    dialog.close();
     const changes = [];
     const made = { [site]: siteFolder, [own]: ownFolder }[folderID];
     if (made) {
@@ -222,23 +226,41 @@ export function newRecipe(shown, text = '') {
       if (changes.length) change(...changes);
       if (andPlan) planRecipe(recipe);
       toast(t(andPlan ? 'plan.planned_again' : 'recipes.added', { name }));
+      // The recipe's tile glows once the sheet is gone, to show where it went.
+      leave(() => {
+        const tile = document.querySelector(`.recipe[data-id="${recipe.id}"]`);
+        const glow = 'color-mix(in srgb, var(--accent) 28%, var(--card))';
+        tile?.scrollIntoView({ block: 'nearest', behavior: motion(1) ? 'smooth' : 'auto' });
+        tile?.animate([{ background: glow }, { background: glow, offset: 0.3 }, {}], motion(900));
+      });
       return;
     }
     const id = crypto.randomUUID();
     change(...changes, { entity: 'recipes', entity_id: id, fields: { name: text, ingredients: [], folder_id: folderID } });
     if (andPlan) planRecipe({ id, portions: null });
-    location.hash = `#/recipe/${id}`;
+    leave(() => { location.hash = `#/recipe/${id}`; });
+  }
+
+  // leave lets the sheet sink and the page behind it come back before the sheet is closed, and then does what follows.
+  function leave(then) {
+    if (leaving) return;
+    leaving = true;
+    dialog.animate({ opacity: [1, 0] }, { pseudoElement: '::backdrop', duration: motion(250), fill: 'forwards' });
+    dialog.animate([{}, { transform: 'translateY(100%)' }], { duration: motion(250), easing: 'ease-in', fill: 'forwards' }).onfinish = () => {
+      dialog.close();
+      then?.();
+    };
   }
 
   function planLink() {
     kept = true;
-    dialog.close();
+    leave();
     change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url: input.value.trim(), state: 'idea' } });
   }
 
   async function addSite() {
     kept = true;
-    dialog.close();
+    leave();
     toast(t('recipes.source_loading'));
     try {
       const { id } = await api('POST', path('/sources'), { url: input.value.trim() });
@@ -249,6 +271,10 @@ export function newRecipe(shown, text = '') {
     }
   }
 
+  dialog.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    leave();
+  });
   dialog.addEventListener('close', () => {
     clearTimeout(timer);
     drop();
