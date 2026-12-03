@@ -44,12 +44,7 @@ export function recipesScreen() {
   const picks = !q && !shelf.group ? recipePicks(state.data, state.household.currency, today()) : [];
   return h('div', { class: 'screen recipes' },
     nav('recipes', state.household),
-    h('div', { class: 'topbar' },
-      h('h1', {}, t('recipes.title')),
-      h('button', {
-        class: 'pill primary', 'aria-label': t('own.new'),
-        onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
-      }, icon('plus', 18), t('own.new_short'))),
+    h('h1', {}, t('recipes.title')),
     h('label', { class: 'search' }, icon('search', 18), h('input', {
       type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
       oninput: (e) => { shelf.query = e.target.value; render(); },
@@ -66,10 +61,14 @@ export function recipesScreen() {
         name: r.name, sub, id: r.id,
         action: planned.has(r.id)
             ? h('span', { class: 'planned corner' }, icon('check', 14), t('recipes.planned'))
-            : h('button', { class: 'round small accent corner', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, icon('plus', 20)),
+            : h('button', { class: 'pill corner', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => planRecipe(r) }, t('recipes.to_plan')),
       });
     })),
-    h('div', { class: 'empty', hidden: state.data.recipes.length > 0 }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint'))));
+    h('div', { class: 'empty', hidden: state.data.recipes.length > 0 }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint'))),
+    h('div', { class: 'bottombar' }, h('button', {
+      class: 'fab', 'aria-label': t('own.new'),
+      onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
+    }, icon('plus', 28))));
 }
 
 const isLink = (text) => /^https?:\/\//i.test(text);

@@ -56,7 +56,7 @@ export function listScreen(arg, kept) {
 }
 
 // The field is focused within the tap: an iPhone shows the keyboard only then.
-function addButton(kept) {
+export function addButton(kept) {
   return h('button', { class: 'fab', 'aria-label': t('add.title'), onclick: () => { kept.adding = true; render(); document.getElementById('query').focus(); } }, icon('plus', 28));
 }
 
@@ -88,7 +88,7 @@ function status() {
 function row({ item, product }, pricing, view, kept) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
-  const li = h('li', { class: [checked && 'checked', item.id === out && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
+  const li = h('li', { class: [checked && 'checked', isOut(item.id) && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
     h('button', { class: 'label', 'aria-label': [product.name, sub].filter(Boolean).join(', '), onclick: () => { kept.item = item.id; render(); } },
       h('span', { class: 'text' }, h('span', { class: 'name' }, product.name), sub && h('span', { class: 'sub' }, sub)),
       price(pricing.shown(item, product, view))),
@@ -111,20 +111,21 @@ function row({ item, product }, pricing, view, kept) {
   return li;
 }
 
-// The item whose Remove button is out: one at a time, as on iOS.
+// The row whose Remove button is out, an item's or a plan entry's: one at a time, as on iOS.
 let out = null;
+export const isOut = (id) => id === out;
 
 // swiped slides a row to show its Remove button, or back.
-function swiped(li, show) {
+export function swiped(li, show) {
   out = show ? li.dataset.id : null;
-  for (const row of document.querySelectorAll('.items li')) row.classList.toggle('open', row.dataset.id === out);
+  for (const row of document.querySelectorAll('.items li, li.entry')) row.classList.toggle('open', row.dataset.id === out);
   li.style.transform = '';
 }
 
 // swipe lets a row be pushed away from the thumb's side, to the left unless the phone is set left-handed, to bring out
 // its Remove button. A tap on the row while it is out puts it back instead of opening the item. Vertical moves scroll
 // the list, which the row's touch-action leaves to the browser.
-function swipe(li) {
+export function swipe(li) {
   const width = 96;
   // 1, or -1 when left-handed: the row then moves to the right, and what follows reckons as if mirrored.
   let side = 1;

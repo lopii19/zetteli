@@ -197,15 +197,15 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   touch-action: pan-y;
   transition: opacity 0.15s, transform 0.2s ease-out;
 }
-.items li.sliding { transition: none; }
-.items li.open { transform: translateX(-96px); }
-.items .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
+:is(.items li, li.entry).sliding { transition: none; }
+:is(.items li, li.entry).open { transform: translateX(-96px); }
+:is(.items, li.entry) .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
 .items li.checked { opacity: 0.45; }
 /* Left-handed, what the thumb taps is on the left: the circle leads the row and Remove comes out from the left. */
 :root[data-hand="left"] .items li { flex-direction: row-reverse; padding: 0 16px 0 0; }
-:root[data-hand="left"] .items li.open { transform: translateX(96px); }
-:root[data-hand="left"] .items .remove { left: auto; right: calc(100% + 8px); }
-:root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] form.idea, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
+:root[data-hand="left"] :is(.items li, li.entry).open { transform: translateX(96px); }
+:root[data-hand="left"] :is(.items, li.entry) .remove { left: auto; right: calc(100% + 8px); }
+:root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
 :root[data-hand="left"] .fab { margin: 0 auto 0 0; }
 :root[data-hand="left"] .trip { flex-direction: row-reverse; padding: 6px 8px 6px 6px; }
 /* The same holds on every screen: the menu, a sheet's Done and what a row or a bar offers to tap come to the left
@@ -398,7 +398,7 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, .item-sheet, .quick li, .quick svg { animation: none; }
-  .items li { transition: none; }
+  .items li, li.entry { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
@@ -668,11 +668,13 @@ a.thumb { position: relative; }
 .week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .week li { position: relative; height: 64px; border-radius: 14px; border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 .week li.today { border-color: var(--accent); }
+.week li.past { opacity: 0.45; }
 .week button { width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 /* A week's day lists every idea: the sheet scrolls rather than grow past the top of the screen. */
 .day-sheet { max-height: calc(100% - env(safe-area-inset-top) - 24px); overflow-y: auto; }
-.day-sheet .result { padding: 8px 8px 8px 10px; }
-.day-sheet .thumb.small { width: 40px; height: 40px; }
+.item-sheet .result { padding: 8px 8px 8px 10px; }
+.thumb.small { width: 40px; height: 40px; }
+.item-sheet.composer .result { background: var(--raised); }
 .day-sheet .pill { min-height: 36px; padding: 0 14px; font-size: 15px; }
 .day-sheet .sheet-head .pill { background: none; padding: 0 4px; }
 .week .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
@@ -684,7 +686,11 @@ a.thumb { position: relative; }
 .pager .now { padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--accent-ink); }
 .pager .now:disabled { color: var(--muted); opacity: 1; }
 .week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
-.screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.screen.plan { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+/* A plan's row is pushed to the side as an item of the list is, and its list clips the Remove button that waits. */
+.plan .cards { overflow-x: clip; }
+li.entry { position: relative; touch-action: pan-y; transition: transform 0.2s ease-out; }
+li.entry a { -webkit-user-drag: none; }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .item-sheet.composer .chip { background: var(--raised); }
@@ -718,7 +724,6 @@ a.thumb { position: relative; }
 .new-label svg { color: var(--accent-ink); flex: none; }
 .composer .chips { flex: none; }
 .composer .pill { align-self: center; background: none; padding: 0 6px; }
-.bottombar.composer { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 20px max(16px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); pointer-events: auto; }
 .composer > :empty { display: none; }
 .composer .suggestions { max-height: 40vh; overflow-y: auto; }
 .progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
@@ -727,8 +732,6 @@ progress::-webkit-progress-bar { background: var(--strong-line); }
 progress::-webkit-progress-value { background: var(--accent); }
 progress::-moz-progress-bar { background: var(--accent); }
 .pill.primary { background: var(--accent); color: var(--on-accent); }
-form.idea { display: flex; gap: 8px; }
-form.idea input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--card); padding: 0 16px; font-size: 16px; -webkit-appearance: none; appearance: none; }
 .history-list .row-field { min-height: 48px; }
 
 /* An entry of the plan */
@@ -833,7 +836,7 @@ form.logout { align-self: center; }
 
 /* What the recipes screen suggests: a row with what speaks for the recipe as badges, the strong ones in the accent. */
 .card.row.pick { padding: 10px; }
-.pick .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
+.pick .pill, .recipe .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .badge { height: 22px; padding: 0 8px; border-radius: 11px; background: var(--raised); color: var(--soft); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; }
 .badge.good { background: var(--accent); color: var(--on-accent); font-weight: 700; }
@@ -852,7 +855,7 @@ form.logout { align-self: center; }
 /* Own recipes and lists, notes, staples */
 
 .screen.staples { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
-.screen.recipes { --gap: 16px; }
+.screen.recipes { --gap: 16px; padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .screen.recipes .search { height: 48px; }
 .segmented.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }

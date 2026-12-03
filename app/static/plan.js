@@ -1,9 +1,11 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
-import { bought, cookedByRecipe, normalize, recipeCost } from './model.js';
+import { bought, cookedByRecipe, normalize, recipeCost, recipePicks } from './model.js';
 import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, undoable } from './state.js';
 import { newRecipe } from './recipes.js';
+import { sink } from './add.js';
+import { addButton, isOut, swipe, swiped } from './list.js';
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
 export function entryName(entry, recipe) {
@@ -51,11 +53,11 @@ export function cook(entry) {
     { entity: 'plan_entries', entity_id: entry.id, delete: true });
 }
 
-// The screen keeps what is typed into its field, the day whose sheet is open, and how many weeks ahead it shows.
+// The screen keeps whether the sheet that adds is open and what is typed there, the day whose sheet is open, and how
+// many weeks ahead it shows.
 export function planScreen(arg, kept) {
   const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
   const entries = [...state.data.plan_entries].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.created_at?.localeCompare(b.created_at ?? '') || 0);
-  const end = weekOf(today()).at(-1);
   const week = weekOf(today(), kept.week ?? 0);
   const toWeek = (n) => {
     kept.week = n;
@@ -63,33 +65,11 @@ export function planScreen(arg, kept) {
   };
   const sections = [
     ['plan.ready', entries.filter((e) => e.state === 'ready')],
-    ['plan.this_week', entries.filter((e) => e.state === 'planned' && (!e.date || e.date <= end))],
-    ['plan.later', entries.filter((e) => e.state === 'planned' && e.date > end)],
+    ['plan.planned', entries.filter((e) => e.state === 'planned')],
   ].filter(([, list]) => list.length);
   const ideas = entries.filter((e) => e.state === 'idea');
   const cooked = [...state.data.cooked].sort((a, b) => b.date.localeCompare(a.date));
   const busy = new Set(entries.filter((e) => e.state !== 'idea' && e.date).map((e) => e.date));
-
-  const q = normalize(kept.q ?? '');
-  const found = q && !/^https?:/.test(q) ? state.data.recipes.filter((r) => normalize(r.name).includes(q)).slice(0, 6) : [];
-  // clear empties the field. It may keep its focus, so its text is set here.
-  const clear = () => {
-    kept.q = '';
-    document.getElementById('idea').value = '';
-  };
-  const plan = (recipe) => {
-    clear();
-    planRecipe(recipe);
-  };
-  // add takes what was typed: a note, or a link, which the new recipe sheet reads.
-  const add = (e) => {
-    e.preventDefault();
-    const text = (kept.q ?? '').trim();
-    if (!text) return;
-    clear();
-    if (/^https?:\/\//i.test(text)) newRecipe(null, text);
-    else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
-  };
   const closeDay = () => {
     kept.day = null;
     render();
@@ -103,11 +83,11 @@ export function planScreen(arg, kept) {
         h('button', { 'aria-label': t('plan.prev_week'), onclick: () => toWeek((kept.week ?? 0) - 1) }, icon('back', 20)),
         h('button', { class: 'now', disabled: !kept.week, onclick: () => toWeek(0) }, t('plan.today')),
         h('button', { 'aria-label': t('plan.next_week'), onclick: () => toWeek((kept.week ?? 0) + 1) }, icon('chevron', 20)))),
-    h('ol', { class: 'week', 'aria-label': kept.week ? `${longDay(week[0])} – ${longDay(week[6])}` : t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
+    h('ol', { class: 'week', 'aria-label': kept.week ? `${longDay(week[0])} – ${longDay(week[6])}` : t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : d < today() ? 'past' : null, 'aria-current': d === today() ? 'date' : null },
       h('button', { 'aria-label': longDay(d), onclick: () => { kept.day = d; render(); } },
         dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') }))))),
     sections.map(([title, list]) => h('section', {},
-      h('h2', {}, [t(title), title === 'plan.this_week' && weekCost(list, recipes)].filter(Boolean).join(' · ')),
+      h('h2', {}, [t(title), title === 'plan.planned' && weekCost(list, recipes)].filter(Boolean).join(' · ')),
       h('ul', { class: 'cards' }, list.map((e) => row(e, recipes.get(e.recipe_id)))))),
     ideas.length > 0 && h('section', {},
       h('div', { class: 'section-head' }, h('h2', {}, t('plan.ideas')), h('span', { class: 'hint' }, ideas.length)),
@@ -118,17 +98,84 @@ export function planScreen(arg, kept) {
         h('span', { class: 'name' }, t('plan.history')),
         h('span', { class: 'sub' }, tn('plan.history_sub', cooked.length, { name: cooked[0].name, day: day(cooked[0].date) }))),
       icon('chevron', 18)),
-    h('div', { class: 'bottombar composer' },
-      h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'row card result' },
-        h('span', { class: 'lines' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
-        h('button', { class: 'round small accent', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => plan(r) }, icon('plus', 20))))),
-      h('form', { class: 'idea', onsubmit: add },
-        h('input', {
-          id: 'idea', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('plan.placeholder'), 'aria-label': t('plan.add'), value: kept.q ?? '',
-          oninput: (e) => { kept.q = e.target.value; render(); },
-        }),
-        h('button', { class: 'round small accent', 'aria-label': t('plan.add') }, icon('plus', 22)))),
+    h('div', { class: 'bottombar' }, addButton(kept)),
+    kept.adding && addSheet(kept),
     kept.day && daySheet(kept.day, entries, ideas, recipes, closeDay));
+}
+
+// addSheet is the sheet the plan's add button opens over it, as the list's does: it suggests recipes, or shows those
+// whose name matches what is typed, above the field, and takes what is typed as a note, or as a link, which the new
+// recipe sheet reads. It stays open until Done closes it. The suggestions are those of the moment it opened, so that
+// planning one does not put another in its place.
+function addSheet(kept) {
+  kept.q ??= '';
+  kept.added ??= new Set();
+  kept.picks ??= recipePicks(state.data, state.household.currency, today(), 6).map((p) => p.recipe.id);
+  const text = kept.q.trim();
+  const q = normalize(text);
+  const link = /^https?:\/\//i.test(text);
+  const planned = new Set(state.data.plan_entries.map((e) => e.recipe_id));
+  const found = q && !link ? state.data.recipes.filter((r) => normalize(r.name).includes(q)).slice(0, 6) : [];
+  const picks = q ? [] : kept.picks.map((id) => state.data.recipes.find((r) => r.id === id)).filter(Boolean);
+  // The field keeps its focus through a redraw, so its text is set here.
+  const set = (value) => {
+    kept.q = value;
+    document.getElementById('query').value = value;
+  };
+  const shut = () => Object.assign(kept, { adding: false, closing: false, q: '', added: null, picks: null });
+  const close = () => {
+    if (kept.closing) return;
+    kept.closing = true;
+    sink(() => {
+      shut();
+      render();
+    });
+  };
+  const plan = (recipe) => {
+    kept.added.add(recipe.id);
+    planRecipe(recipe);
+    toast(t('plan.planned_again', { name: recipe.name }));
+  };
+  const add = () => {
+    if (!text) return close();
+    if (link) {
+      shut();
+      render();
+      return newRecipe(null, text);
+    }
+    set('');
+    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
+    return toast(t('add.added', { name: text }));
+  };
+  const mark = () => h('span', { class: 'done-mark', role: 'img', 'aria-label': t('recipes.planned') }, icon('check', 20));
+
+  return [
+    h('div', { class: 'backdrop', onclick: close }),
+    h('div', { id: 'composer', class: 'item-sheet composer', role: 'dialog', 'aria-label': t('plan.add') },
+      h('div', { class: 'sheet-head' },
+        h('h2', {}, t(q ? 'recipes.title' : 'recipes.suggestions')),
+        h('button', { type: 'button', class: 'pill', onclick: close }, t('action.done'))),
+      h('ul', { class: 'quick' }, picks.map((r) => h('li', {},
+        h('button', { class: 'name', onclick: () => { set(r.name); document.getElementById('query').focus(); render(); } }, r.name),
+        h('button', {
+          class: kept.added.has(r.id) ? 'added' : '',
+          'aria-label': t(kept.added.has(r.id) ? 'recipes.planned' : 'plan.add_recipe', { name: r.name }), onclick: () => kept.added.has(r.id) || plan(r),
+        }, icon(kept.added.has(r.id) ? 'check' : 'plus', 18))))),
+      h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'row card result', 'data-id': r.id },
+        h('span', { class: 'thumb small' }, thumb({}, r, 18)),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, r.name), h('span', { class: 'sub' }, [r.book, cookedLine(r)].filter(Boolean).join(' · '))),
+        planned.has(r.id) ? mark() : h('button', { class: 'round small accent', 'aria-label': t('plan.add_recipe', { name: r.name }), onclick: () => plan(r) }, icon('plus', 20))))),
+      // What Enter does with what is typed, said and offered to tap.
+      text && h('button', { class: 'row dashed', onclick: add }, icon(link ? 'link' : 'note', 20),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, t(link ? 'plan.add_link' : 'plan.add_note', { name: text })))),
+      h('form', { id: 'add-form', onsubmit: (e) => { e.preventDefault(); add(); } },
+        h('div', { class: 'field' },
+          h('input', {
+            id: 'query', type: 'search', enterkeyhint: 'done', autocomplete: 'off', placeholder: t('plan.placeholder'), 'aria-label': t('plan.add'), value: kept.q,
+            oninput: (e) => { kept.q = e.target.value; render(); },
+          }),
+          // The button stays in the form while it has nothing to add: without one, Enter would not send the form.
+          h('button', { class: text ? '' : 'idle', 'aria-label': t('plan.add') }, icon('plus', 24)))))];
 }
 
 // longDay is a date written out, "Donnerstag, 3. Dezember".
@@ -270,7 +317,8 @@ function row(entry, recipe) {
   if (entry.state === 'idea' && recipe?.book) meta.push(recipe.book);
   if (entry.state === 'planned' && !bought(state.data, entry).of) meta.push(t('plan.nothing_on_list'));
   const link = recipe?.url ?? entry.url;
-  return h('li', { class: 'row card entry', 'data-id': entry.id },
+  const name = entryName(entry, recipe);
+  const li = h('li', { class: isOut(entry.id) ? 'row card entry open' : 'row card entry', 'data-id': entry.id },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
     link
       ? h('a', { class: 'thumb', href: link, target: '_blank', rel: 'noopener', 'aria-label': `${t('plan.open')}: ${entryName(entry, recipe)}` },
@@ -292,7 +340,15 @@ function row(entry, recipe) {
       entry.state === 'ready' && h('button', {
         class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
         onclick: () => cook(entry),
-      }, t('plan.cooked'))));
+      }, t('plan.cooked'))),
+    // Pushed to the side, as an item of the list is, a row shows its Remove button.
+    h('button', {
+      class: 'remove', 'aria-label': `${t('list.remove')}: ${name}`,
+      onfocus: (e) => swiped(e.target.closest('li'), true),
+      onclick: () => undoable(t('undo.removed', { name }), { entity: 'plan_entries', entity_id: entry.id, delete: true }),
+    }, t('list.remove')));
+  swipe(li);
+  return li;
 }
 
 // shopping is how far a planned entry's shopping is, as a bar and "3 von 5 gekauft", or nothing while none of it is on the list.

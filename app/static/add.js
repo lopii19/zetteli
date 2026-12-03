@@ -6,6 +6,14 @@ import { formatAmount, h, icon, motion, parseNumber, t, toast } from './ui.js';
 import { unitSelect } from './item.js';
 import { change, render, state } from './state.js';
 
+// sink lets the sheet that adds go down with the keyboard, which goes as the field loses its focus, and then calls done.
+export function sink(done) {
+  const sheet = document.getElementById('composer');
+  document.activeElement.blur();
+  sheet.previousElementSibling.animate({ opacity: [1, 0] }, { duration: motion(300), fill: 'forwards' });
+  sheet.animate([{}, { transform: 'translateY(calc(100% + var(--kb, 0px)))' }], { duration: motion(420), easing: 'cubic-bezier(0.38, 0.7, 0.125, 1)', fill: 'forwards' }).onfinish = () => sheet.isConnected && done();
+}
+
 // composer is the sheet that the list's add button opens over it: it offers the products usually bought, or those that
 // match what is typed, above the field, and takes an amount and a note below it, until Done closes it. The list keeps
 // what is typed, whether the sheet is open, and what was added. The sheet and its form have an id, so that a redraw keeps them and the keyboard stays up.
@@ -35,18 +43,14 @@ export function composer(kept) {
   const close = () => {
     if (kept.closing) return;
     kept.closing = true;
-    const sheet = document.getElementById('composer');
-    document.activeElement.blur();
-    sheet.previousElementSibling.animate({ opacity: [1, 0] }, { duration: motion(300), fill: 'forwards' });
-    sheet.animate([{}, { transform: 'translateY(calc(100% + var(--kb, 0px)))' }], { duration: motion(420), easing: 'cubic-bezier(0.38, 0.7, 0.125, 1)', fill: 'forwards' }).onfinish = () => {
-      if (!sheet.isConnected) return;
+    sink(() => {
       clear();
       Object.assign(kept, { adding: false, closing: false, added: new Set() });
       render();
       const glow = 'color-mix(in srgb, var(--accent) 28%, var(--card))';
       [...kept.rows].forEach((id, i) => row(id)?.animate([{ background: glow }, { background: glow, offset: 0.3 }, {}], { duration: motion(900), delay: motion(i * 90), fill: 'backwards' }));
       kept.rows = new Set();
-    };
+    });
   };
   const row = (id) => document.querySelector(`.items li[data-id="${id}"]`);
   // lift shows what was typed leave the field upward.
