@@ -331,10 +331,14 @@ test('a recipe is read in the plan and edited in the recipes, where its time and
   await page.getByRole('button', { name: 'Mehr Portionen' }).click();
   await page.getByRole('button', { name: 'Mehr Portionen' }).click();
   await expect(page.locator('.facts .portions b')).toHaveText('2');
+  await page.getByLabel('kcal').fill('640');
+  await page.getByLabel('Protein').fill('22');
+  await page.getByLabel('Protein').blur();
   await page.goto('/#/plan');
   await page.getByRole('link', { name: /^Ofengemüse/ }).click();
   await expect(page.locator('.facts')).toContainText('45 Min');
   await expect(page.locator('.facts .portions b')).toHaveText('2');
+  await expect(page.locator('.tiles .tile')).toHaveText(['640kcal', '22 gProtein']);
 });
 
 test('deleting asks nothing, and the toast takes it back', async ({ page }) => {

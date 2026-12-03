@@ -139,9 +139,22 @@ function page(recipe, entry, back, backTitle, edit) {
         h('b', { class: 'value' }, t('cost.about', { amount: money(cost.portion ?? cost.total, currency) }))),
       // The plan only reads a recipe: this leads to where it is changed.
       !edit && h('a', { class: 'row-field', href: `#/recipe/${recipe.id}` }, h('span', { class: 'fact grow' }, icon('pencil', 20), t('entry.edit_in_recipes')), icon('chevron', 18))),
-    Object.keys(nutrition).length > 0 && [
-      h('div', { class: 'tiles four' }, ['kcal', 'carbs', 'protein', 'fat'].filter((k) => nutrition[k] != null).map((k) => h('div', { class: 'tile' },
-        h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`), h('span', { class: 'sub' }, t(`entry.${k}`))))),
+    // Opened from the recipes, each value is a field; emptied, it goes.
+    recipe && (edit || Object.keys(nutrition).length > 0) && [
+      h('div', { class: 'tiles four' }, ['kcal', 'carbs', 'protein', 'fat'].filter((k) => edit || nutrition[k] != null).map((k) => h('div', { class: 'tile' },
+        edit
+          ? h('input', {
+            type: 'text', inputmode: 'numeric', class: 'value', value: nutrition[k] != null ? Math.round(nutrition[k]) : '', placeholder: '–',
+            'aria-label': t(`entry.${k}`),
+            onchange: (e) => {
+              const n = parseNumber(e.target.value);
+              const { [k]: _, ...rest } = nutrition;
+              const next = n != null && n >= 0 ? { ...rest, [k]: n } : rest;
+              save({ nutrition: Object.keys(next).length > 0 ? next : null });
+            },
+          })
+          : h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`),
+        h('span', { class: 'sub' }, t(`entry.${k}`))))),
       h('p', { class: 'hint' }, t('entry.per_portion'))],
     recipe && h('section', {},
       h('h2', {}, t('entry.ingredients')),
