@@ -28,6 +28,7 @@ var (
 	errFetch          = errors.New("the page could not be fetched")
 	errFetchForbidden = errors.New("the address is inside the server's network")
 	errNoRecipe       = errors.New("no schema.org Recipe on the page")
+	errNoIngredients  = errors.New("the recipe names no ingredients")
 	errNotRecipeBook  = errors.New("no books.json")
 )
 
@@ -144,7 +145,135 @@ func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
 	if node := microdataRecipe(page); node != nil {
 		return readRecipe(node, node, base), nil
 	}
+	if r := tiktokRecipe(page); r != nil {
+		return r, nil
+	}
 	return nil, errNoRecipe
+}
+
+var (
+	tiktokData = regexp.MustCompile(`(?is)<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>`)
+	hashtag    = regexp.MustCompile(`#[\pL\pN_]+`)
+	// ponytail: the headings of captions in English and German; add a language when its captions come.
+	captionHeading = regexp.MustCompile(`(?i)(?:^|\s)(zutaten|ingredients|zubereitung|anleitung|instructions|directions|method|steps|nährwerte|nutrition|macros)\b(:?)`)
+	bullet         = regexp.MustCompile(`(?:^|\s)[-–•·▪*]\s*`)
+	stepNumber     = regexp.MustCompile(`(?:^|\s)\d+[.)]\s+`)
+	sentenceEnd    = regexp.MustCompile(`([.!?])\s+`)
+)
+
+// tiktokRecipe is the recipe in the caption of a TikTok video's page, which carries no schema.org Recipe: nil if the
+// page is no video's. The video's speech and picture are not read, so a recipe only shown or spoken has no ingredients.
+func tiktokRecipe(page []byte) *recipe {
+	m := tiktokData.FindSubmatch(page)
+	if m == nil {
+		return nil
+	}
+	var data struct {
+		Scope struct {
+			Detail struct {
+				ItemInfo struct {
+					ItemStruct struct {
+						Desc   string
+						Author struct{ UniqueID string }
+						Video  struct{ Cover string }
+					}
+				}
+			} `json:"webapp.video-detail"`
+		} `json:"__DEFAULT_SCOPE__"`
+	}
+	json.Unmarshal(m[1], &data)
+	video := data.Scope.Detail.ItemInfo.ItemStruct
+	if video.Author.UniqueID == "" {
+		return nil
+	}
+	r := captionRecipe(video.Desc)
+	if r.Name == "" {
+		r.Name = "TikTok @" + video.Author.UniqueID
+	}
+	r.Image = video.Video.Cover
+	return r
+}
+
+// captionRecipe reads a recipe out of a video's caption: the ingredients and steps under their headings, which are
+// followed by a colon or written in capitals, and the caption's first sentence as the name.
+func captionRecipe(caption string) *recipe {
+	caption = hashtag.ReplaceAllString(caption, "")
+	var heads [][]int
+	for _, h := range captionHeading.FindAllStringSubmatchIndex(caption, -1) {
+		word := caption[h[2]:h[3]]
+		if h[4] < h[5] || word == strings.ToUpper(word) {
+			heads = append(heads, h)
+		}
+	}
+	intro := caption
+	if len(heads) > 0 {
+		intro = caption[:heads[0][0]]
+	}
+	name, _, _ := strings.Cut(sentenceEnd.ReplaceAllString(strings.TrimSpace(intro), "$1\n"), "\n")
+	if runes := []rune(name); len(runes) > 100 {
+		name = string(runes[:100])
+		name = name[:max(strings.LastIndex(name, " "), 0)] + " …"
+	}
+	r := &recipe{Name: name}
+	for i, h := range heads {
+		body := caption[h[1]:]
+		if i+1 < len(heads) {
+			body = caption[h[1]:heads[i+1][0]]
+		}
+		switch strings.ToLower(caption[h[2]:h[3]]) {
+		case "zutaten", "ingredients":
+			r.Ingredients, r.Yield = captionIngredients(body)
+			if n := firstNumber(r.Yield); n != nil && *n > 0 {
+				r.Portions = n
+			}
+		case "nährwerte", "nutrition", "macros":
+		default:
+			if !strings.Contains(strings.TrimSpace(body), "\n") {
+				body = stepNumber.ReplaceAllString(body, "\n")
+			}
+			if !strings.Contains(strings.TrimSpace(body), "\n") {
+				body = sentenceEnd.ReplaceAllString(body, "$1\n")
+			}
+			r.Steps = steps(body)
+		}
+	}
+	return r
+}
+
+// captionIngredients splits the ingredients of a caption, a line or a bullet each, and takes what stands in brackets
+// before them as the yield.
+// ponytail: a list without lines or bullets is cut before every amount, which joins an ingredient without an amount
+// to the one before it; ask the language model if such captions are common.
+func captionIngredients(body string) (list []string, yield string) {
+	body = strings.TrimSpace(body)
+	if rest, ok := strings.CutPrefix(body, "("); ok {
+		yield, body, _ = strings.Cut(rest, ")")
+		body = strings.TrimSpace(body)
+	}
+	var parts []string
+	switch {
+	case strings.Contains(body, "\n"):
+		parts = strings.Split(body, "\n")
+	case bullet.MatchString(body):
+		parts = bullet.Split(body, -1)
+	default:
+		amount := true
+		for _, word := range strings.Fields(body) {
+			starts := strings.ContainsRune("0123456789½¼¾⅓⅔", []rune(word)[0])
+			if starts && !amount || len(parts) == 0 {
+				parts = append(parts, word)
+			} else {
+				parts[len(parts)-1] += " " + word
+			}
+			amount = starts
+		}
+	}
+	for _, p := range parts {
+		if p = strings.TrimSpace(strings.TrimLeft(p, "-–•·▪* \t")); p != "" {
+			list = append(list, p)
+		}
+	}
+	return list, yield
 }
 
 // microdataRecipe is the first schema.org Recipe in the page's microdata, as Swissmilk marks its recipes up, read
@@ -453,6 +582,10 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 	if r.Name == "" {
 		return "", errNoRecipe
 	}
+	// A page a member names is kept only with ingredients: without them it is a link, which the plan takes.
+	if source == nil && len(r.Ingredients) == 0 {
+		return "", errNoIngredients
+	}
 	var nutrition any
 	if len(r.Nutrition) > 0 {
 		nutrition = r.Nutrition
@@ -702,7 +835,7 @@ func (a *app) recipeImage(w http.ResponseWriter, r *http.Request, m *member) {
 
 func fetchAnswer(w http.ResponseWriter, err error, id string) {
 	for e, key := range map[error]string{errNoMatch: "error.invalid", errFetchForbidden: "error.fetch_forbidden", errFetch: "error.fetch",
-		errNoRecipe: "error.no_recipe", errNotRecipeBook: "error.not_recipe_book"} {
+		errNoRecipe: "error.no_recipe", errNoIngredients: "error.no_ingredients", errNotRecipeBook: "error.not_recipe_book"} {
 		if errors.Is(err, e) {
 			writeError(w, http.StatusUnprocessableEntity, key)
 			return

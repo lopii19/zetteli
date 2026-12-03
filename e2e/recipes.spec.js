@@ -156,6 +156,8 @@ test.describe(() => {
     await page.getByRole('textbox', { name: 'Name oder Link' }).fill('https://www.chefkoch.de/rezepte/1/paella.html');
     await expect(page.locator('.preview')).toContainText('Rezept gefunden');
     await expect(page.locator('.preview')).toContainText('Paella');
+    // The seed's Paella has ingredients and no steps, which the sheet says.
+    await expect(page.locator('.new-recipe')).toContainText('Es wurden keine Schritte gefunden.');
     await page.locator('.new-recipe').getByRole('button', { name: 'Neuer Ordner' }).click();
     await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Spanien');
     await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
@@ -164,6 +166,19 @@ test.describe(() => {
 
     await page.getByRole('button', { name: 'Spanien' }).click();
     await expect(page.locator('.recipe')).toHaveText([/Paella.*Geplant/]);
+  });
+
+  test('a link without ingredients, such as a TikTok that names none, says so and is planned as a link', async ({ page }) => {
+    await page.route('**/api/households/*/recipes', (r) => r.fulfill({ status: 422, json: { error: 'error.no_ingredients' } }));
+
+    await page.goto('/#/recipes');
+    await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
+    await page.getByRole('textbox', { name: 'Name oder Link' }).fill('https://vm.tiktok.com/abc/');
+    await expect(page.locator('.preview')).toContainText('Dort wurden keine Zutaten gefunden.');
+    await expect(page.locator('.new-recipe .folders')).toBeHidden();
+    await page.getByRole('button', { name: 'Als Link planen' }).click();
+    await page.getByRole('link', { name: 'Plan', exact: true }).click();
+    await expect(page.locator('.entry', { hasText: 'vm.tiktok.com' })).toContainText('Link');
   });
 });
 

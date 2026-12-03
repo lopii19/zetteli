@@ -477,3 +477,38 @@ func TestParseRecipeMicrodata(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRecipeTikTok(t *testing.T) {
+	page := func(caption string) []byte {
+		data, _ := json.Marshal(map[string]any{"__DEFAULT_SCOPE__": map[string]any{"webapp.video-detail": map[string]any{"itemInfo": map[string]any{
+			"itemStruct": map[string]any{"desc": caption, "author": map[string]any{"uniqueId": "koch"}, "video": map[string]any{"cover": "https://img.example/cover.jpg"}}}}}})
+		return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">` + string(data) + `</script></html>`)
+	}
+	base, _ := url.Parse("https://www.tiktok.com/@koch/video/1")
+
+	// Bullets, the yield in brackets, and nutrition and hashtags that are no ingredients.
+	r, err := parseRecipe(page("Maximal unkompliziert, VERSUCH DAS! 😊 (Rezept + Nährwerte) 👇🏽 Zutaten: (2 Portionen)  -400g Süßkartoffeln -1/2 Avocado -Salz, Dill (getrocknet) Nährwerte: (alles)  804 kcal 40g Protein #feierabend #fyp "), base)
+	if err != nil || r.Name != "Maximal unkompliziert, VERSUCH DAS!" || r.Yield != "2 Portionen" || *r.Portions != 2 || r.Image != "https://img.example/cover.jpg" ||
+		!slices.Equal(r.Ingredients, []string{"400g Süßkartoffeln", "1/2 Avocado", "Salz, Dill (getrocknet)"}) || len(r.Steps) != 0 {
+		t.Errorf("%v %+v", err, r)
+	}
+
+	// Headings in capitals, ingredients cut before their amounts, steps a sentence each.
+	r, _ = parseRecipe(page("Mac and cheese with 2 blocks of cheddar! #partner. I used squash. INGREDIENTS 1 pound elbow macaroni 3–4 cups cubed squash 2 (8-ounce) blocks cheddar 1 ½ cups whole milk, warmed INSTRUCTIONS Bring a pot of water to a boil. Air fry at 380°F for 15 minutes. Serve warm."), base)
+	if r.Name != "Mac and cheese with 2 blocks of cheddar!" ||
+		!slices.Equal(r.Ingredients, []string{"1 pound elbow macaroni", "3–4 cups cubed squash", "2 (8-ounce) blocks cheddar", "1 ½ cups whole milk, warmed"}) ||
+		!slices.Equal(r.Steps, []string{"Bring a pot of water to a boil.", "Air fry at 380°F for 15 minutes.", "Serve warm."}) {
+		t.Errorf("%+v", r)
+	}
+
+	// A caption that names the recipe elsewhere has none, and is named after who posted it if it says nothing.
+	if r, _ = parseRecipe(page("The ingredients are simple, the steps too. Recipe linked in bio!"), base); len(r.Ingredients) != 0 || len(r.Steps) != 0 {
+		t.Errorf("%+v", r)
+	}
+	if r, _ = parseRecipe(page("#pie"), base); r.Name != "TikTok @koch" {
+		t.Errorf("%+v", r)
+	}
+	if _, err := parseRecipe([]byte(`<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{}</script>`), base); err != errNoRecipe {
+		t.Error(err)
+	}
+}

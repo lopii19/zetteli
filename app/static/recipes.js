@@ -10,7 +10,7 @@ import { photo, planRecipe, tile, tone } from './plan.js';
 const ours = 'ours';
 const shelf = { group: null, query: '' };
 
-const host = (url) => new URL(url).hostname.replace(/^www\./, '');
+const host = (url) => new URL(url).hostname.replace(/^(www|vm|vt)\./, '');
 // group is where a recipe shows: its folder, else its book, the site it came from, or the household's own.
 const group = (r) => r.folder_id ?? (r.url ? r.book ?? host(r.url) : ours);
 const folders = () => [...state.data.folders].sort((a, b) => a.name.localeCompare(b.name));
@@ -144,22 +144,24 @@ export function newRecipe(shown, text = '') {
     const text = input.value.trim();
     const link = isLink(text);
     const recipe = link && found && state.data.recipes.find((r) => r.id === found.id);
-    preview.replaceChildren(
+    preview.replaceChildren(...[
       link && loading ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t('recipes.reading')))
-      : recipe ? h('div', { class: 'preview' },
+      : recipe ? [h('div', { class: 'preview' },
         h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon('fork', 24), photo(recipe)),
         h('span', { class: 'lines' },
           h('span', { class: 'found' }, icon('check', 14), t('recipes.found')),
           h('span', { class: 'name' }, recipe.name),
           h('span', { class: 'sub' }, [host(recipe.url), recipe.minutes && t('plan.minutes', { n: recipe.minutes }),
-            recipe.ingredients.length > 0 && tn('recipes.ingredient_count', recipe.ingredients.length)].filter(Boolean).join(' · '))))
+            recipe.ingredients.length > 0 && tn('recipes.ingredient_count', recipe.ingredients.length),
+            recipe.steps?.length ? tn('recipes.step_count', recipe.steps.length) : t('recipes.no_steps')].filter(Boolean).join(' · ')))),
+        !recipe.steps?.length && h('p', { class: 'hint' }, t('recipes.no_steps_hint'))]
       : link && books ? h('div', { class: 'preview' }, h('span', { class: 'lines' },
         h('span', { class: 'name' }, t('plan.site_title')),
         h('span', { class: 'sub' }, tn('plan.site_books', books.length, { site: host(text), books: books.join(', ') })),
         h('span', { class: 'sub' }, t(admin ? 'plan.site_hint' : 'plan.site_admin'))))
       : link && problem ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t(problem.message?.startsWith('error.') ? problem.message : 'error.network')))
-      : '');
-    folderSection.hidden = link && !!books;
+      : ''].flat().filter(Boolean));
+    folderSection.hidden = link && !!(books || problem);
     folderRow.replaceChildren(
       ...[{ id: null, name: t('recipes.no_folder') }, ...folders()].map((f) => h('button', {
         type: 'button', class: 'chip', 'aria-pressed': String(f.id === folderID), onclick: () => { folderID = f.id; draw(); },
