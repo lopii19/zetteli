@@ -48,7 +48,7 @@ A CRDT library such as Yjs would merge offline edits without any code of ours, b
 
 ## The list while shopping
 
-Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Removing something, from an item to a store, asks nothing first: the toast offers to undo it for five seconds, and until then the change stays on the phone, so taking it back never reaches the other phones. Only what the server does at once still asks first: members, recipe sites and households. Checked items leave the list in two ways:
+Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Removing something, from an item to a store, asks nothing first: the toast offers to undo it for five seconds, and until then the change stays on the phone, so taking it back never reaches the other phones. Only what the server does at once still asks first: members, recipe sites, a recipe that comes from one, and households. Checked items leave the list in two ways:
 
 - "Done shopping" ends the trip and shows a sheet with what it was: how much was bought for what, the recipes it made ready, and what has no price yet. The trip waits on the phone until the sheet is closed, or ten minutes, and the sheet's Undo takes it back. The checked items the current view shows leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready. Items someone else checked at another store stay until that person is done.
 - Items still checked are cleared the same way the next morning at 04:00 in the household's time zone, in case nobody tapped the button.
@@ -106,11 +106,11 @@ A sheet lists the recipe's ingredients with a portion selector. Staples such as 
 
 ## Languages
 
-German and English, all UI text through translation keys from the start, so more languages are a translation file each. The language follows the browser until a user picks one, which is remembered per user, so it applies on every device.
+German, English and Portuguese, all UI text through translation keys from the start, so more languages are a translation file each. The language follows the browser until a user picks one, which is remembered per user, so it applies on every device.
 
 ## Look
 
-Dark, after Grocery: black background, cards in dark grey, yellow accent, large title with the current store's name, categories as small uppercase headers, a round yellow add button at the bottom left. A light theme follows the system setting.
+Dark, after Grocery: black background, cards in dark grey, yellow accent, large title with the current store's name, categories as small uppercase headers, a round yellow add button at the bottom left. A light theme follows the system setting. The accent belongs to the household: its admins choose one of four or a colour of their own, every member sees it, and the app takes the colour of the household that is open, so two households are told apart at a glance. Light or dark is kept per device; the hand goes with the user.
 
 ## Stack
 

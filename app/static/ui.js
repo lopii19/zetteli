@@ -1,6 +1,6 @@
 // Building blocks of every screen: elements, icons, translations, requests and dialogs.
 
-export const languages = { de: 'Deutsch', en: 'English' };
+export const languages = { de: 'Deutsch', en: 'English', pt: 'Português' };
 
 let strings = {};
 export let lang = 'de';
@@ -136,13 +136,21 @@ const paths = {
   fork: '<path d="M7 3v8a2 2 0 0 0 2 2v8M5 3v5M9 3v5M17 3c-2 2-2 6 0 8v10"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   note: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  coin: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5a3 3 0 0 0-3-1.5c-1.7 0-3 .9-3 2s1.3 2 3 2 3 .9 3 2-1.3 2-3 2a3 3 0 0 1-3-1.5M12 6v2M12 16v2"/>',
+  logout: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/>',
 };
 
 export function icon(name, size = 24) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [k, v] of Object.entries({
     width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-    'stroke-width': name === 'grip' ? 3 : 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
+    'stroke-width': name === 'grip' || name === 'more' ? 3 : 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
   })) svg.setAttribute(k, v);
   svg.innerHTML = paths[name];
   return svg;
@@ -178,7 +186,6 @@ export function sure({ title, detail, ok = t('action.delete') }) {
         h('h2', {}, title),
         detail && h('p', { class: 'hint' }, detail),
         h('div', { class: 'buttons' },
-          h('span', { class: 'grow' }),
           h('button', { value: 'cancel' }, t('action.cancel')),
           h('button', { value: 'ok', class: 'danger' }, ok))));
     dialog.addEventListener('close', () => {
@@ -190,17 +197,18 @@ export function sure({ title, detail, ok = t('action.delete') }) {
   });
 }
 
-// ask shows a dialog with a text field and resolves to {action, value}: "ok", "delete" or "cancel".
+// ask shows a dialog with a text field and resolves to {action, value}: "ok", "delete" or "cancel". What deletes is
+// the red bin at the top, as on every screen.
 export function ask({ title, value = '', placeholder = '', ok = t('action.save'), del }) {
   return new Promise((resolve) => {
     const input = h('input', { value, placeholder, required: true, autocomplete: 'off', 'aria-label': title });
     const dialog = h('dialog', { class: 'sheet' },
       h('form', { method: 'dialog' },
-        h('h2', {}, title),
+        h('div', { class: 'sheet-head' },
+          h('h2', {}, title),
+          del && h('button', { value: 'delete', class: 'round small danger', formnovalidate: true, 'aria-label': del }, icon('trash', 20))),
         input,
         h('div', { class: 'buttons' },
-          del && h('button', { value: 'delete', class: 'danger', formnovalidate: true }, del),
-          h('span', { class: 'grow' }),
           h('button', { value: 'cancel', formnovalidate: true }, t('action.cancel')),
           h('button', { value: 'ok', class: 'primary' }, ok))));
     dialog.addEventListener('close', () => {

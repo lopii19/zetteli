@@ -34,3 +34,4 @@ make reset # an empty development database
 | `RATION_LLM_URL`, `RATION_LLM_MODEL`, `RATION_LLM_KEY` | An OpenAI-compatible API, such as LiteLLM's `https://litellm.example/v1`, the model to ask and its key, to match the receipt lines nothing else matches. Without it, members match those by hand |
 | `OIDC_ISSUER` | Sign in through this OpenID Connect provider instead of local users. Members of the group `ration-users` may sign in, `ration-admins` are the instance's admins |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The app's client at the provider, with the redirect URL `<RATION_URL>/auth/callback` |
+| `OIDC_ACCOUNT_URL` | The provider's page where a user changes their password, such as Authentik's `https://auth.example.com/if/user/#/settings`. Set, the app's "Change password" leads there |

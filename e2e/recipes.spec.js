@@ -299,7 +299,7 @@ test('a recipe shows its steps, which are edited a step a line', async ({ page }
   await expect(page.locator('.steps li')).toHaveText(['Teig ausrollen.', 'Backen.']);
 });
 
-test('an own recipe in the plan is edited on its page', async ({ page }) => {
+test('a recipe is read in the plan and edited in the recipes, where its time and portions are set', async ({ page }) => {
   await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
   await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Ofengemüse');
@@ -307,7 +307,21 @@ test('an own recipe in the plan is edited on its page', async ({ page }) => {
   await page.getByRole('button', { name: 'In den Plan', exact: true }).click();
   await page.goto('/#/plan');
   await page.getByRole('link', { name: /^Ofengemüse/ }).click();
+  await expect(page.getByRole('heading', { name: 'Ofengemüse' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
+  await expect(page.getByLabel('Zeile hinzufügen')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'In den Rezepten bearbeiten' }).click();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
+  await page.getByLabel('Zeit').fill('45');
+  await page.getByLabel('Zeit').blur();
+  await page.getByRole('button', { name: 'Mehr Portionen' }).click();
+  await page.getByRole('button', { name: 'Mehr Portionen' }).click();
+  await expect(page.locator('.facts .portions b')).toHaveText('2');
+  await page.goto('/#/plan');
+  await page.getByRole('link', { name: /^Ofengemüse/ }).click();
+  await expect(page.locator('.facts')).toContainText('45 Min');
+  await expect(page.locator('.facts .portions b')).toHaveText('2');
 });
 
 test('deleting asks nothing, and the toast takes it back', async ({ page }) => {
@@ -410,8 +424,8 @@ test('a recipe shows what it costs per portion, on the plan and on its page', as
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.sub')).toContainText(/ca\. .+\/Portion/);
   await page.getByRole('link', { name: /^Flammkuchen/ }).click();
-  await expect(page.locator('.recipe-cost')).toContainText(/ca\. .+ pro Portion/);
-  await expect(page.locator('.recipe-cost')).toContainText('ohne Preis');
+  await expect(page.locator('.facts')).toContainText(/Kosten pro Portion\s*ca\. /);
+  await expect(page.locator('.ingredients .tag', { hasText: 'kein Preis' }).first()).toBeVisible();
   await expect(page.locator('.ingredients li', { hasText: 'Crème fraîche' }).locator('.line-cost')).toHaveText(/5[.,]20/);
 });
 
@@ -441,4 +455,15 @@ test('the arrows beside the plan\'s title show another week, and Heute comes bac
   await expect(page.locator('.week li.today')).toHaveCount(0);
   await page.getByRole('button', { name: 'Heute' }).click();
   await expect(page.locator('.week li.today')).toHaveCount(1);
+});
+
+test('a recipe of a recipe site is removed from its page in the recipes, after asking', async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('link', { name: /Hacktäschli/ }).first().click();
+  await page.getByRole('button', { name: 'Rezept entfernen' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('Annas Rezepte');
+  await sheet.getByRole('button', { name: 'Entfernen' }).click();
+  await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Hacktäschli/ })).toHaveCount(0);
 });

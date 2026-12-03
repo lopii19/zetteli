@@ -200,11 +200,11 @@ export function newRecipe(shown, text = '') {
         },
       }, icon('plus', 18)));
     const ready = text && (!link || recipe);
-    const asLink = h('button', { type: 'button', class: 'grow', onclick: planLink }, t('plan.site_link'));
-    buttons.replaceChildren(...(link && books ? [admin && h('button', { type: 'button', class: 'primary grow', onclick: addSite }, t('plan.site_add')), asLink]
+    const asLink = h('button', { type: 'button', onclick: planLink }, t('plan.site_link'));
+    buttons.replaceChildren(...(link && books ? [asLink, admin && h('button', { type: 'button', class: 'primary', onclick: addSite }, t('plan.site_add'))]
       : link && problem ? [asLink]
         : [h('button', { type: 'submit', disabled: !ready }, t('action.save')),
-          h('button', { type: 'button', class: 'primary grow', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]));
+          h('button', { type: 'button', class: 'primary', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]));
   }
 
   function save(andPlan) {

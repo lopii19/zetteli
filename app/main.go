@@ -18,8 +18,10 @@ import (
 )
 
 type app struct {
-	db             *pgxpool.Pool
-	oidc           *oidcLogin
+	db   *pgxpool.Pool
+	oidc *oidcLogin
+	// accountURL is where a user of the provider changes their password, if the instance names it.
+	accountURL     string
 	secure         bool
 	broker         broker
 	frankfurterURL string
@@ -62,6 +64,7 @@ func run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		a.accountURL = os.Getenv("OIDC_ACCOUNT_URL")
 	}
 	if u := os.Getenv("RATION_LLM_URL"); u != "" {
 		a.llm = &llm{url: u, key: os.Getenv("RATION_LLM_KEY"), model: os.Getenv("RATION_LLM_MODEL")}
@@ -137,6 +140,7 @@ func (a *app) routes() http.Handler {
 	mux.Handle("/api/households/{household}/", a.inHousehold(household))
 	household.HandleFunc("PUT /hidden", householdUser(a.hideHousehold))
 	household.HandleFunc("PUT /archived", requireAdmin(a.archiveHousehold))
+	household.HandleFunc("PUT /accent", requireAdmin(a.setAccent))
 	household.HandleFunc("GET /members", householdUser(a.members))
 	household.HandleFunc("POST /members", requireAdmin(a.addMember))
 	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))

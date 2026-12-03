@@ -2,7 +2,7 @@
 
 import { categoryOrder, normalize } from './model.js';
 import { api, APIError, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
-import { change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
+import { applyLook, change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
 let members = null;
@@ -25,12 +25,19 @@ export async function settingsScreen(arg, kept) {
   const [title, ...content] = pages[page]();
   const [back, backTitle] = store ? ['#/settings/stores', t('settings.stores_aisles')] : ['#/settings', t('settings.title')];
   return h('div', { class: 'screen settings' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle)),
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle), page === 'account' && logout()),
     h('h1', {}, title),
     content);
 }
 
-// overview leads to each part of the settings, with what it holds, and has what this phone alone keeps.
+// logout signs the user out, after forget has dropped what the phone keeps: the red button at the top of a screen.
+const logout = () => h('form', { method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'round danger', 'aria-label': t('nav.logout') }, icon('logout', 20)));
+
+// householdSub is a household in a line: the user's role in it, how many members it has and its currency.
+const householdSub = (x) => [t(`role.${x.role}`), x.members && tn('households.members', x.members), x.currency].filter(Boolean).join(' · ');
+
+// overview leads to the user's own settings and to each part of the household's, with what it holds. The household's
+// card switches to another one and has its accent, which its admins choose for every member.
 function overview() {
   const row = (href, glyph, title, sub) => h('li', {}, h('a', { class: 'row', href },
     h('span', { class: 'glyph' }, icon(glyph, 18)),
@@ -45,12 +52,20 @@ function overview() {
       h('span', { class: 'avatar' }, state.me.name.slice(0, 1).toUpperCase()),
       h('span', { class: 'lines' },
         h('span', { class: 'name' }, state.me.name),
-        h('span', { class: 'sub' }, [t(`role.${state.household.role}`), t('settings.account_sub')].join(' · '))),
+        h('span', { class: 'sub' }, t('settings.account_sub'))),
       icon('chevron', 18)),
     h('section', {},
       h('h2', {}, t('settings.household')),
+      h('div', { class: 'card household' },
+        h('div', { class: 'row' },
+          h('span', { class: 'glyph' }, icon('home', 24)),
+          h('span', { class: 'lines' }, h('span', { class: 'name' }, state.household.name), h('span', { class: 'sub' }, householdSub(state.household))),
+          h('button', { class: 'pill', onclick: householdsSheet }, t('households.switch'))),
+        state.household.role === 'admin' && swatches(t('field.accent'), state.household.accent, saveAccent, (colour) => {
+          localStorage.setItem('accent', colour);
+          dispatchEvent(new Event('themechange'));
+        })),
       h('ul', { class: 'card rows' },
-        row('#/households', 'home', t('households.title'), state.household.name),
         row('#/settings/stores', 'store', t('settings.stores_aisles'), tn('settings.store_count', state.data.stores.length)),
         row('#/settings/categories', 'grid', t('settings.categories'),
           [tn('settings.category_count', state.data.categories.length), staples.length > 0 && t('settings.staples_named', { names: staples.join(', ') })].filter(Boolean).join(' · ')),
@@ -59,23 +74,18 @@ function overview() {
           [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
         row('#/receipts', 'receipt', t('receipts.title'), review > 0 ? `${t('receipts.to_review')}: ${review}` : t('receipts.import_hint')),
         row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
-        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))),
-    h('section', {},
-      h('ul', { class: 'card rows' },
-        h('li', { class: 'row-field' }, h('button', {
-          class: 'grow link-row',
-          onclick: async () => await sure({ title: `${t('households.hide')}: ${state.household.name}`, detail: t('households.hide_detail'), ok: t('households.hide') })
-            && setHousehold(state.household, 'hidden', true),
-        }, t('households.hide'))),
-        state.household.role === 'admin' && h('li', { class: 'row-field' }, h('button', {
-          class: 'grow link-row danger',
-          onclick: async () => await sure({ title: `${t('households.archive')}: ${state.household.name}`, detail: t('households.archive_detail'), ok: t('households.archive') })
-            && setHousehold(state.household, 'archived', true),
-        }, t('households.archive'))))),
-    h('section', {},
-      h('h2', {}, t('settings.this_phone')),
-      h('ul', { class: 'card rows' }, look())),
-    h('form', { class: 'logout', method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'link danger' }, t('nav.logout'))));
+        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))));
+}
+
+// saveAccent keeps the colour the household's admin chose; the phone goes back to the old one if the server refuses.
+async function saveAccent(accent) {
+  try {
+    await api('PUT', path('/accent'), { accent });
+    await refreshMe();
+  } catch (e) {
+    fail(e);
+    applyLook();
+  }
 }
 
 // categories are the household's categories in the order of the view "All", which its admins drag, rename, delete,
@@ -328,52 +338,68 @@ function membersSection(admin) {
     roleSelect({ name: 'role', 'aria-label': t('field.role') }, 'member'), h('button', { class: 'primary' }, t('action.add'))));
 }
 
-// The accents a phone can choose; app.css has their shades.
+// The accents a household can choose; app.css has their shades.
 const accents = ['yellow', 'orange', 'blue', 'purple'];
 
-// own is the colour this phone chose as its accent, if it is not one of the accents.
-const own = () => (/^#[0-9a-f]{6}$/i.test(localStorage.getItem('accent')) ? localStorage.getItem('accent') : null);
+// swatchOf marks an element with an accent, one of the app's or a colour of a household's own, for app.css to paint.
+const swatchOf = (accent) => (accents.includes(accent) ? { 'data-swatch': accent } : { style: `--swatch: ${accent}` });
 
-// setLook keeps the phone's theme, accent or hand, which theme.js applies.
-function setLook(key, value) {
-  localStorage.setItem(key, value);
-  dispatchEvent(new Event('themechange'));
-}
-
-function account() {
-  return h('ul', { class: 'card rows' },
-    h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'language' }, t('field.language')),
-      h('select', {
-        id: 'language',
-        onchange: (e) => api('PUT', '/api/me', { language: e.target.value }).then(() => location.reload(), fail),
+// swatches offer the app's accents and, last, the phone's colour picker for a colour of one's own. pick gets the
+// choice; live gets the picker's colour while it is open.
+function swatches(label, current, pick, live = () => {}) {
+  const own = accents.includes(current) ? null : current;
+  return h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label },
+    accents.map((name) => h('button', {
+      type: 'button', class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`), 'aria-checked': String(name === current),
+      onclick: () => pick(name),
+    }, icon('check', 18))),
+    h('label', { class: own ? 'swatch own on' : 'swatch own', ...(own && swatchOf(own)) }, icon('check', 18), h('input', {
+      type: 'color', 'aria-label': t('accent.own'), value: own ?? '#ffd60a',
+      oninput: (e) => {
+        e.target.parentElement.classList.add('on');
+        e.target.parentElement.style.setProperty('--swatch', e.target.value);
+        live(e.target.value);
       },
-      h('option', { value: '', selected: !state.me.language }, t('language.browser')),
-      Object.entries(languages).map(([code, name]) => h('option', { value: code, lang: code, selected: code === state.me.language }, name)))),
-    state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)));
+      onchange: (e) => pick(e.target.value),
+    })));
 }
 
-// look is what this phone shows: light or dark, its accent, and on which side the thumb finds its buttons.
-function look() {
-  return [
-    h('li', { class: 'row-field' }, h('label', { class: 'grow', for: 'theme' }, t('field.theme')),
-      h('select', { id: 'theme', onchange: (e) => setLook('theme', e.target.value) },
-        ['system', 'light', 'dark'].map((v) => h('option', { value: v, selected: v === (localStorage.getItem('theme') || 'system') }, t(`theme.${v}`))))),
-    h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'accent' }, t('field.accent')),
-      h('div', { class: 'swatches', role: 'radiogroup', 'aria-labelledby': 'accent' }, accents.map((name) => h('button', {
-        class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`),
-        // A phone set to an accent that is gone shows yellow, as app.css does.
-        'aria-checked': String(!own() && name === (accents.includes(localStorage.getItem('accent')) ? localStorage.getItem('accent') : 'yellow')),
-        onclick: () => { setLook('accent', name); render(); },
-      }, icon('check', 18))),
-      // While the picker is open the colour follows it; the row is drawn again only once it closes, which would close it.
-      h('label', { class: own() ? 'swatch own on' : 'swatch own' }, icon('check', 18), h('input', {
-        type: 'color', 'aria-label': t('accent.own'), value: own() ?? '#ffd60a',
-        oninput: (e) => { setLook('accent', e.target.value); e.target.parentElement.classList.add('on'); },
-        onchange: render,
+// account is what goes with the user to every device, their language, hand and password, and whether this device
+// shows the app light or dark. The language and the look are each chosen from a row of small buttons.
+function account() {
+  const host = URL.canParse(state.me.account_url) && new URL(state.me.account_url).host;
+  const theme = localStorage.getItem('theme') || 'system';
+  const picker = (id, options) => h('div', { class: 'choice', role: 'radiogroup', 'aria-labelledby': id }, options.map(({ label, on, pick, ...attrs }) => h('button', {
+    role: 'radio', 'aria-checked': String(on), onclick: pick, ...attrs,
+  }, label)));
+  const setLanguage = (language) => api('PUT', '/api/me', { language }).then(() => location.reload(), fail);
+  return h('ul', { class: 'card rows' },
+    h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'language' }, t('field.language')),
+      picker('language', [
+        { label: t('language.auto'), 'aria-label': t('language.browser'), on: !state.me.language, pick: () => setLanguage('') },
+        ...Object.entries(languages).map(([code, name]) => ({ label: code.toUpperCase(), 'aria-label': name, lang: code, on: code === state.me.language, pick: () => setLanguage(code) })),
+      ])),
+    h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'theme' }, t('field.theme')),
+      picker('theme', [['light', 'sun'], ['dark', 'moon'], ['system', 'contrast']].map(([value, glyph]) => ({
+        label: icon(glyph, 20), 'aria-label': t(`theme.${value}`), on: value === theme,
+        pick: () => {
+          localStorage.setItem('theme', value);
+          dispatchEvent(new Event('themechange'));
+          render();
+        },
       })))),
     h('li', { class: 'row-field switch' }, h('label', { class: 'grow', for: 'hand' }, t('field.left_handed')),
-      h('input', { id: 'hand', type: 'checkbox', role: 'switch', checked: localStorage.getItem('hand') === 'left', onchange: (e) => setLook('hand', e.target.checked ? 'left' : 'right') })),
-  ];
+      h('input', {
+        id: 'hand', type: 'checkbox', role: 'switch', checked: !!state.me.left_handed,
+        // A switch the server refused goes back to where it was.
+        onchange: (e) => api('PUT', '/api/me', { left_handed: e.target.checked }).then(() => refreshMe(), (err) => { fail(err); render(); }),
+      })),
+    state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)),
+    // With single sign-on the password is the provider's, which changes it on a page of its own.
+    host && h('li', { class: 'row-field' },
+      h('a', { class: 'grow lines', href: state.me.account_url, target: '_blank', rel: 'noopener' },
+        t('password.title'), h('span', { class: 'sub' }, t('settings.password_at', { host }))),
+      icon('external', 18)));
 }
 
 // forget drops what the phone keeps before signing out, so the next person to sign in on it sees none of it. Changes
@@ -400,19 +426,28 @@ async function setHousehold(x, field, on) {
   }
 }
 
-// newHousehold asks for a household's name, currency and time zone, creates it with the user as its admin and shows it.
-function newHousehold() {
+// newHousehold asks for a household's name, accent, currency and time zone, creates it with the user as its admin
+// and shows it; done follows. The accent starts as the first one no other household of the user has.
+function newHousehold(done) {
   const field = (name, label, attrs = {}) => h('label', { class: 'field' }, label, h('input', { name, required: true, autocomplete: 'off', ...attrs }));
   const error = h('p', { class: 'error', role: 'alert' });
+  let accent = accents.find((a) => !state.me.households.some((x) => x.accent === a)) ?? accents[0];
+  const look = h('div', { class: 'field' });
+  const drawLook = () => {
+    const taken = state.me.households.find((x) => x.accent === accent);
+    look.replaceChildren(t('field.accent'), swatches(t('field.accent'), accent, (chosen) => { accent = chosen; drawLook(); }),
+      h('span', { class: 'hint' }, taken ? t('households.accent_taken', { name: taken.name }) : ''));
+  };
+  drawLook();
   const form = h('form', {
     onsubmit: async (e) => {
       e.preventDefault();
       try {
-        const { id } = await api('POST', '/api/households', Object.fromEntries(new FormData(form)));
+        const { id } = await api('POST', '/api/households', { ...Object.fromEntries(new FormData(form)), accent });
         dialog.close();
         members = null;
         await refreshMe(id);
-        location.hash = '#/';
+        done();
       } catch (err) {
         error.textContent = err instanceof APIError ? t(err.message) : t('error.network');
       }
@@ -420,49 +455,106 @@ function newHousehold() {
   },
   h('h2', {}, t('households.new')),
   field('name', t('field.name'), { autofocus: true }),
-  field('currency', t('field.currency'), { value: state.household?.currency ?? 'CHF', maxlength: 3, pattern: '[A-Za-z]{3}', autocapitalize: 'characters' }),
-  field('time_zone', t('field.time_zone'), { value: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  look,
+  h('div', { class: 'pair' },
+    field('currency', t('field.currency'), { value: state.household?.currency ?? 'CHF', maxlength: 3, pattern: '[A-Za-z]{3}', autocapitalize: 'characters' }),
+    field('time_zone', t('field.time_zone'), { value: Intl.DateTimeFormat().resolvedOptions().timeZone })),
   error,
   h('div', { class: 'buttons' },
-    h('span', { class: 'grow' }),
     h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
-    h('button', { class: 'primary' }, t('action.add'))));
-  const dialog = h('dialog', { class: 'sheet' }, form);
+    h('button', { class: 'primary' }, t('households.add_switch'))));
+  const dialog = h('dialog', { class: 'sheet bottom' }, form);
   dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
 }
 
-// The households the user is in: the one the app shows and the others to switch to, those hidden or archived to
-// bring back, and a new one to create.
-export function householdsScreen() {
+// The household whose row shows Hide and Archive, and whether those hidden or archived show, kept while the list is
+// drawn again.
+let more = null;
+let awayOpen = false;
+
+// householdList is the households the user is in, each in its colour: the one the app shows and the others to switch
+// to, each to hide or archive, a new one to create, and those hidden or archived to bring back. chosen follows a
+// switch; redraw draws the list again.
+function householdList(chosen, redraw) {
   const away = state.me.households.filter((x) => x.hidden || x.archived);
-  return h('div', { class: 'screen households' },
-    state.household && h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title'))),
-    h('h1', {}, t('households.title')),
-    !state.household && h('p', { class: 'hint' }, t('household.none')),
+  const set = async (x, field, on) => {
+    await setHousehold(x, field, on);
+    redraw();
+  };
+  const settle = async (x, field, key) => await sure({ title: `${t(`households.${key}`)}: ${x.name}`, detail: t(`households.${key}_detail`), ok: t(`households.${key}`) })
+    && set(x, field, true);
+  return [
     h('ul', { class: 'cards' }, listed(state.me.households).map((x) => {
       const current = x.id === state.household?.id;
-      return h('li', {}, h('button', {
-        class: 'row card', 'aria-current': current ? 'true' : null,
-        onclick: async () => {
-          if (!current) await chooseHousehold(x);
-          members = null;
-          location.hash = '#/';
-        },
-      },
-      h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, t(`role.${x.role}`))),
-      icon(current ? 'check' : 'chevron', 20)));
+      return h('li', { class: 'card', 'data-id': x.id, 'aria-current': current ? 'true' : null, ...swatchOf(x.accent) },
+        h('div', { class: 'split' },
+          h('button', {
+            class: 'row',
+            onclick: async () => {
+              if (!current) await chooseHousehold(x);
+              members = null;
+              chosen();
+            },
+          },
+          h('span', { class: 'dot' }),
+          h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, householdSub(x))),
+          current && icon('check', 20)),
+          h('button', {
+            class: 'icon', 'aria-label': t('households.more', { name: x.name }), 'aria-expanded': String(more === x.id),
+            onclick: () => {
+              more = more === x.id ? null : x.id;
+              redraw();
+            },
+          }, icon('more', 20))),
+        more === x.id && h('div', { class: 'more-actions' },
+          h('button', { onclick: () => settle(x, 'hidden', 'hide') }, t('households.hide')),
+          x.role === 'admin' && h('button', { class: 'danger', onclick: () => settle(x, 'archived', 'archive') }, t('households.archive'))));
     })),
-    h('button', { class: 'pill', onclick: newHousehold }, icon('plus', 18), t('households.new')),
-    state.household && h('p', { class: 'hint' }, t('households.hint')),
-    away.length > 0 && h('section', {},
-      h('h2', {}, t('households.away')),
+    h('button', { class: 'row dashed', onclick: () => newHousehold(chosen) }, icon('plus', 20), h('span', { class: 'name' }, t('households.new'))),
+    away.length > 0 && h('details', { class: 'away', open: awayOpen, ontoggle: (e) => { awayOpen = e.target.open; } },
+      h('summary', { class: 'link' }, `${t('households.away')} (${away.length})`),
       h('ul', { class: 'card rows' }, away.map((x) => h('li', { class: 'row-field' },
         h('span', { class: 'grow' }, x.name),
         h('span', { class: 'meta' }, t(x.archived ? 'households.archived' : 'households.hidden')),
-        h('button', { class: 'pill', onclick: () => setHousehold(x, x.archived ? 'archived' : 'hidden', false) },
+        h('button', { class: 'pill', onclick: () => set(x, x.archived ? 'archived' : 'hidden', false) },
           t(x.archived ? 'households.restore' : 'households.show')))))),
-    state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)),
-    !state.household && h('form', { method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'pill' }, t('nav.logout'))));
+  ];
+}
+
+// householdsSheet rises over the settings with the user's households. A switch closes it and leaves the settings
+// open, now the other household's; so does a tap beside it.
+function householdsSheet() {
+  more = null;
+  awayOpen = false;
+  // A handler that returns false would keep a tap from doing what it does, such as unfolding the hidden households.
+  const dialog = h('dialog', { class: 'sheet bottom households', onclick: (e) => { if (e.target === dialog) dialog.close(); } });
+  const close = () => {
+    dialog.close();
+    render();
+  };
+  // Without a household left to show, the app shows the households' own screen.
+  const draw = () => (state.household ? dialog.replaceChildren(h('div', { class: 'sheet-body' }, h('h2', {}, t('households.title')), householdList(close, draw))) : dialog.close());
+  dialog.addEventListener('close', () => dialog.remove());
+  draw();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// The households on a screen of their own: what the app shows to a user without one, and where the household's name
+// on top of the main screens leads.
+export function householdsScreen() {
+  const toList = () => {
+    location.hash = '#/';
+    render();
+  };
+  return h('div', { class: 'screen households' },
+    h('div', { class: 'topbar' },
+      state.household ? h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title')) : [h('span'), logout()]),
+    h('h1', {}, t('households.title')),
+    !state.household && h('p', { class: 'hint' }, t('household.none')),
+    householdList(toList, render),
+    state.household && h('p', { class: 'hint' }, t('households.hint')),
+    state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)));
 }

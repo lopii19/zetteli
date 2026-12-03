@@ -202,8 +202,11 @@ test('a row pushed to the left shows Remove, and a tap on the row puts it back',
 
 test('left-handed, the circle leads the row and Remove comes out from the left', async ({ page }) => {
   await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('link', { name: /Sprache, Darstellung/ }).click();
   await page.getByRole('switch', { name: 'Linkshändig' }).check();
-  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-hand', 'left');
+  // The hand goes with the user, so the tests after this one get theirs back.
+  await page.request.put('/api/me', { data: { left_handed: false } });
   await page.goto('/#/');
   const row = item(page, 'Teelichter');
   await row.hover();
@@ -241,34 +244,39 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await expect(page.getByRole('heading', { name: 'Instanz' })).toBeVisible();
 });
 
-test('the gear opens the settings, which lead to the households', async ({ page }) => {
+test('the gear opens the settings, whose sheet switches households', async ({ page }) => {
   await expect(page.locator('.household-name')).toHaveText('Muster');
   expect(await page.locator('nav.tabs a').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label')))).toEqual(['Rezepte', 'Plan', 'Einkaufsliste']);
   await page.getByRole('link', { name: 'Einstellungen' }).click();
-  await page.getByRole('link', { name: /^Haushalte/ }).click();
-  await expect(page.getByRole('heading', { name: 'Haushalte' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Muster/ })).toHaveAttribute('aria-current', 'true');
-  await page.getByRole('button', { name: /Muster/ }).click();
-  await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
-  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('button', { name: 'Wechseln' }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('heading', { name: 'Haushalte' })).toBeVisible();
+  await expect(sheet.locator('li[aria-current]')).toContainText('Muster');
+  await sheet.getByRole('button', { name: /^Muster/ }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Instanz' }).click();
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
 });
 
-test('the appearance and the accent are chosen per phone and kept', async ({ page }) => {
+test('the accent is chosen per household and the appearance per device, and both are kept', async ({ page }) => {
+  const accent = async () => (await (await page.request.get('/api/me')).json()).households[0].accent;
   await page.getByRole('link', { name: 'Einstellungen' }).click();
-  await page.getByLabel('Darstellung').selectOption('light');
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.getByRole('radio', { name: 'Blau' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'blue');
   await expect(page.getByRole('radio', { name: 'Blau' })).toHaveAttribute('aria-checked', 'true');
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('html')).toHaveAttribute('data-accent', 'blue');
   await page.getByLabel('Eigene Farbe').fill('#0b6e4f');
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'custom');
   await expect(page.locator('html')).toHaveCSS('--accent', '#0b6e4f');
   await expect(page.locator('html')).toHaveCSS('--on-accent', '#fff');
+  await expect.poll(accent).toBe('#0b6e4f');
+  await page.getByRole('link', { name: /Sprache, Darstellung/ }).click();
+  await page.getByRole('radio', { name: 'Hell' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'custom');
+  // The accent is the household's, so the tests after this one get yellow back.
+  await page.request.put('/api/households/1/accent', { data: { accent: 'yellow' } });
 });

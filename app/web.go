@@ -20,8 +20,8 @@ var assets embed.FS
 // languages[0] is the fallback when Accept-Language matches none of them. The app in the browser reads the same
 // translations from /static/i18n/.
 var (
-	languages    = []string{"de", "en"}
-	matcher      = language.NewMatcher([]language.Tag{language.German, language.English})
+	languages    = []string{"de", "en", "pt"}
+	matcher      = language.NewMatcher([]language.Tag{language.German, language.English, language.Portuguese})
 	translations = loadTranslations()
 	pages        = map[string]*template.Template{
 		"login":     parsePage("login"),

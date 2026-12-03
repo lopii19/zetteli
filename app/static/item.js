@@ -50,7 +50,12 @@ export function itemSheet(item, product, kept) {
         h('div', {},
           h('h2', {}, product.name),
           h('span', { class: 'sub' }, [state.data.categories.find((c) => c.id === product.category_id)?.name, sold.join(', ')].filter(Boolean).join(' · '))),
-        h('button', { class: 'pill', onclick: close }, t('action.done'))),
+        h('div', { class: 'buttons' },
+          h('button', {
+            class: 'round small danger', 'aria-label': t('item.remove'),
+            onclick: () => { kept.item = null; undoable(t('undo.removed', { name: product.name }), { entity: 'items', entity_id: item.id, delete: true }); },
+          }, icon('trash', 20)),
+          h('button', { class: 'pill', onclick: close }, t('action.done')))),
       h('div', { class: 'stepper-row' },
         h('button', { class: 'round small', 'aria-label': t('item.less'), onclick: () => bump(-1) }, icon('minus', 18)),
         h('input', {
@@ -80,8 +85,7 @@ export function itemSheet(item, product, kept) {
           : t('item.no_price')))
         : h('p', { class: 'hint' }, t('item.no_stores')),
       h('div', { class: 'sheet-foot' },
-        h('a', { class: 'link', href: `#/product/${product.id}` }, t('item.edit_product')),
-        h('button', { class: 'link danger', onclick: () => { kept.item = null; undoable(t('undo.removed', { name: product.name }), { entity: 'items', entity_id: item.id, delete: true }); } }, t('item.remove')))),
+        h('a', { class: 'link', href: `#/product/${product.id}` }, t('item.edit_product')))),
   ];
 }
 

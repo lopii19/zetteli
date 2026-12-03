@@ -23,13 +23,14 @@ import (
 var defaultCategories = map[string][]string{
 	"de": {"Obst & Gemüse", "Brot & Backwaren", "Milchprodukte & Eier", "Fleisch & Fisch", "Vorrat", "Tiefkühl", "Getränke", "Süsses & Snacks", "Drogerie", "Haushalt"},
 	"en": {"Fruit & vegetables", "Bread & bakery", "Dairy & eggs", "Meat & fish", "Pantry", "Frozen", "Drinks", "Sweets & snacks", "Toiletries", "Household"},
+	"pt": {"Fruta e legumes", "Pão e pastelaria", "Laticínios e ovos", "Carne e peixe", "Despensa", "Congelados", "Bebidas", "Doces e snacks", "Higiene", "Casa"},
 }
 
 // standardVAT are the default categories whose goods carry the standard VAT rate; food carries the reduced one.
-var standardVAT = []string{"Drogerie", "Haushalt", "Toiletries", "Household"}
+var standardVAT = []string{"Drogerie", "Haushalt", "Toiletries", "Household", "Higiene", "Casa"}
 
 // stapleCategories are the default categories whose goods are usually at home.
-var stapleCategories = []string{"Vorrat", "Pantry"}
+var stapleCategories = []string{"Vorrat", "Pantry", "Despensa"}
 
 func addDefaultCategories(ctx context.Context, tx pgx.Tx, household int64, lang string) error {
 	_, err := tx.Exec(ctx, `
@@ -104,10 +105,10 @@ var entities = map[string]entity{
 	},
 	"recipes": {
 		table: "recipes",
-		fields: map[string]string{"name": "text", "yield": "text", "portions": "numeric", "ingredients": "text[]", "steps": "text[]", "note": "text",
-			"folder_id": "uuid"},
+		fields: map[string]string{"name": "text", "yield": "text", "portions": "numeric", "minutes": "int", "ingredients": "text[]", "steps": "text[]",
+			"note": "text", "folder_id": "uuid"},
 		refs:      map[string]string{"folder_id": "folders"},
-		detaching: []string{"name", "yield", "portions", "ingredients", "steps"},
+		detaching: []string{"name", "yield", "portions", "minutes", "ingredients", "steps"},
 	},
 	"plan_entries": {
 		table:  "plan_entries",
@@ -467,8 +468,12 @@ func (s *syncTx) update(tx pgx.Tx, e entity, id string, fields map[string]json.R
 func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 	switch name {
 	case "recipes":
-		// A source's recipes stay while their source does; the household's own and those added by their link go.
-		if n, err := removeRecipes(s.ctx, tx, "id = $1 AND source_id IS NULL", id); err != nil || n == 0 {
+		// A source's recipe is remembered as removed, so that reading its site again does not bring it back.
+		if _, err := tx.Exec(s.ctx, `INSERT INTO removed_recipes (source_id, url) SELECT source_id, url FROM recipes
+			WHERE id = $1 AND source_id IS NOT NULL ON CONFLICT DO NOTHING`, id); err != nil {
+			return err
+		}
+		if n, err := removeRecipes(s.ctx, tx, "id = $1", id); err != nil || n == 0 {
 			return cmp.Or(err, errNoMatch)
 		}
 		return nil

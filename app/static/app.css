@@ -28,25 +28,25 @@
   --soft: #3a3a3c;
   --muted: #6c6c70;
   --accent: #ffcc00;
-  --accent-ink: #8a6800;
+  --accent-ink: #c49a00;
   --danger: #d70015;
   --ok: #1f7a35;
   --info: #0071a4;
   color-scheme: light;
 }
 
-/* The accents a phone can choose instead of yellow. Text on an accent stays black, which reads on all of them; the
+/* The accents a household can choose instead of yellow. Text on an accent stays black, which reads on all of them; the
    ink, for text and thin lines on the background, is lighter in the dark theme and darker in the light one. */
 :root[data-accent="orange"] { --accent: #ff9f0a; --accent-ink: #ff9f0a; }
 :root[data-accent="blue"] { --accent: #0a84ff; --accent-ink: #4ea1ff; }
 :root[data-accent="purple"] { --accent: #bf5af2; --accent-ink: #cf82f5; }
-:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #a35200; }
-:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0058b8; }
-:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #8a2fb8; }
-/* A colour of the phone's own choosing, which theme.js sets with the text on it.
+:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #d17400; }
+:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0069dc; }
+:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #9d41cb; }
+/* A colour of the household's own choosing, which theme.js sets with the text on it.
    ponytail: the ink is a fixed mix, so a very dark colour reads badly on the dark theme; clamp its lightness if that bites. */
 :root[data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, white); }
-:root[data-theme="light"][data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 60%, black); }
+:root[data-theme="light"][data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, black); }
 
 * { box-sizing: border-box; }
 
@@ -155,7 +155,12 @@ header { display: flex; flex-direction: column; gap: 12px; }
   text-decoration: none;
   align-self: flex-start;
 }
-.pill.back { padding-left: 10px; }
+.pill.back { padding-left: 10px; flex: none; }
+/* A long name in a pill, such as a recipe site's, is cut short before it pushes the bar's buttons off the screen. */
+/* A bar's pills are as high as its round buttons. */
+.topbar .pill { min-width: 0; min-height: 52px; border-radius: 26px; }
+.clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar .pill svg { flex: none; }
 select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; }
@@ -216,7 +221,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :root[data-hand="left"] .trip { flex-direction: row-reverse; padding: 6px 8px 6px 6px; }
 /* The same holds on every screen: the menu, a sheet's Done and what a row or a bar offers to tap come to the left
    edge, while text keeps its order. Going back stays on the left, where it is on an iPhone. */
-:root[data-hand="left"] :is(.topbar:has(nav.tabs), .topbar:has(.pager), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .overlay .buttons) { flex-direction: row-reverse; }
+:root[data-hand="left"] :is(.topbar:has(nav.tabs), .topbar:has(.pager), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .sheet .buttons, .trip-sheet .buttons) { flex-direction: row-reverse; }
 :root[data-hand="left"] :is(.pick .pill, .entry .actions, .price-line .round, .toast .undo) { order: -1; }
 :root[data-hand="left"] .sheet-head { text-align: end; }
 :root[data-hand="left"] .composer .sheet-head .link { margin: 0 auto 0 0; }
@@ -542,14 +547,22 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.55); }
 dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 19px; color: var(--text); }
 .sheet input { height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 14px; font-size: 17px; }
-.sheet .buttons button, .sheet .buttons a { height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font-weight: 600; background: var(--raised); }
+/* A sheet's buttons: what backs out of it in grey on the left, a third wide, and what the sheet is for on the right,
+   two thirds wide and in the accent, or in red when it takes something away. Left-handed, they change sides. What
+   deletes or signs out is a round red button at the top of its sheet or screen. */
+.sheet .buttons button, .sheet .buttons a { flex: 1 1 0; min-width: 0; height: 50px; border: 0; border-radius: 25px; padding: 0 16px; font-size: 16px; font-weight: 600; background: var(--raised); }
+.sheet .buttons > :last-child { flex-grow: 2; }
 .sheet .buttons .primary { background: var(--accent); }
-.sheet .buttons .danger { background: none; padding: 0 4px; }
-.sheet label.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.sheet .buttons .danger:last-child { background: var(--danger); color: var(--bg); }
+.sheet .round, .item-sheet .round { background: var(--raised); }
+.sheet .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.sheet .field .swatches { justify-content: space-between; padding: 4px; }
+.sheet .field .swatch { width: 44px; height: 44px; }
 .sheet label.field input { color: var(--text); }
 
-/* The sheet that adds a recipe sits at the bottom, with the recipe a link brings shown before it is kept. */
-dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-radius: 22px 22px 0 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+/* The sheet that adds a recipe sits at the bottom, with the recipe a link brings shown before it is kept. So do the
+   sheets of the households. */
+dialog.new-recipe, dialog.bottom { width: 100%; max-width: 36rem; margin: auto auto 0; border-radius: 22px 22px 0 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; }
 .sheet-head .link { min-height: 0; }
 .new-recipe label.hint { margin-bottom: -10px; }
@@ -558,9 +571,6 @@ dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-r
 .new-recipe .folders { display: flex; flex-direction: column; gap: 8px; }
 .new-recipe .chip:not(.dashed) { background: var(--raised); }
 .new-recipe .chip[aria-pressed="true"] { background: var(--accent); }
-.new-recipe .buttons { display: flex; gap: 10px; }
-.new-recipe .buttons button { height: 50px; border-radius: 25px; font-size: 16px; }
-.new-recipe .buttons .grow { flex: 1; }
 .new-recipe .buttons button:disabled { opacity: 0.4; }
 .preview { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: var(--radius); background: var(--raised); }
 .preview .cover { width: 72px; height: 72px; flex: none; border-radius: 12px; overflow: hidden; background: var(--strong-line); }
@@ -573,7 +583,8 @@ dialog.new-recipe { width: 100%; max-width: 36rem; margin: auto auto 0; border-r
 
 header.page { flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 20px; }
 header.page a { color: var(--text); font-weight: 700; text-decoration: none; }
-header.page button, main.page button { min-height: 44px; border: 0; border-radius: 22px; padding: 0 18px; font-weight: 600; background: var(--raised); }
+header.page button.round { padding: 0; }
+header.page button:not(.round), main.page button { min-height: 44px; border: 0; border-radius: 22px; padding: 0 18px; font-weight: 600; background: var(--raised); }
 main.page { max-width: 64rem; margin: 0 auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 24px; }
 main.page input, main.page select { min-height: 44px; background: var(--card); border: 1px solid var(--strong-line); border-radius: 10px; padding: 8px 12px; }
 main.page button.primary { background: var(--accent); color: var(--on-accent); }
@@ -786,6 +797,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 .tag.never { background: none; color: var(--muted); }
 .tag.bought, .tag.on_list { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--ok); }
 .bottombar.wide { gap: 10px; justify-content: stretch; }
+/* A page's buttons are laid out as a sheet's: grey on the left, a third wide, and what the page is for on the right. */
+.bottombar.wide .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; }
+.bottombar.wide .primary { flex-grow: 2; }
 .bottombar .button { white-space: nowrap; }
 .link.danger { color: var(--danger); align-self: center; }
 .button { height: 56px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--raised); font-size: 17px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
@@ -855,21 +869,55 @@ progress::-moz-progress-bar { background: var(--accent); }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: var(--swatch); display: grid; place-content: center; color: #000; }
 .swatch[aria-checked="false"] svg { display: none; }
 .swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
-.swatch[data-swatch="yellow"] { --swatch: #ffd60a; }
-.swatch[data-swatch="orange"] { --swatch: #ff9f0a; }
-.swatch[data-swatch="blue"] { --swatch: #0a84ff; }
-.swatch[data-swatch="purple"] { --swatch: #bf5af2; }
-.row-field .swatch svg { color: #000; }
+/* An accent by its name, for a swatch and for a household's dot; a colour of a household's own is set on the element. */
+[data-swatch="yellow"] { --swatch: #ffd60a; }
+[data-swatch="orange"] { --swatch: #ff9f0a; }
+[data-swatch="blue"] { --swatch: #0a84ff; }
+[data-swatch="purple"] { --swatch: #bf5af2; }
 /* The last swatch opens the phone's colour picker: every colour until one is chosen, then that one. */
 .swatch.own { position: relative; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
 .swatch.own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.swatch.own.on { --swatch: var(--accent); background: var(--swatch); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
+.swatch.own.on { background: var(--swatch); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
 .swatch.own:not(.on) svg { display: none; }
-.row-field .swatch.own svg { color: var(--on-accent); }
+/* The check on a colour of one's own is white on a dark one. */
+.swatch.own.on svg { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
 
-/* The settings' overview: the account, a row per part of the household, and this phone's look */
+/* The settings' overview: the account, the household's card with its accent, and a row per part of the household */
 
-form.logout { align-self: center; }
+.card.household { box-shadow: inset 0 0 0 2px var(--accent); }
+.card.household .row { padding: 14px 12px 10px 16px; }
+.card.household .glyph { width: 48px; height: 48px; border-radius: 14px; background: var(--accent); color: var(--on-accent); }
+.card.household .name { font-size: 20px; font-weight: 700; }
+.card.household .pill { align-self: center; background: var(--raised); color: var(--text); font-size: 15px; }
+.card.household .swatches { justify-content: space-between; padding: 10px 16px 16px; }
+.card.household .swatch { width: 44px; height: 44px; }
+
+/* The user's page: the language and the look are each a row of small buttons, the chosen one raised */
+.choice { display: flex; gap: 2px; padding: 3px; border-radius: 22px; background: var(--raised); }
+.choice button { min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.choice button[aria-checked="true"] { background: var(--strong-line); color: var(--accent-ink); }
+.row-field .choice svg { color: inherit; }
+
+/* The households, each in its colour: in the sheet that switches between them and on a screen of their own */
+dialog.households { padding: 0; }
+/* The currency, three letters, beside the time zone, which takes the rest. */
+.sheet .pair { display: flex; gap: 12px; }
+.sheet .pair .field { flex: 1; min-width: 0; }
+.sheet .pair .field:first-child { flex: 0 0 6rem; }
+.sheet .pair input { width: 100%; }
+.sheet-body { display: flex; flex-direction: column; gap: 16px; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); }
+dialog.households .card { background: var(--raised); }
+.households li[aria-current] { box-shadow: inset 0 0 0 2px var(--swatch); }
+.split { display: flex; align-items: center; }
+.split .row { flex: 1; min-width: 0; cursor: pointer; }
+.split .icon { width: 48px; height: 60px; }
+.dot { width: 34px; height: 34px; border-radius: 10px; flex: none; background: var(--swatch); }
+.more-actions { display: flex; gap: 8px; padding: 0 12px 12px 16px; }
+.more-actions button { flex: 1; height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font-size: 15px; font-weight: 600; background: var(--raised); }
+dialog.households .more-actions button { background: var(--card); }
+details.away summary { list-style: none; cursor: pointer; display: flex; align-items: center; }
+details.away summary::-webkit-details-marker { display: none; }
+
 
 /* The recipes as cards with their photos, and a recipe's page */
 
@@ -897,6 +945,19 @@ form.logout { align-self: center; }
 .screen.recipes { --gap: 16px; padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .screen.recipes .search { height: 48px; }
 .segmented.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* A recipe's facts, a compact row each: an icon and a name, and the value or the field that changes it. */
+.facts .row-field { min-height: 46px; padding: 4px 8px 4px 16px; }
+.facts .fact { display: inline-flex; align-items: center; gap: 10px; }
+.facts .fact svg { color: var(--accent-ink); }
+.facts a.row-field { padding-right: 12px; color: var(--accent-ink); text-decoration: none; }
+.facts input { height: 34px; border-radius: 9px; max-width: 9.5rem; text-align: right; }
+.facts .amount { width: 4.5rem; }
+.facts .value { padding-right: 8px; color: var(--soft); }
+.facts b.value { color: var(--text); }
+.facts .portions { display: flex; align-items: center; gap: 6px; }
+.facts .portions .round { width: 34px; height: 34px; background: var(--raised); }
+.facts .portions svg { color: inherit; }
+.facts .portions b { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
 .add-line { display: flex; align-items: center; gap: 10px; color: var(--accent-ink); }
 .add-line input { flex: 1; min-width: 0; max-width: none; border: 0; background: none; padding: 0; font-size: 17px; color: var(--text); }
@@ -931,20 +992,14 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .overlay label:not(.switch) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .overlay label input { color: var(--text); }
 .overlay .switch { padding: 0; min-height: 44px; }
-.overlay .buttons { justify-content: flex-end; }
-.sheet .buttons a { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; }
+.sheet .buttons a { display: inline-flex; align-items: center; justify-content: center; color: var(--text); text-decoration: none; }
 .pair { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 10px; }
 
 /* A plan entry's card on its recipe's page: its day, how far its shopping is and for how many. */
 .plan-head { display: flex; align-items: center; gap: 12px; padding: 10px; }
 .plan-card .name { font-size: 16px; }
-.plan-card .portions { display: flex; align-items: center; gap: 10px; }
-.plan-card .portions .round { width: 36px; height: 36px; background: var(--raised); }
-.plan-card .portions b { min-width: 1.5em; font-size: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* What a recipe costs: an estimate from the prices the household has, above the ingredients and beside each. */
-.recipe-cost { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; }
-.recipe-cost .value { font-size: 20px; font-weight: 700; }
 .line-cost { flex: none; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
 
 /* A recipe's steps, numbered; the history a recipe a row; the sheet of the trip just ended */
@@ -958,7 +1013,7 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .trip-sheet .pill { background: none; padding: 0 4px; align-self: center; }
 .trip-sheet .button { box-shadow: none; flex-shrink: 0; }
 .trip-sheet .sheet-head .link { min-height: 44px; }
-.trip-sheet .buttons .button { flex: 1 1 0; min-width: 0; }
+.trip-sheet .buttons .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; }
 .trip-sheet .buttons .primary { flex-grow: 2; }
 .trip-sheet .reading { position: relative; overflow: hidden; }
 .trip-sheet .reading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: var(--accent); animation: sweep 1s ease-in-out infinite alternate; }

@@ -569,8 +569,15 @@ func (a *app) write(ctx context.Context, change func(tx pgx.Tx) error) error {
 }
 
 // importRecipe fetches the recipe at u and keeps a copy of it, a new one or the one the household has from that address,
-// unless the household edited that one.
+// unless the household edited that one. A recipe the household removed stays away when its site is read, and comes
+// back when a member names its address.
 func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book *string) (string, error) {
+	if source != nil {
+		var removed bool
+		if err := a.db.QueryRow(ctx, "SELECT EXISTS (SELECT FROM removed_recipes WHERE url = $1)", u.String()).Scan(&removed); err != nil || removed {
+			return "", err
+		}
+	}
 	page, err := a.fetch(ctx, u.String())
 	if err != nil {
 		return "", err
@@ -598,6 +605,11 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 	}
 	var id string
 	err = a.write(ctx, func(tx pgx.Tx) error {
+		if source == nil {
+			if _, err := tx.Exec(ctx, "DELETE FROM removed_recipes WHERE url = $1", u.String()); err != nil {
+				return err
+			}
+		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO recipes (source_id, url, book, name, description, yield, portions, minutes, nutrition, ingredients, image, language, steps, fetched_at)
 			VALUES ($1, $2, $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, ''), $13, now())

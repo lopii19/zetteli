@@ -11,6 +11,7 @@
 
 {{define "back"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>{{end}}
 {{define "chevron"}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>{{end}}
+{{define "trash"}}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>{{end}}
 {{define "plus"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{end}}
 
 {{define "list"}}
@@ -91,7 +92,7 @@
 
 {{define "household"}}{{with .Selected}}
 <div class="screen with-bar">
-  <div class="topbar"><a class="pill back" href="/instance">{{template "back"}}{{t $.Lang "instance.title"}}</a></div>
+  <div class="topbar"><a class="pill back" href="/instance">{{template "back"}}{{t $.Lang "instance.title"}}</a><a class="round danger" href="#delete-household" aria-label="{{t $.Lang "instance.delete_household"}}">{{template "trash"}}</a></div>
   <h1>{{.Name}}</h1>
   {{template "messages" $}}
   <section>
@@ -109,7 +110,6 @@
       <li class="row-field"><span class="add-line grow">{{template "plus"}}<input name="admin" autocomplete="off" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}" form="household"></span></li>
     </ul>
   </section>
-  <a class="link danger" href="#delete-household">{{t $.Lang "instance.delete_household"}}</a>
   <div class="overlay" id="delete-household">
     <form class="sheet" method="post" action="/instance/households/{{.ID}}/delete" role="dialog" aria-labelledby="delete-household-title">
       <h2 id="delete-household-title">{{t $.Lang "instance.delete_household"}}: {{.Name}}</h2>
@@ -126,7 +126,7 @@
 
 {{define "user"}}{{with .Selected}}
 <div class="screen with-bar">
-  <div class="topbar"><a class="pill back" href="/instance/users">{{template "back"}}{{t $.Lang "instance.users"}}</a></div>
+  <div class="topbar"><a class="pill back" href="/instance/users">{{template "back"}}{{t $.Lang "instance.users"}}</a><a class="round danger" href="#delete-user" aria-label="{{t $.Lang "instance.delete_user"}}">{{template "trash"}}</a></div>
   <h1>{{.Name}}</h1>
   {{template "messages" $}}
   <div class="card rows">
@@ -140,7 +140,6 @@
     </div>
     <p class="hint">{{t $.Lang "instance.password_hint"}}</p>
   </section>
-  <a class="link danger" href="#delete-user">{{t $.Lang "instance.delete_user"}}</a>
   <div class="overlay" id="delete-user">
     <form class="sheet" method="post" action="/instance/users/{{.ID}}/delete" role="dialog" aria-labelledby="delete-user-title">
       <h2 id="delete-user-title">{{t $.Lang "instance.delete_user"}}: {{.Name}}</h2>

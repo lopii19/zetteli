@@ -124,7 +124,7 @@ func TestOIDCLogin(t *testing.T) {
 			t.Fatalf("callback: %d %s", resp.StatusCode, resp.body)
 		}
 		// Whoever the provider admits is in no household until a household's admin adds them.
-		expect(t, request(t, h, "GET", "/api/me", nil, session), http.StatusOK, `"name":"David","language":"","admin":false,"local":false,"households":[]`)
+		expect(t, request(t, h, "GET", "/api/me", nil, session), http.StatusOK, `"name":"David","language":"","admin":false,"local":false,"left_handed":false,"account_url":"","households":[]`)
 		var admin bool
 		if err := testDB.QueryRow(context.Background(), "SELECT admin FROM users WHERE subject = 'u1'").Scan(&admin); err != nil || admin {
 			t.Fatalf("instance admin %v, %v", admin, err)

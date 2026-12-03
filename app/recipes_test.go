@@ -293,14 +293,11 @@ func TestRecipes(t *testing.T) {
 		}
 	}
 
-	// Deleting it keeps its plan entry as a note with its name. A site's recipe can't be deleted from a phone.
+	// Deleting it keeps its plan entry as a note with its name.
 	annas.send(del("recipes", gulasch, 7))
 	d = annas.plan(-1)
 	if len(d.PlanEntries) != 1 || d.PlanEntries[0].RecipeID != nil || *d.PlanEntries[0].Text != "Gulasch" {
 		t.Errorf("after deleting the own recipe: %+v", d.PlanEntries)
-	}
-	if r := annas.send(del("recipes", flammkuchen, 8)); !slices.Equal(refusals(r), []string{"error.invalid"}) {
-		t.Errorf("deleting a source's recipe: %+v", r)
 	}
 
 	// A site's recipe that a phone edited keeps its address, but neither the refresh nor its recipe-book overwrites it
@@ -444,6 +441,25 @@ func TestSourceFollowsItsSite(t *testing.T) {
 	if d := annas.plan(-1); len(d.Recipes) != 1 || d.Recipes[0].Name != "Unser Flammkuchen" || d.Recipes[0].SourceID != nil ||
 		len(d.Sources) != 0 || len(d.PlanEntries) != 1 {
 		t.Errorf("after deleting the source: %+v", d)
+	}
+
+	// A member removes a recipe of a site: reading the site again does not bring it back.
+	withPizza = true
+	source = decode[struct{ ID string }](t, requestJSON(t, h, "POST", path("/sources"), fmt.Sprintf(`{"url": %q}`, site.URL), anna)).ID
+	pizza := func() string {
+		for _, r := range annas.plan(-1).Recipes {
+			if r.Name == "Pizza" {
+				return r.ID
+			}
+		}
+		return ""
+	}
+	if r := annas.send(del("recipes", pizza(), 3)); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	expect(t, requestJSON(t, h, "POST", path("/sources/"+source+"/refresh"), "", anna), http.StatusCreated, source)
+	if pizza() != "" {
+		t.Errorf("the removed recipe is back after its site was read again")
 	}
 }
 

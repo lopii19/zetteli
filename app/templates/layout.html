@@ -12,7 +12,7 @@
 {{block "body" .}}
 <header class="page">
   <a href="/">{{t .Lang "app.title"}}</a>
-  {{with .User}}<form method="post" action="/logout"><button>{{t $.Lang "nav.logout"}}</button></form>{{end}}
+  {{with .User}}<form method="post" action="/logout"><button class="round small danger" aria-label="{{t $.Lang "nav.logout"}}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9"/></svg></button></form>{{end}}
 </header>
 <main class="page">
 {{with .Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}

@@ -46,6 +46,7 @@ export async function chooseHousehold(household) {
   localStorage.setItem('household', household?.id ?? '');
   state.view = localStorage.getItem(`view:${household?.id}`) ?? '';
   events?.close();
+  applyLook();
   if (!household) return;
   const kept = await db.load(key());
   Object.assign(state, {
@@ -68,7 +69,16 @@ export async function refreshMe(chosen = state.household?.id) {
   const next = shown.find((x) => x.id === chosen) ?? shown.find((x) => x.id === state.household?.id) ?? shown[0] ?? null;
   if (next?.id === state.household?.id) state.household = next;
   else await chooseHousehold(next);
+  applyLook();
   render();
+}
+
+// applyLook hands the household's accent and the user's hand to theme.js, which keeps them on the phone so that the
+// next start paints them before the server answers.
+export function applyLook() {
+  if (state.household?.accent) localStorage.setItem('accent', state.household.accent);
+  if (state.me) localStorage.setItem('hand', state.me.left_handed ? 'left' : 'right');
+  dispatchEvent(new Event('themechange'));
 }
 
 // store is the store of the view shown, or null for "All".
