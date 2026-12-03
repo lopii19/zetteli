@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, apply, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, recipePicks, scale, shows, suggestions } from '../static/model.js';
+import { addToList, apply, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, readyChanges, recipePicks, scale, translateCategories, shows, suggestions } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -323,4 +323,24 @@ test('the history by recipe has what was last cooked four weeks ago first, then 
   const { long, often } = cookedByRecipe(cooked, '2026-12-01');
   assert.deepEqual(long.map((r) => [r.name, r.n, r.days]), [['Fondue', 2, 91], ['Gratin', 1, 28]]);
   assert.deepEqual(often.map((r) => [r.name, r.n, r.last]), [['Curry neu', 2, '2026-11-25'], ['Pizza', 1, '2026-11-29']]);
+});
+
+test('an entry marked ready takes what it put on the list off it, and only its share of what another entry asked for too', () => {
+  const entry = { id: 'e1', state: 'planned' };
+  const items = [
+    { id: 'a', product_id: 'p1', amount: 500, unit: 'g', checked_at: null, plan: [{ entry_id: 'e1', amount: 500, unit: 'g' }] },
+    { id: 'b', product_id: 'p2', amount: 300, unit: 'g', checked_at: null, plan: [{ entry_id: 'e1', amount: 100, unit: 'g' }, { entry_id: 'e2', amount: 200, unit: 'g' }] },
+    { id: 'c', product_id: 'p3', amount: 1, unit: 'pc', checked_at: '2026-12-03T10:00:00Z', plan: [{ entry_id: 'e1', amount: 1, unit: 'pc' }] },
+    { id: 'd', product_id: 'p4', amount: 2, unit: 'pc', checked_at: null },
+  ];
+  assert.deepEqual(readyChanges({ items }, entry), [
+    { entity: 'plan_entries', entity_id: 'e1', fields: { state: 'ready', added: 0 } },
+    { entity: 'items', entity_id: 'a', delete: true },
+    { entity: 'items', entity_id: 'b', fields: { plan: [{ entry_id: 'e2', amount: 200, unit: 'g' }], amount: 200 } },
+  ]);
+});
+
+test("a default category shows in the member's language, one renamed as it is", () => {
+  const data = { categories: [{ id: 'a', name: 'Vorrat' }, { id: 'b', name: 'Unser Vorrat' }, { id: 'c', name: 'Despensa' }] };
+  assert.deepEqual(translateCategories(data, 'en').categories.map((c) => c.name), ['Pantry', 'Unser Vorrat', 'Pantry']);
 });

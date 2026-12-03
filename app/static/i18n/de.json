@@ -326,7 +326,6 @@
   "ingredients.remembered": "Die Zuordnung Zutat → Produkt wird gemerkt. Beim nächsten Mal wählt Ration dasselbe Produkt.",
   "ingredients.add": "{n} Zutaten auf die Liste",
   "ingredients.mark_ready": "Als bereit markieren",
-  "ingredients.mark_planned": "Als geplant markieren",
   "ingredients.add_one": "1 Zutat auf die Liste",
   "ingredients.added": "{n} Zutaten auf der Liste",
   "ingredients.added_one": "1 Zutat auf der Liste",
@@ -473,5 +472,7 @@
   "receipts.by.memory": "gemerkt",
   "receipts.by.name": "nach Name",
   "receipts.by.llm": "vorgeschlagen",
-  "receipts.by.member": "von dir gewählt"
+  "receipts.by.member": "von dir gewählt",
+  "entry.note_placeholder": "Was wir dazu wissen müssen",
+  "undo.ready": "{name} ist bereit"
 }

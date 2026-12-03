@@ -298,7 +298,8 @@ function sourcesSection() {
 
 async function editCategory(c) {
   const r = await ask({ title: t('settings.rename_category'), value: c.name, del: t('action.delete') });
-  if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: c.id, fields: { name: r.value } });
+  // A default category shows in the member's language: saving it unchanged keeps the name the household has.
+  if (r.action === 'ok' && r.value && r.value !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name: r.value } });
   // The server refuses a category with products, so the phone says so before.
   if (r.action === 'delete' && state.data.products.some((p) => p.category_id === c.id)) toast(t('error.in_use'), 'error');
   else if (r.action === 'delete') undoable(t('undo.deleted', { name: c.name }), { entity: 'categories', entity_id: c.id, delete: true });

@@ -3,8 +3,8 @@
 // as soon as it can be reached; a stream of events says when another phone changed something.
 
 import * as db from './db.js';
-import { apply, merge } from './model.js';
-import { api, APIError, t, toast } from './ui.js';
+import { apply, merge, translateCategories } from './model.js';
+import { api, APIError, lang, t, toast } from './ui.js';
 
 export const state = {
   me: null,
@@ -36,7 +36,7 @@ export const path = (p) => `/api/households/${state.household.id}${p}`;
 const key = () => `household:${state.household.id}`;
 
 function show() {
-  state.data = apply(state.server, state.queue);
+  state.data = translateCategories(apply(state.server, state.queue), lang);
 }
 
 const keep = () => db.save(key(), { server: state.server, seq: state.seq, created: state.created, queue: state.queue, synced: state.synced });

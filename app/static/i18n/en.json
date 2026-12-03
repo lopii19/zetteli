@@ -326,7 +326,6 @@
   "ingredients.remembered": "Ration remembers which product an ingredient is and picks it next time.",
   "ingredients.add": "{n} ingredients to the list",
   "ingredients.mark_ready": "Mark as ready",
-  "ingredients.mark_planned": "Mark as planned",
   "ingredients.add_one": "1 ingredient to the list",
   "ingredients.added": "{n} ingredients on the list",
   "ingredients.added_one": "1 ingredient on the list",
@@ -473,5 +472,7 @@
   "receipts.by.memory": "remembered",
   "receipts.by.name": "by name",
   "receipts.by.llm": "suggested",
-  "receipts.by.member": "chosen by you"
+  "receipts.by.member": "chosen by you",
+  "entry.note_placeholder": "What to remember for it",
+  "undo.ready": "{name} is ready"
 }

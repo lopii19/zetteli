@@ -326,7 +326,6 @@
   "ingredients.remembered": "O Ration lembra-se de que produto é cada ingrediente e escolhe-o da próxima vez.",
   "ingredients.add": "{n} ingredientes para a lista",
   "ingredients.mark_ready": "Marcar como pronto",
-  "ingredients.mark_planned": "Marcar como planeado",
   "ingredients.add_one": "1 ingrediente para a lista",
   "ingredients.added": "{n} ingredientes na lista",
   "ingredients.added_one": "1 ingrediente na lista",
@@ -473,5 +472,7 @@
   "receipts.by.memory": "memorizado",
   "receipts.by.name": "pelo nome",
   "receipts.by.llm": "sugerido",
-  "receipts.by.member": "escolhido por ti"
+  "receipts.by.member": "escolhido por ti",
+  "entry.note_placeholder": "O que não esquecer",
+  "undo.ready": "{name} está pronto"
 }

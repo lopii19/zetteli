@@ -306,13 +306,13 @@ export function folderChips(recipe) {
       }, icon('plus', 18))));
 }
 
-// noteField is the household's note on a recipe, its own or a site's.
-export function noteField(recipe) {
+// noteField is the household's note on a recipe, its own or a site's, or on a plan entry that is a link or free text.
+export function noteField(entity, row) {
   return h('section', {},
     h('h2', {}, h('label', { for: 'note' }, t('recipes.note'))),
     h('textarea', {
-      id: 'note', class: 'note', rows: 3, placeholder: t('recipes.note_placeholder'), value: recipe.note ?? '',
-      onchange: (e) => change({ entity: 'recipes', entity_id: recipe.id, fields: { note: e.target.value.trim() } }),
+      id: 'note', class: 'note', rows: 3, placeholder: t(entity === 'recipes' ? 'recipes.note_placeholder' : 'entry.note_placeholder'), value: row.note ?? '',
+      onchange: (e) => change({ entity, entity_id: row.id, fields: { note: e.target.value.trim() } }),
     }));
 }
 

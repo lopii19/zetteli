@@ -19,7 +19,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// defaultCategories are the categories a new household starts with, in the language of whoever creates it.
+// defaultCategories are the categories a new household starts with, in the language of whoever creates it. The app
+// shows them in each member's language, from its own copy in app/static/model.js.
 var defaultCategories = map[string][]string{
 	"de": {"Obst & Gemüse", "Brot & Backwaren", "Milchprodukte & Eier", "Fleisch & Fisch", "Vorrat", "Tiefkühl", "Getränke", "Süsses & Snacks", "Drogerie", "Haushalt"},
 	"en": {"Fruit & vegetables", "Bread & bakery", "Dairy & eggs", "Meat & fish", "Pantry", "Frozen", "Drinks", "Sweets & snacks", "Toiletries", "Household"},
@@ -112,7 +113,7 @@ var entities = map[string]entity{
 	},
 	"plan_entries": {
 		table:  "plan_entries",
-		fields: map[string]string{"recipe_id": "uuid", "url": "text", "text": "text", "state": "text", "date": "date", "portions": "numeric", "added": "int"},
+		fields: map[string]string{"recipe_id": "uuid", "url": "text", "text": "text", "state": "text", "date": "date", "portions": "numeric", "added": "int", "note": "text"},
 		refs:   map[string]string{"recipe_id": "recipes"},
 	},
 	"cooked": {

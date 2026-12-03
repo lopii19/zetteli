@@ -1,11 +1,26 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
-import { bought, cookedByRecipe, normalize, recipeCost, recipePicks } from './model.js';
+import { bought, cookedByRecipe, normalize, readyChanges, recipeCost, recipePicks } from './model.js';
 import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, undoable } from './state.js';
 import { newRecipe } from './recipes.js';
 import { sink } from './add.js';
 import { addButton, isOut, swipe, swiped } from './list.js';
+
+// onList is whether some of what an entry asked for is on the list still.
+export const onList = (entry) => state.data.items.some((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id));
+
+// nextStep is what an entry waits for: a ready one to be cooked; one with ingredients on the list, or none to buy, to
+// be marked ready; the rest for its ingredients to go on the list.
+export function nextStep(entry, recipe) {
+  if (entry.state === 'ready') return 'cook';
+  return onList(entry) || !recipe?.ingredients.length ? 'ready' : 'list';
+}
+
+// markReady makes an entry ready by hand, taking what it put on the list off it, with a toast to take it back.
+export function markReady(entry, recipe) {
+  undoable(t('undo.ready', { name: entryName(entry, recipe) }), ...readyChanges(state.data, entry));
+}
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.
 export function entryName(entry, recipe) {
@@ -322,6 +337,7 @@ function row(entry, recipe) {
   if (entry.state === 'planned' && !bought(state.data, entry).of) meta.push(t('plan.nothing_on_list'));
   const link = recipe?.url ?? entry.url;
   const name = entryName(entry, recipe);
+  const next = nextStep(entry, recipe);
   const li = h('li', { class: isOut(entry.id) ? 'row card entry open' : 'row card entry', 'data-id': entry.id },
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
     link
@@ -332,19 +348,17 @@ function row(entry, recipe) {
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),
       shopping(entry)),
-    // An idea's next step is putting its ingredients on the list, or, with none to buy, saying it is ready; a ready
-    // entry's is cooking it; a planned one waits for the shopping. A link opens from its thumb.
+    // An entry's next step, but for one whose ingredients are on the list: it waits for the shopping. A link opens from
+    // its thumb.
     h('span', { class: 'actions' },
-      entry.state === 'idea' && recipe?.ingredients.length > 0 && h('a', {
-        class: 'pill primary', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name: entryName(entry, recipe) }),
+      next === 'list' && h('a', {
+        class: 'pill primary', href: `#/ingredients/${entry.id}`, 'aria-label': t('plan.to_list_name', { name }),
       }, t('plan.to_list')),
-      entry.state === 'idea' && !recipe && h('button', {
-        class: 'pill', 'aria-label': `${t('entry.ready')}: ${name}`,
-        onclick: () => change({ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'ready' } }),
+      next === 'ready' && !onList(entry) && h('button', {
+        class: 'pill', 'aria-label': `${t('entry.ready')}: ${name}`, onclick: () => markReady(entry, recipe),
       }, t('entry.ready')),
-      entry.state === 'ready' && h('button', {
-        class: 'pill primary', 'aria-label': t('plan.cook_name', { name: entryName(entry, recipe) }),
-        onclick: () => cook(entry),
+      next === 'cook' && h('button', {
+        class: 'pill primary', 'aria-label': t('plan.cook_name', { name }), onclick: () => cook(entry),
       }, t('plan.cooked'))),
     // Pushed to the side, as an item of the list is, a row shows its Remove button.
     h('button', {

@@ -7,6 +7,22 @@ export function shows(product, store) {
   return !store || product.store_ids.length === 0 || product.store_ids.includes(store.id);
 }
 
+// defaultCategories are the categories a household starts with, as app/sync.go has them, in each language.
+const defaultCategories = {
+  de: ['Obst & Gemüse', 'Brot & Backwaren', 'Milchprodukte & Eier', 'Fleisch & Fisch', 'Vorrat', 'Tiefkühl', 'Getränke', 'Süsses & Snacks', 'Drogerie', 'Haushalt'],
+  en: ['Fruit & vegetables', 'Bread & bakery', 'Dairy & eggs', 'Meat & fish', 'Pantry', 'Frozen', 'Drinks', 'Sweets & snacks', 'Toiletries', 'Household'],
+  pt: ['Fruta e legumes', 'Pão e pastelaria', 'Laticínios e ovos', 'Carne e peixe', 'Despensa', 'Congelados', 'Bebidas', 'Doces e snacks', 'Higiene', 'Casa'],
+};
+
+// translateCategories shows a default category in lang, whichever language the household was created in; one renamed
+// keeps its name.
+export function translateCategories(data, lang) {
+  const to = defaultCategories[lang];
+  if (!to) return data;
+  const names = new Map(Object.values(defaultCategories).flatMap((names) => names.map((n, i) => [n, to[i]])));
+  return { ...data, categories: data.categories.map((c) => (names.has(c.name) ? { ...c, name: names.get(c.name) } : c)) };
+}
+
 // categoryOrder is the order of the categories in the view of store: its aisles, then the categories its order
 // leaves out in the household's order.
 export function categoryOrder(categories, store) {
@@ -437,6 +453,25 @@ export function recipeCost(data, recipe, householdCurrency, portions = recipe.po
 }
 
 // bought is how far an entry's shopping is: of the products its ingredients put on the list, how many are no longer on it.
+// readyChanges mark a plan entry ready by hand, for what was at home or bought elsewhere: what it put on the list and is
+// not checked off leaves the list, or, where another entry asked for it too, its share of it.
+export function readyChanges(data, entry) {
+  const changes = [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'ready', added: 0 } }];
+  for (const item of data.items) {
+    const link = (item.plan ?? []).find((l) => l.entry_id === entry.id);
+    if (!link || isChecked(item)) continue;
+    const plan = item.plan.filter((l) => l !== link);
+    if (!plan.length) {
+      changes.push({ entity: 'items', entity_id: item.id, delete: true });
+      continue;
+    }
+    // ponytail: a share in another unit than the item's stays in its amount.
+    const less = item.amount != null && link.amount != null && item.unit === link.unit;
+    changes.push({ entity: 'items', entity_id: item.id, fields: { plan, ...(less && { amount: Math.max(0, item.amount - link.amount) }) } });
+  }
+  return changes;
+}
+
 export function bought(data, entry) {
   const left = data.items.filter((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id)).length;
   return { of: entry.added, bought: Math.max(0, entry.added - left) };

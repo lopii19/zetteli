@@ -1,10 +1,10 @@
 // The page of a recipe or a plan entry, and the sheet that puts a recipe's ingredients on the list.
 
-import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, recipeCost, scale } from './model.js';
+import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, readyChanges, recipeCost, scale } from './model.js';
 import { productPicker } from './picker.js';
 import { day, formatAmount, h, icon, locale, money, parseNumber, sure, t, tn, toast } from './ui.js';
 import { change, render, state, undoable } from './state.js';
-import { cook, entryName, photo, planRecipe, shopping, when } from './plan.js';
+import { cook, entryName, markReady, nextStep, photo, planRecipe, shopping, when } from './plan.js';
 import { folderChips, noteField } from './recipes.js';
 
 
@@ -190,14 +190,22 @@ function page(recipe, entry, back, backTitle, edit) {
         }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
     recipe && (edit ? stepsSection(recipe, save)
       : recipe.steps?.length > 0 && h('section', {}, h('h2', {}, t('entry.steps')), h('ol', { class: 'steps' }, recipe.steps.map((step) => h('li', {}, step))))),
-    recipe && noteField(recipe),
-    // A planned recipe goes to the list through its plan entry, which then follows what is bought; any other straight.
+    recipe ? noteField('recipes', recipe) : noteField('plan_entries', entry),
+    // What the page is for comes last, on the right: planning a recipe, or a plan entry's next step.
     h('div', { class: 'bottombar wide' },
-      // What the page is for comes last, on the right: planning a recipe, or a planned one's way to the list.
-      entry ? h('button', { class: 'button', onclick: () => { location.hash = '#/plan'; cook(entry); } }, t('plan.cooked'))
-        : lines.length > 0 && h('a', { class: 'button', href: `#/ingredients/r:${recipe.id}` }, t('entry.to_list')),
-      entry ? lines.length > 0 && h('a', { class: 'button primary', href: `#/ingredients/${entry.id}` }, icon('plus', 20), t('entry.to_list'))
-        : recipe && h('button', { class: 'button primary', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))));
+      entry ? entryActions(entry, recipe) : [
+        lines.length > 0 && h('a', { class: 'button', href: `#/ingredients/r:${recipe.id}` }, t('entry.to_list')),
+        h('button', { class: 'button primary', onclick: () => { planRecipe(recipe); toast(t('own.planned')); } }, icon('plus', 20), t('recipes.to_plan'))]));
+}
+
+// entryActions are a plan entry's next step, with cooking beside it: a ready one is cooked; one whose ingredients are
+// on the list, or that has none to buy, is marked ready; the rest go to the list.
+function entryActions(entry, recipe) {
+  const cookIt = (primary) => h('button', { class: `button${primary ? ' primary' : ''}`, onclick: () => { location.hash = '#/plan'; cook(entry); } }, t('plan.cooked'));
+  if (entry.state === 'ready') return [cookIt(true)];
+  return [cookIt(false), nextStep(entry, recipe) === 'list'
+    ? h('a', { class: 'button primary', href: `#/ingredients/${entry.id}` }, icon('plus', 20), t('entry.to_list'))
+    : h('button', { class: 'button primary', onclick: () => { location.hash = '#/plan'; markReady(entry, recipe); } }, icon('check', 20), t('ingredients.mark_ready'))];
 }
 
 // The sheet is for a plan entry's recipe, or for a recipe without a plan, "r:<id>". It
@@ -235,11 +243,9 @@ export function ingredientsScreen(id, sheet) {
     sheet.match = {};
     render();
   };
-  // With nothing to buy, the sheet still moves a plan entry on: to ready, unless some of it is on the list already.
-  const waiting = entry && state.data.items.some((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id));
-  const next = entry && (chosen.length || waiting ? (entry.state === 'idea' ? 'planned' : entry.state) : 'ready');
-
-  const add = () => {
+  // add puts what is chosen on the list, which plans an entry; ready instead says it is all at home, which takes what
+  // the entry put on the list off it. Either remembers the products chosen for ingredients.
+  const add = (ready) => {
     let data = state.data;
     const changes = [];
     const push = (c) => {
@@ -249,16 +255,20 @@ export function ingredientsScreen(id, sheet) {
     for (const [i, product] of sheet.picks) {
       push({ entity: 'ingredient_mappings', entity_id: crypto.randomUUID(), fields: { name: rows[i].ing.name.toLowerCase(), product_id: product?.id ?? null } });
     }
+    location.hash = entry ? '#/plan' : back;
+    if (ready) {
+      const [own, ...rest] = readyChanges(data, entry);
+      own.fields.portions = sheet.portions;
+      change(...changes);
+      undoable(t('undo.ready', { name: recipe.name }), own, ...rest);
+      return;
+    }
     for (const r of chosen) {
       push(addToList(data, r.product, { amount: r.amount, unit: r.ing.unit }, entry && { entry_id: entry.id, amount: r.amount, unit: r.ing.unit }));
     }
-    if (entry) {
-      push({ entity: 'plan_entries', entity_id: entry.id,
-        fields: { state: next, portions: sheet.portions, added: entry.added + chosen.length } });
-    }
-    location.hash = entry ? '#/plan' : back;
+    if (entry) push({ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'planned', portions: sheet.portions, added: entry.added + chosen.length } });
     change(...changes);
-    if (chosen.length) toast(tn('ingredients.added', chosen.length));
+    toast(tn('ingredients.added', chosen.length));
   };
 
   const row = (r) => {
@@ -322,6 +332,9 @@ export function ingredientsScreen(id, sheet) {
       .map(([title, list]) => h('section', {}, h('h2', {}, t(title)), h('ul', { class: 'card rows' }, list.map(row)))),
     h('p', { class: 'hint' }, t('ingredients.remembered')),
     h('div', { class: 'bottombar wide' },
-      h('button', { class: 'button primary grow', disabled: !entry && chosen.length === 0, onclick: add },
-        chosen.length || !entry ? tn('ingredients.add', chosen.length) : t(`ingredients.mark_${next}`))));
+      // A plan entry can always be said to be ready, with nothing to buy as the only way left.
+      entry && chosen.length > 0 && h('button', { class: 'button', onclick: () => add(true) }, t('entry.ready')),
+      entry && chosen.length === 0
+        ? h('button', { class: 'button primary', onclick: () => add(true) }, icon('check', 20), t('ingredients.mark_ready'))
+        : h('button', { class: 'button primary', disabled: chosen.length === 0, onclick: () => add(false) }, tn('ingredients.add', chosen.length))));
 }

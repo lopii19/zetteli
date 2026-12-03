@@ -19,7 +19,7 @@ What Ration stores and the rules that connect it. The decisions behind it are in
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
 | Recipe folder | A name the household groups recipes under. A recipe in a folder shows there instead of under its book or site; a refresh from the site leaves the folder alone. |
-| Plan entry | A recipe, a link or free text the household intends to cook, with a state (idea, planned, ready), an optional date and a number of portions. |
+| Plan entry | A recipe, a link or free text the household intends to cook, with a state (idea, planned, ready), an optional date, a number of portions and, for a link or free text, the household's note. |
 | Cooked | A plan entry that was cooked: the recipe or text, and the date. |
 | Receipt | An imported PDF receipt: store, chain, date and time, total, and its lines: the text, the quantity or weight, the total paid, and the product each line was matched to, how (remembered, by name, by the language model, by a member) or that it is ignored. In review until a member confirms it. |
 | Receipt match | A receipt line's text ("MBud Hackfl. Rind 500g") and the product it means, or none for a line to ignore, remembered for the next receipt. |
@@ -56,7 +56,8 @@ idea ──plan──▶ planned ──all its list items bought──▶ ready 
 ```
 
 - Adding a planned recipe's ingredients to the list links the new list items to its plan entry.
-- When the last linked item is bought on a trip, the entry turns ready. Adding an entry's ingredients with nothing to buy makes it ready at once, and giving an idea a day of the week plans it. No state is set by hand.
+- When the last linked item is bought on a trip, the entry turns ready. Adding an entry's ingredients with nothing to buy makes it ready at once, and giving an idea a day of the week plans it.
+- Marking an entry ready by hand, for what was at home or bought elsewhere, takes its unchecked list items off the list, or only its share of an item another entry asked for too.
 - Cooking writes the history entry and removes the plan entry.
 
 ## Sync
