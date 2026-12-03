@@ -63,12 +63,13 @@ var entities = map[string]entity{
 	"stores": {
 		table: "stores", admin: true, key: "name",
 		fields: map[string]string{"name": "text", "position": "int", "category_order": "uuid[]", "currency": "text",
-			"vat_refund": "boolean", "vat_reduced": "numeric", "vat_standard": "numeric", "vat_minimum": "numeric"},
+			"vat_refund": "boolean", "vat_reduced": "numeric", "vat_standard": "numeric", "vat_minimum": "numeric", "prices": "boolean"},
 		refs: map[string]string{"category_order": "categories"},
 	},
 	"categories": {
 		table: "categories", admin: true, key: "name",
-		fields: map[string]string{"name": "text", "position": "int", "vat_rate": "text", "staple": "boolean"},
+		fields: map[string]string{"name": "text", "position": "int", "vat_rate": "text", "staple": "boolean", "store_id": "uuid"},
+		refs:   map[string]string{"store_id": "stores"},
 	},
 	"products": {
 		table: "products", key: "name",
@@ -112,9 +113,11 @@ var entities = map[string]entity{
 		detaching: []string{"name", "yield", "portions", "minutes", "ingredients", "steps"},
 	},
 	"plan_entries": {
-		table:  "plan_entries",
-		fields: map[string]string{"recipe_id": "uuid", "url": "text", "text": "text", "state": "text", "date": "date", "portions": "numeric", "added": "int", "note": "text"},
-		refs:   map[string]string{"recipe_id": "recipes"},
+		table: "plan_entries",
+		fields: map[string]string{"recipe_id": "uuid", "url": "text", "text": "text", "state": "text", "date": "date", "portions": "numeric", "added": "int", "note": "text",
+			"added_by": "bigint"},
+		refs:  map[string]string{"recipe_id": "recipes"},
+		actor: "added_by",
 	},
 	"cooked": {
 		table:  "cooked",
@@ -311,6 +314,10 @@ func (s *syncTx) apply(tx pgx.Tx, o operation) error {
 	var exists bool
 	if err := tx.QueryRow(s.ctx, "SELECT EXISTS (SELECT FROM "+e.table+" WHERE id = $1)", id).Scan(&exists); err != nil {
 		return err
+	}
+	// Who added a plan entry is who created it, not who changed it since.
+	if exists && e.actor == "added_by" {
+		delete(fields, e.actor)
 	}
 	if !exists {
 		existing, err := s.insert(tx, o.Entity, e, id, fields, at)
@@ -577,7 +584,14 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 			return err
 		}
 		out["rates"] = rates
-		return nil
+		// The members' names, for what says who did it: few, so a phone gets them with every answer too.
+		type who struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		}
+		rows, _ = tx.Query(ctx, "SELECT u.id, u.name FROM household_members m JOIN users u ON u.id = m.user_id ORDER BY u.id")
+		out["members"], err = pgx.CollectRows(rows, pgx.RowToStructByPos[who])
+		return err
 	})
 	if err != nil {
 		serverError(w, err)

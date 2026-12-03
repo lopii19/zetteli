@@ -23,6 +23,17 @@ export function translateCategories(data, lang) {
   return { ...data, categories: data.categories.map((c) => (names.has(c.name) ? { ...c, name: names.get(c.name) } : c)) };
 }
 
+// aisles are the categories a store has: the household's and its own. Without a store, the household's.
+export const aisles = (categories, store) => categories.filter((c) => !c.store_id || c.store_id === store?.id);
+
+// withoutPrices leaves out the prices a household does not follow: all of them, or those of a store it follows none
+// at. Nothing then has a cost to show.
+export function withoutPrices(data, household) {
+  const off = new Set(data.stores.filter((s) => s.prices === false).map((s) => s.id));
+  if (household?.prices !== false && !off.size) return data;
+  return { ...data, prices: household?.prices === false ? [] : data.prices.filter((p) => !off.has(p.store_id)) };
+}
+
 // categoryOrder is the order of the categories in the view of store: its aisles, then the categories its order
 // leaves out in the household's order.
 export function categoryOrder(categories, store) {
@@ -39,6 +50,9 @@ export function groups(data, store) {
   for (const item of data.items) {
     const product = products.get(item.product_id);
     if (!product || !shows(product, store)) continue;
+    // What is in an aisle only another store has is not found here.
+    const only = categories.get(product.category_id)?.store_id;
+    if (store && only && only !== store.id) continue;
     if (!byCategory.has(product.category_id)) byCategory.set(product.category_id, []);
     byCategory.get(product.category_id).push({ item, product });
   }
@@ -130,8 +144,8 @@ export function suggestions(products, text, limit = 8) {
 export const isChecked = (item) => item.checked_at != null;
 
 const defaults = {
-  stores: { position: 0, category_order: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null },
-  categories: { position: 0, vat_rate: 'reduced', staple: false },
+  stores: { position: 0, category_order: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null, prices: true },
+  categories: { position: 0, vat_rate: 'reduced', staple: false, store_id: null },
   products: { store_ids: [], added: 0, package_amount: null, package_unit: '', vat_rate: null, staple: false },
   items: { amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null, plan: [] },
   prices: { created_by: null },
@@ -139,7 +153,7 @@ const defaults = {
   sources: {},
   folders: {},
   recipes: { source_id: null, url: null, book: null, folder_id: null, note: '', yield: null, portions: null, minutes: null, nutrition: null, ingredients: [], steps: [], image: null },
-  plan_entries: { recipe_id: null, url: null, text: null, state: 'idea', date: null, portions: null, added: 0 },
+  plan_entries: { recipe_id: null, url: null, text: null, state: 'idea', date: null, portions: null, added: 0, added_by: null },
   cooked: { recipe_id: null },
   ingredient_mappings: { product_id: null },
   receipts: { lines: [], state: 'review', store_id: null },
@@ -149,7 +163,7 @@ const defaults = {
 const byPosition = (a, b) => a.position - b.position || a.name.localeCompare(b.name);
 
 function copy(data) {
-  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {} };
+  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {}, members: data?.members ?? [] };
 }
 
 // remove takes an entity off the list with what goes with it, as the server does: a product's item, a store on
@@ -170,6 +184,7 @@ function remove(d, entity, id) {
     d.receipt_matches = d.receipt_matches.filter((m) => m.product_id !== id);
   }
   if (entity === 'stores') {
+    d.categories = d.categories.map((c) => (c.store_id === id ? { ...c, store_id: null } : c));
     d.prices = d.prices.filter((p) => p.store_id !== id);
     d.trips = d.trips.map((t) => (t.store_id === id ? { ...t, store_id: null } : t));
     d.receipts = d.receipts.map((r) => (r.store_id === id ? { ...r, store_id: null } : r));
@@ -218,6 +233,7 @@ export function merge(data, pulled) {
     if (d[entity]) d[entity] = d[entity].filter((x) => x.id !== id);
   }
   d.rates = pulled.rates ?? d.rates;
+  d.members = pulled.members ?? d.members;
   d.stores.sort(byPosition);
   d.categories.sort(byPosition);
   return d;
@@ -313,6 +329,8 @@ export function prices(data, householdCurrency) {
     // converted, with where it is from; its unit price; what the item costs, the price for its packages; and a hint
     // when another store is cheaper by unit price, with what the item costs there.
     shown(item, product, store) {
+      // A store without prices shows none, not even another store's.
+      if (store?.prices === false) return null;
       const currency = currencyOf(store);
       const here = store && at(product, store);
       if (here) {
@@ -333,7 +351,7 @@ export function prices(data, householdCurrency) {
     },
 
     // total is the estimated total of the entries a view shows, in its currency; for a store with a VAT refund also
-    // without VAT and what is missing to the minimum.
+    // without VAT.
     total(entries, store) {
       let total = 0;
       let withoutVAT = 0;
@@ -343,7 +361,7 @@ export function prices(data, householdCurrency) {
         total += s.cost;
         withoutVAT += (s.from ? s.price : net(s.row, product)) * s.packages;
       }
-      const refund = store?.vat_refund ? { withoutVAT, missing: Math.max(0, (store.vat_minimum ?? 0) - total) } : null;
+      const refund = store?.vat_refund && store.prices !== false ? { withoutVAT } : null;
       return { total, currency: currencyOf(store), refund };
     },
   };

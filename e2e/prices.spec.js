@@ -25,8 +25,8 @@ test('a price entered while shopping shows on the list, with a hint where anothe
 test('a store abroad shows its currency, and the total without VAT for the refund', async ({ page }) => {
   await page.getByRole('button', { name: 'Kaufland' }).click();
   await expect(item(page, 'Hackfleisch').locator('.price .amount')).toHaveText(/4[.,]99\s*(€|EUR)|(€|EUR)\s*4[.,]99/);
-  await expect(page.locator('.totals')).toContainText('Ohne MwSt');
-  await expect(page.locator('.vat-note')).toContainText('bis zur MwSt-Rückerstattung');
+  await expect(page.locator('.totals')).toContainText(/Ohne MwSt \(ab .*50[.,]01/);
+  await expect(page.locator('.totals')).not.toContainText('Rückerstattung');
 });
 
 test('done shopping records the price shown for the store, and the next trip finds it', async ({ page }) => {
@@ -46,4 +46,42 @@ test('done shopping records the price shown for the store, and the next trip fin
   // Today's, not the seed's from an earlier trip.
   const today = new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'short' });
   await expect(page.locator('.history li').first()).toContainText(`${today} · Migros · abgehakt`);
+});
+
+test('a store without prices shows none in its view, and a household without prices none at all', async ({ page }) => {
+  const storePrices = async (name, on) => {
+    await page.getByRole('link', { name: 'Einstellungen' }).click();
+    await page.getByRole('link', { name: /^Geschäfte und Gänge/ }).click();
+    await page.getByRole('link', { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole('switch', { name: 'Preise' }).setChecked(on);
+    await page.goto('/#/');
+  };
+  const householdPrices = async (on) => {
+    await page.getByRole('link', { name: 'Einstellungen' }).click();
+    await page.getByRole('switch', { name: 'Preise' }).setChecked(on);
+    await expect(page.getByRole('link', { name: /^Belege/ })).toHaveCount(on ? 1 : 0);
+    await page.goto('/#/');
+  };
+
+  await storePrices('Migros', false);
+  await page.getByRole('button', { name: 'Migros', exact: true }).click();
+  await expect(item(page, 'Mehl')).toBeVisible();
+  await expect(page.locator('.price')).toHaveCount(0);
+  await item(page, 'Mehl').locator('.label').click();
+  await expect(page.locator('.item-sheet')).toBeVisible();
+  await expect(page.locator('.price-box')).toHaveCount(0);
+  await page.locator('.backdrop').click();
+  // Elsewhere the other stores' prices still show, without a hint at the one that has none.
+  await page.getByRole('button', { name: 'Kaufland' }).click();
+  await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/0[.,]79/);
+  await storePrices('Migros', true);
+  await page.getByRole('button', { name: 'Migros', exact: true }).click();
+  await expect(item(page, 'Mehl').locator('.price .amount')).toBeVisible();
+
+  await householdPrices(false);
+  await page.getByRole('button', { name: 'Alle' }).click();
+  await expect(item(page, 'Mehl')).toBeVisible();
+  await expect(page.locator('.price')).toHaveCount(0);
+  await householdPrices(true);
+  await expect(item(page, 'Mehl').locator('.price .amount')).toBeVisible();
 });

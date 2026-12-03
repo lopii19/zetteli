@@ -27,7 +27,9 @@ export function itemSheet(item, product, kept) {
   };
   const p = prices(state.data, state.household.currency);
   const stores = state.data.stores;
-  const at = stores.find((s) => s.id === kept.priceStore) ?? store() ?? stores.find((s) => p.at(product, s)) ?? stores[0];
+  // No price is entered where the household follows none: anywhere, or in the view of a store without prices.
+  const priced = state.household.prices === false || store()?.prices === false ? [] : stores.filter((s) => s.prices !== false);
+  const at = priced.find((s) => s.id === kept.priceStore) ?? (priced.length ? store() : null) ?? priced.find((s) => p.at(product, s)) ?? priced[0];
   const last = at && p.at(product, at);
   const unit = last && p.comparable(last, product);
   const sold = stores.filter((s) => product.store_ids.includes(s.id)).map((s) => s.name);
@@ -70,7 +72,7 @@ export function itemSheet(item, product, kept) {
       }),
       at ? h('form', { class: 'price-box', id: 'price-form', onsubmit: record },
         h('label', { class: 'label' }, t('item.price_at'), ' ',
-          h('select', { onchange: (e) => { kept.priceStore = e.target.value; render(); } }, stores.map((s) => h('option', { value: s.id, selected: s.id === at.id }, s.name)))),
+          h('select', { onchange: (e) => { kept.priceStore = e.target.value; render(); } }, priced.map((s) => h('option', { value: s.id, selected: s.id === at.id }, s.name)))),
         h('div', { class: 'price-line' },
           h('input', {
             name: 'price', type: 'text', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('item.price'),
@@ -83,7 +85,7 @@ export function itemSheet(item, product, kept) {
         h('span', { class: 'sub' }, last
           ? [t('item.last_price', { date: date(last.at) }), unit != null && perUnit(unit, per[last.package_unit])].filter(Boolean).join(' · ')
           : t('item.no_price')))
-        : h('p', { class: 'hint' }, t('item.no_stores')),
+        : stores.length === 0 && h('p', { class: 'hint' }, t('item.no_stores')),
       h('div', { class: 'sheet-foot' },
         h('a', { class: 'link', href: `#/product/${product.id}` }, t('item.edit_product')))),
   ];
@@ -115,9 +117,10 @@ export function productScreen(id) {
       }),
       h('label', { class: 'chip-select' },
         h('select', { 'aria-label': t('field.category'), onchange: (e) => saveProduct({ category_id: e.target.value }) },
-          state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id }, c.name))),
+          state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id },
+            c.store_id ? `${c.name} (${state.data.stores.find((s) => s.id === c.store_id)?.name})` : c.name))),
         icon('down', 14))),
-    latestPrices(product),
+    state.household.prices !== false && latestPrices(product),
     state.data.stores.length > 0 && h('section', {},
       h('h2', {}, t('item.stores')),
       h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('item.stores') },

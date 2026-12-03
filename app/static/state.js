@@ -3,7 +3,7 @@
 // as soon as it can be reached; a stream of events says when another phone changed something.
 
 import * as db from './db.js';
-import { apply, merge, translateCategories } from './model.js';
+import { apply, merge, translateCategories, withoutPrices } from './model.js';
 import { api, APIError, lang, t, toast } from './ui.js';
 
 export const state = {
@@ -36,7 +36,7 @@ export const path = (p) => `/api/households/${state.household.id}${p}`;
 const key = () => `household:${state.household.id}`;
 
 function show() {
-  state.data = translateCategories(apply(state.server, state.queue), lang);
+  state.data = withoutPrices(translateCategories(apply(state.server, state.queue), lang), state.household);
 }
 
 const keep = () => db.save(key(), { server: state.server, seq: state.seq, created: state.created, queue: state.queue, synced: state.synced });
@@ -67,8 +67,11 @@ export async function refreshMe(chosen = state.household?.id) {
   await db.save('me', state.me);
   const shown = listed(state.me.households);
   const next = shown.find((x) => x.id === chosen) ?? shown.find((x) => x.id === state.household?.id) ?? shown[0] ?? null;
-  if (next?.id === state.household?.id) state.household = next;
-  else await chooseHousehold(next);
+  if (next?.id === state.household?.id) {
+    state.household = next;
+    // Whether it follows prices may have changed.
+    if (next) show();
+  } else await chooseHousehold(next);
   applyLook();
   render();
 }

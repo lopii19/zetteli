@@ -36,7 +36,7 @@ func TestHouseholdsAreApart(t *testing.T) {
 		http.StatusUnprocessableEntity, `class="overlay open" id="new-household"`)
 
 	// The app lists each user's own households only.
-	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,"name":"Muster","currency":"CHF","time_zone":"Europe/Zurich","role":"admin","hidden":false,"archived":false,"accent":"yellow","members":1}]`, muster))
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, fmt.Sprintf(`"households":[{"id":%d,"name":"Muster","currency":"CHF","time_zone":"Europe/Zurich","role":"admin","hidden":false,"archived":false,"accent":"yellow","members":1,"prices":true}]`, muster))
 	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"households":[]`)
 
 	in := func(household int64, method, path, body string, c *http.Cookie) response {
@@ -77,7 +77,7 @@ func TestHouseholdsAreApart(t *testing.T) {
 
 	// Dora is in both households once Carla adds her, with a role in each.
 	expect(t, in(beispiel, "POST", "/members", `{"login":"Dora","role":"member"}`, carla), http.StatusNoContent, "")
-	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"role":"member","hidden":false,"archived":false,"accent":"yellow","members":2},{"id":`+fmt.Sprint(muster))
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"role":"member","hidden":false,"archived":false,"accent":"yellow","members":2,"prices":true},{"id":`+fmt.Sprint(muster))
 
 	// The instance's admin renames a household and makes another login its admin.
 	expect(t, request(t, h, "POST", fmt.Sprintf("/instance/households/%d", muster),
@@ -121,7 +121,7 @@ func TestOwnHouseholds(t *testing.T) {
 	// A name another household has is no reason to refuse: that would tell Dora it exists.
 	expect(t, requestJSON(t, h, "POST", "/api/households", `{"name":"WG","currency":"EUR","time_zone":"Europe/Berlin"}`, dora), http.StatusCreated, `"id":`)
 	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK,
-		fmt.Sprintf(`"households":[{"id":%d,"name":"WG","currency":"CHF","time_zone":"Europe/Zurich","role":"admin","hidden":false,"archived":false,"accent":"blue","members":1}]`, wg))
+		fmt.Sprintf(`"households":[{"id":%d,"name":"WG","currency":"CHF","time_zone":"Europe/Zurich","role":"admin","hidden":false,"archived":false,"accent":"blue","members":1,"prices":true}]`, wg))
 
 	in := func(method, path, body string, c *http.Cookie) response {
 		t.Helper()
@@ -150,11 +150,16 @@ func TestOwnHouseholds(t *testing.T) {
 	expect(t, in("PUT", "/archived", `{"archived":false}`, ben), http.StatusNoContent, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, doraWG+`,"hidden":false,"archived":false,`)
 
-	// Only an admin changes the household's colour, to one of the app's accents or one of its own. Every member sees it.
-	expect(t, in("PUT", "/accent", `{"accent":"purple"}`, dora), http.StatusForbidden, "")
+	// Only an admin says whether the household follows prices.
+	expect(t, in("PUT", "/prices", `{"prices":false}`, dora), http.StatusForbidden, "")
+	expect(t, in("PUT", "/prices", `{"prices":false}`, ben), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"prices":false`)
+	expect(t, in("PUT", "/prices", `{"prices":true}`, ben), http.StatusNoContent, "")
 	expect(t, in("PUT", "/accent", `{"accent":"pink"}`, ben), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
-	expect(t, in("PUT", "/accent", `{"accent":"#0b6e4f"}`, ben), http.StatusNoContent, "")
-	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"accent":"#0b6e4f","members":2}`)
+	// Each member changes the household's colour for themselves, to one of the app's accents or one of their own.
+	expect(t, in("PUT", "/accent", `{"accent":"#0b6e4f"}`, dora), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"accent":"#0b6e4f","members":2,"prices":true}`)
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"accent":"blue","members":2,"prices":true}`)
 
 	// A user's hand goes with them, and saving it leaves their language as it is.
 	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"language":"en"}`, dora), http.StatusNoContent, "")

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, apply, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, readyChanges, recipePicks, scale, translateCategories, shows, suggestions } from '../static/model.js';
+import { addToList, aisles, apply, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, readyChanges, recipePicks, scale, translateCategories, shows, suggestions, withoutPrices } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -206,7 +206,7 @@ test('without a price there, an item shows the cheapest elsewhere; kilograms and
   assert.equal(p.shown(d.items[0], d.products.find((x) => x.id === 'p2'), null), null);
 });
 
-test('the total adds what each item costs in the view, and for a VAT refund without VAT and what is missing', () => {
+test('the total adds what each item costs in the view, and for a VAT refund without VAT', () => {
   const d = shop();
   const p = prices(d, 'CHF');
   const all = groups(d, null).flatMap((g) => g.entries);
@@ -218,7 +218,6 @@ test('the total adds what each item costs in the view, and for a VAT refund with
   assert.equal(t.currency, 'EUR');
   assert.equal(t.total.toFixed(2), (2.35 * 3 + gurke + apples).toFixed(2));
   assert.equal(t.refund.withoutVAT.toFixed(2), ((2.35 / 1.07) * 3 + gurke + apples).toFixed(2));
-  assert.equal(t.refund.missing.toFixed(2), (50.01 - t.total).toFixed(2));
   assert.equal(p.total(all, null).refund, null);
 });
 
@@ -343,4 +342,32 @@ test('an entry marked ready takes what it put on the list off it, and only its s
 test("a default category shows in the member's language, one renamed as it is", () => {
   const data = { categories: [{ id: 'a', name: 'Vorrat' }, { id: 'b', name: 'Unser Vorrat' }, { id: 'c', name: 'Despensa' }] };
   assert.deepEqual(translateCategories(data, 'en').categories.map((c) => c.name), ['Pantry', 'Unser Vorrat', 'Pantry']);
+});
+
+test('a household or a store without prices shows none, and a store has the household\'s aisles and its own', () => {
+  const d = shop();
+  d.stores = d.stores.map((s) => (s.id === 'migros' ? { ...s, prices: false } : s));
+  const migrosView = d.stores.find((s) => s.id === 'migros');
+  const creme = d.products.find((x) => x.id === 'p3');
+  // Migros shows nothing, not even Coop's price, and its own prices are gone from the other views.
+  const some = withoutPrices(d, { prices: true });
+  assert.equal(prices(some, 'CHF').shown(d.items[0], creme, migrosView), null);
+  assert.equal(prices(some, 'CHF').total(groups(some, migrosView).flatMap((g) => g.entries), migrosView).total, 0);
+  assert.ok(some.prices.length > 0 && some.prices.every((x) => x.store_id !== 'migros'));
+  assert.equal(prices(some, 'CHF').shown(d.items[0], creme, null).from.id, 'coop');
+  assert.deepEqual(withoutPrices(d, { prices: false }).prices, []);
+  assert.equal(withoutPrices(shop(), { prices: true }).prices.length, shop().prices.length);
+
+  const categories = [fruit, { id: 'garden', name: 'Garten', store_id: 'coop' }];
+  assert.deepEqual(aisles(categories, coop).map((c) => c.id), ['fruit', 'garden']);
+  assert.deepEqual(aisles(categories, migros).map((c) => c.id), ['fruit']);
+  assert.deepEqual(aisles(categories).map((c) => c.id), ['fruit']);
+  // What is in Coop's own aisle shows at Coop and under "All", not at Migros, though it is sold anywhere.
+  const withSpade = { ...household(), stores: [coop, migros], categories: [...household().categories, categories[1]],
+    products: [{ id: 'spade', name: 'Spaten', category_id: 'garden', store_ids: [] }], items: [{ id: 'is', product_id: 'spade', checked_at: null }] };
+  const names = (store) => groups(withSpade, store).flatMap((g) => g.entries).map((e) => e.product.name);
+  assert.deepEqual([names(coop), names(migros), names(null)], [['Spaten'], [], ['Spaten']]);
+  // A store that goes leaves its aisle to the household.
+  const gone = apply({ ...household(), stores: [coop, migros], categories }, [{ entity: 'stores', entity_id: 'coop', delete: true }]);
+  assert.equal(gone.categories.find((c) => c.id === 'garden').store_id, null);
 });

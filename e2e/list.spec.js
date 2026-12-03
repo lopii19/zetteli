@@ -277,6 +277,30 @@ test('the accent is chosen per household and the appearance per device, and both
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'custom');
-  // The accent is the household's, so the tests after this one get yellow back.
+  // The accent is kept on the server, so the tests after this one get yellow back.
   await page.request.put('/api/households/1/accent', { data: { accent: 'yellow' } });
+});
+
+test('a store gets an aisle only it has, which the other stores do not show', async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole('link', { name: /^Ikea/ }).click();
+  await page.getByRole('button', { name: 'Gang hinzufügen, den nur Ikea hat' }).click();
+  await page.getByRole('textbox', { name: 'Gang hinzufügen, den nur Ikea hat' }).fill('Markthalle');
+  await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
+  await expect(page.locator('.order li').last()).toContainText('Markthalle');
+  await expect(page.locator('.order li').last()).toContainText('nur hier');
+  await page.goBack();
+  await page.getByRole('link', { name: /^Migros/ }).click();
+  await expect(page.getByRole('heading', { name: 'Gänge bei Migros' })).toBeVisible();
+  await expect(page.locator('.order')).not.toContainText('Markthalle');
+  // A new product is offered the aisle in its store's view only.
+  await page.goto('/#/');
+  for (const [store, n] of [['Ikea', 1], ['Migros', 0]]) {
+    await page.getByRole('button', { name: store, exact: true }).click();
+    await page.getByRole('button', { name: 'Hinzufügen' }).click();
+    await page.getByRole('searchbox').fill('Kerzenständer');
+    await expect(page.getByRole('group', { name: 'Kategorie' }).getByRole('button', { name: 'Haushalt' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Kategorie' }).getByRole('button', { name: 'Markthalle' })).toHaveCount(n);
+    await page.getByRole('button', { name: 'Fertig' }).click();
+  }
 });

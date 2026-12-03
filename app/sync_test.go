@@ -24,11 +24,13 @@ type pulled struct {
 		Name          string   `json:"name"`
 		Position      int      `json:"position"`
 		CategoryOrder []string `json:"category_order"`
+		Prices        bool     `json:"prices"`
 	} `json:"stores"`
 	Categories []struct {
-		ID       string `json:"id"`
-		Name     string `json:"name"`
-		Position int    `json:"position"`
+		ID       string  `json:"id"`
+		Name     string  `json:"name"`
+		Position int     `json:"position"`
+		StoreID  *string `json:"store_id"`
 	} `json:"categories"`
 	Products []struct {
 		ID         string   `json:"id"`
@@ -47,6 +49,14 @@ type pulled struct {
 		CheckedBy      *int64   `json:"checked_by"`
 		CheckedStoreID *string  `json:"checked_store_id"`
 	} `json:"items"`
+	PlanEntries []struct {
+		State   string `json:"state"`
+		AddedBy *int64 `json:"added_by"`
+	} `json:"plan_entries"`
+	Members []struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"members"`
 	Deleted []struct {
 		Entity string `json:"entity"`
 		ID     string `json:"id"`
@@ -296,6 +306,51 @@ func TestSync(t *testing.T) {
 	var n int
 	if err := a.db.QueryRow(context.Background(), "SELECT (SELECT count(*) FROM products) + (SELECT count(*) FROM list_items) + (SELECT count(*) FROM changes)").Scan(&n); err != nil || n != 0 {
 		t.Errorf("%d rows seen without a household (%v)", n, err)
+	}
+
+	// An idea remembers who added it, whatever the phone says and whoever plans it later; phones get the members' names.
+	idea := newUUID()
+	doras.send(set("plan_entries", idea, 11000, map[string]any{"text": "Curry", "state": "idea", "added_by": 0}))
+	bens.send(set("plan_entries", idea, 12000, map[string]any{"state": "planned"}))
+	all := bens.pull(-1)
+	var doraID int64
+	for _, m := range all.Members {
+		if m.Name == "Dora" {
+			doraID = m.ID
+		}
+	}
+	if e := all.PlanEntries; doraID == 0 || len(e) != 1 || e[0].State != "planned" || e[0].AddedBy == nil || *e[0].AddedBy != doraID {
+		t.Errorf("an idea of Dora's (%d) that Ben planned: %+v, members %+v", doraID, e, all.Members)
+	}
+
+	// A store can do without prices and have an aisle of its own, which stays as the household's when the store goes.
+	landi, garden := newUUID(), newUUID()
+	if r := bens.send(set("stores", landi, 13000, map[string]any{"name": "Landi", "position": 3, "category_order": []string{}, "prices": false}),
+		set("categories", garden, 13000, map[string]any{"name": "Garten", "position": 20, "store_id": landi})); len(r.Refused) != 0 {
+		t.Fatalf("a store without prices and its aisle refused: %+v", r)
+	}
+	withStore := bens.pull(-1).Seq
+	aisle := func(p pulled) *string {
+		for _, c := range p.Categories {
+			if c.ID == garden {
+				return c.StoreID
+			}
+		}
+		t.Fatalf("no aisle in %+v", p.Categories)
+		return nil
+	}
+	withAisle := doras.pull(-1)
+	if aisle(withAisle) == nil || *aisle(withAisle) != landi {
+		t.Errorf("the aisle of the store: %+v", withAisle.Categories)
+	}
+	for _, s := range withAisle.Stores {
+		if s.Prices != (s.ID != landi) {
+			t.Errorf("prices of %s: %v", s.Name, s.Prices)
+		}
+	}
+	bens.send(del("stores", landi, 14000))
+	if after := doras.pull(withStore); len(after.Categories) != 1 || aisle(after) != nil {
+		t.Errorf("the aisle of a store that is gone: %+v", after.Categories)
 	}
 }
 

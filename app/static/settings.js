@@ -1,6 +1,6 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
-import { categoryOrder, normalize } from './model.js';
+import { aisles, categoryOrder, normalize } from './model.js';
 import { api, APIError, ask, fail, h, icon, languages, money, nav, parseNumber, sortable, sure, t, tn, toast } from './ui.js';
 import { applyLook, change, chooseHousehold, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
@@ -37,7 +37,7 @@ const logout = () => h('form', { method: 'post', action: '/logout', onsubmit: fo
 const householdSub = (x) => [t(`role.${x.role}`), x.members && tn('households.members', x.members), x.currency].filter(Boolean).join(' · ');
 
 // overview leads to the user's own settings and to each part of the household's, with what it holds. The household's
-// card switches to another one and has its accent, which its admins choose for every member.
+// card switches to another one and has its accent, which each member chooses for themselves.
 function overview() {
   const row = (href, glyph, title, sub) => h('li', {}, h('a', { class: 'row', href },
     h('span', { class: 'glyph' }, icon(glyph, 18)),
@@ -61,7 +61,7 @@ function overview() {
           h('span', { class: 'glyph' }, icon('home', 24)),
           h('span', { class: 'lines' }, h('span', { class: 'name' }, state.household.name), h('span', { class: 'sub' }, householdSub(state.household))),
           h('button', { class: 'pill', onclick: householdsSheet }, t('households.switch'))),
-        state.household.role === 'admin' && swatches(t('field.accent'), state.household.accent, saveAccent, (colour) => {
+        swatches(t('field.accent'), state.household.accent, saveAccent, (colour) => {
           localStorage.setItem('accent', colour);
           dispatchEvent(new Event('themechange'));
         })),
@@ -72,12 +72,17 @@ function overview() {
         row('#/settings/products', 'list', t('products.title'), tn('products.count', state.data.products.length)),
         row('#/settings/recipes', 'book', t('recipes.title'),
           [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
-        row('#/receipts', 'receipt', t('receipts.title'), review > 0 ? `${t('receipts.to_review')}: ${review}` : t('receipts.import_hint')),
+        state.household.prices !== false && row('#/receipts', 'receipt', t('receipts.title'), review > 0 ? `${t('receipts.to_review')}: ${review}` : t('receipts.import_hint')),
         row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
-        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))));
+        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub'))),
+      state.household.role === 'admin' && [
+        h('div', { class: 'card rows' }, h('label', { class: 'row-field switch' }, h('span', {}, t('settings.prices')),
+          h('input', { type: 'checkbox', role: 'switch', checked: state.household.prices !== false, onchange: (e) => setHousehold(state.household, 'prices', e.target.checked) }))),
+        h('p', { class: 'hint' }, t('settings.prices_hint')),
+      ]));
 }
 
-// saveAccent keeps the colour the household's admin chose; the phone goes back to the old one if the server refuses.
+// saveAccent keeps the colour the member chose for the household; the phone goes back to the old one if the server refuses.
 async function saveAccent(accent) {
   try {
     await api('PUT', path('/accent'), { accent });
@@ -95,19 +100,32 @@ function categories(admin) {
   return h('section', { class: 'stack-l' },
     orderList(state.data.categories, admin, saveOrder,
       (c) => (admin ? h('button', { class: 'name link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'name' }, c.name)),
-      (c) => h('button', {
-        class: 'icon staple', 'aria-pressed': String(!!c.staple), disabled: !admin, 'aria-label': t('settings.staple_toggle', { name: c.name }),
-        onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
-      }, icon('home', 18))),
+      (c) => [
+        c.store_id && h('span', { class: 'tag' }, state.data.stores.find((s) => s.id === c.store_id)?.name),
+        h('button', {
+          class: 'icon staple', 'aria-pressed': String(!!c.staple), disabled: !admin, 'aria-label': t('settings.staple_toggle', { name: c.name }),
+          onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
+        }, icon('home', 18)),
+      ]),
     admin && h('button', {
       class: 'pill',
       onclick: async () => {
         const r = await ask({ title: t('settings.add_category'), ok: t('action.add') });
-        const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
-        if (r.action === 'ok' && r.value) change({ entity: 'categories', entity_id: crypto.randomUUID(), fields: { name: r.value, position } });
+        if (r.action === 'ok' && r.value) addCategory(r.value);
       },
     }, icon('plus', 18), t('settings.add_category')),
     h('p', { class: 'hint' }, t('settings.categories_hint')));
+}
+
+// addCategory makes a category of the household, or an aisle only store has, which goes last in the store's order.
+// ponytail: a name is the household's, so two stores cannot each have an aisle of one name; key categories by store and
+// name on the server if that is wanted.
+function addCategory(name, store = null) {
+  if (state.data.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) return toast(t('error.duplicate'), 'error');
+  const id = crypto.randomUUID();
+  const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
+  return change({ entity: 'categories', entity_id: id, fields: { name, position, store_id: store?.id ?? null } },
+    ...(store?.category_order.length ? [{ entity: 'stores', entity_id: store.id, fields: { category_order: [...store.category_order, id] } }] : []));
 }
 
 // orderList is an order of categories, dragged by the handle or moved with the arrows by an admin. name draws a
@@ -150,7 +168,8 @@ function products() {
 
 // storeList leads to each store's page, with whether it has aisles of its own, its currency and its VAT refund.
 function storeList(admin) {
-  const sub = (x) => [t(x.category_order.length ? 'settings.own_aisles' : 'settings.default_aisles'), x.currency, x.vat_refund && t('settings.vat_refund')]
+  const sub = (x) => [t(x.category_order.length ? 'settings.own_aisles' : 'settings.default_aisles'), x.currency, x.vat_refund && t('settings.vat_refund'),
+    x.prices === false && t('settings.no_prices')]
     .filter(Boolean).join(' · ');
   return [
     state.data.stores.length > 0 && h('ul', { class: 'card rows' }, state.data.stores.map((x) => h('li', {}, h('a', { class: 'row', href: `#/settings/stores/${x.id}` },
@@ -171,19 +190,30 @@ function storeList(admin) {
   ];
 }
 
-// storePage is a store's aisles, in the order its admins drag them to, and its currency and VAT refund.
+// storePage is a store's aisles, the household's and those only it has, in the order its admins drag them to, and
+// whether it has prices, with its currency and VAT refund.
 function storePage(store, admin) {
-  const byID = new Map(state.data.categories.map((c) => [c.id, c]));
-  const order = categoryOrder(state.data.categories, store).map((id) => byID.get(id));
+  const own = aisles(state.data.categories, store);
+  const byID = new Map(own.map((c) => [c.id, c]));
+  const order = categoryOrder(own, store).map((id) => byID.get(id));
   const saveOrder = (ids) => change({ entity: 'stores', entity_id: store.id, fields: { category_order: ids } });
   return [
     h('section', { class: 'stack-l' },
       h('div', { class: 'section-head' },
         h('h2', {}, t('settings.aisles', { store: store.name })),
         admin && h('span', { class: 'hint' }, t('settings.drag'))),
-      orderList(order, admin, saveOrder),
+      orderList(order, admin, saveOrder,
+        (c) => (admin && c.store_id ? h('button', { class: 'name link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'name' }, c.name)),
+        (c) => c.store_id && h('span', { class: 'tag' }, t('settings.only_here'))),
+      admin && h('button', {
+        class: 'pill',
+        onclick: async () => {
+          const r = await ask({ title: t('settings.add_aisle', { store: store.name }), ok: t('action.add') });
+          if (r.action === 'ok' && r.value) addCategory(r.value, store);
+        },
+      }, icon('plus', 18), t('settings.add_aisle', { store: store.name })),
       h('p', { class: 'hint' }, t('settings.aisles_hint'))),
-    admin && storeSettings(store),
+    admin && state.household.prices !== false && storeSettings(store),
     admin && h('div', { class: 'buttons' },
       h('button', {
         class: 'pill',
@@ -200,8 +230,8 @@ function storePage(store, admin) {
   ];
 }
 
-// storeSettings are a store's currency and VAT refund: a store abroad has its own currency, and where the VAT can be
-// claimed back, prices compare without it.
+// storeSettings are whether a store has prices, and its currency and VAT refund: a store abroad has its own currency,
+// and where the VAT can be claimed back, prices compare without it.
 function storeSettings(store) {
   const save = (fields) => change({ entity: 'stores', entity_id: store.id, fields });
   const household = state.household.currency;
@@ -212,9 +242,17 @@ function storeSettings(store) {
       h('input', { id, type: 'text', inputmode: 'decimal', class: 'amount', value: store[field] ?? '', placeholder: '–',
         onchange: (e) => save({ [field]: parseNumber(e.target.value) }) }),
       h('span', { class: 'suffix' }, suffix)));
+  const on = store.prices !== false;
+  const switchRow = h('label', { class: 'row-field switch' }, h('span', {}, t('settings.prices')),
+    h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => save({ prices: e.target.checked }) }));
+  if (!on) {
+    return h('section', {}, h('h2', {}, t('settings.prices')), h('div', { class: 'card rows' }, switchRow),
+      h('p', { class: 'hint' }, t('settings.store_prices_hint')));
+  }
   return h('section', {},
     h('h2', {}, t('settings.currency_vat')),
     h('div', { class: 'card rows' },
+      switchRow,
       h('div', { class: 'row-field' }, h('label', { for: 'currency' }, t('field.currency')),
         h('input', { id: 'currency', class: 'amount', maxlength: 3, autocapitalize: 'characters', value: store.currency ?? '', placeholder: household,
           onchange: (e) => {

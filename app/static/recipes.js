@@ -254,7 +254,7 @@ export function newRecipe(shown, text = '') {
   function planLink() {
     kept = true;
     leave();
-    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url: input.value.trim(), state: 'idea' } });
+    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url: input.value.trim(), state: 'idea', added_by: state.me?.id } });
   }
 
   async function addSite() {
@@ -287,23 +287,23 @@ export function newRecipe(shown, text = '') {
 }
 
 // folderChips put a recipe into one of the household's folders, or a new one; the chosen one tapped again takes it out.
+// While there is no folder, the button that makes one says so.
 export function folderChips(recipe) {
   const put = (id) => change({ entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });
-  return h('section', {},
-    h('h2', {}, t('recipes.folder')),
-    h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('recipes.folder') },
-      folders().map((f) => h('button', {
-        class: 'chip', 'aria-pressed': String(f.id === recipe.folder_id), onclick: () => put(f.id === recipe.folder_id ? null : f.id),
-      }, f.name)),
-      h('button', {
-        class: 'chip dashed', 'aria-label': t('recipes.new_folder'),
-        onclick: async () => {
-          const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
-          if (r.action !== 'ok' || !r.value) return;
-          const id = crypto.randomUUID();
-          change({ entity: 'folders', entity_id: id, fields: { name: r.value } }, { entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });
-        },
-      }, icon('plus', 18))));
+  const none = folders().length === 0;
+  return h('div', { class: 'chips wrap', role: 'group', 'aria-label': t('recipes.folder') },
+    folders().map((f) => h('button', {
+      class: 'chip', 'aria-pressed': String(f.id === recipe.folder_id), onclick: () => put(f.id === recipe.folder_id ? null : f.id),
+    }, f.name)),
+    h('button', {
+      class: none ? 'chip dashed wide' : 'chip dashed', 'aria-label': t('recipes.new_folder'),
+      onclick: async () => {
+        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+        if (r.action !== 'ok' || !r.value) return;
+        const id = crypto.randomUUID();
+        change({ entity: 'folders', entity_id: id, fields: { name: r.value } }, { entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });
+      },
+    }, icon('plus', 18), none && t('recipes.new_folder')));
 }
 
 // noteField is the household's note on a recipe, its own or a site's, or on a plan entry that is a link or free text.

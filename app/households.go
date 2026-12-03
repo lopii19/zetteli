@@ -30,6 +30,7 @@ type household struct {
 	Archived bool   `json:"archived"`
 	Accent   string `json:"accent"`
 	Members  int    `json:"members"`
+	Prices   bool   `json:"prices"`
 }
 
 // member is the user of a request under /api/households/{household}/, with their role there.
@@ -85,8 +86,8 @@ func requireAdmin(next func(http.ResponseWriter, *http.Request, *member)) http.H
 // only, who can bring it back.
 func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 	rows, _ := a.db.Query(allHouseholds(r.Context()), `
-		SELECT h.id, h.name, h.currency, h.time_zone, m.role, m.hidden, h.archived, h.accent,
-		       (SELECT count(*) FROM household_members WHERE household_id = h.id)
+		SELECT h.id, h.name, h.currency, h.time_zone, m.role, m.hidden, h.archived, coalesce(m.accent, h.accent),
+		       (SELECT count(*) FROM household_members WHERE household_id = h.id), h.prices
 		FROM households h JOIN household_members m ON m.household_id = h.id
 		WHERE m.user_id = $1 AND (NOT h.archived OR m.role = 'admin') ORDER BY h.name`, u.ID)
 	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[household])
@@ -95,6 +96,7 @@ func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
+		ID         int64       `json:"id"`
 		Name       string      `json:"name"`
 		Language   string      `json:"language"`
 		Admin      bool        `json:"admin"`
@@ -102,7 +104,7 @@ func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 		LeftHanded bool        `json:"left_handed"`
 		AccountURL string      `json:"account_url"`
 		Households []household `json:"households"`
-	}{u.Name, u.Language, u.Admin, a.local(), u.LeftHanded, a.accountURL, households})
+	}{u.ID, u.Name, u.Language, u.Admin, a.local(), u.LeftHanded, a.accountURL, households})
 }
 
 // updateMe remembers, on every device, the language a user picked, or forgets it to follow the browser again, and
@@ -198,8 +200,9 @@ func (a *app) archiveHousehold(w http.ResponseWriter, r *http.Request, m *member
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// setAccent changes the colour the app shows the household in, to every member. The database refuses what is neither
-// one of the app's accents nor a colour as "#rrggbb".
+// setAccent changes the colour the app shows the household in to the member who asks: the others keep theirs, or the
+// one the household was created with. The database refuses what is neither one of the app's accents nor a colour as
+// "#rrggbb".
 func (a *app) setAccent(w http.ResponseWriter, r *http.Request, m *member) {
 	var in struct {
 		Accent string `json:"accent"`
@@ -208,12 +211,27 @@ func (a *app) setAccent(w http.ResponseWriter, r *http.Request, m *member) {
 		writeError(w, http.StatusBadRequest, "error.invalid")
 		return
 	}
-	_, err := a.db.Exec(r.Context(), "UPDATE households SET accent = $1 WHERE id = current_household()", in.Accent)
+	_, err := a.db.Exec(r.Context(), "UPDATE household_members SET accent = $2 WHERE user_id = $1", m.ID, in.Accent)
 	if key, ok := inputError(err); ok {
 		writeError(w, http.StatusUnprocessableEntity, key)
 		return
 	}
 	if err != nil {
+		serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setPrices says whether the household follows prices: without them, phones show no price and no cost.
+func (a *app) setPrices(w http.ResponseWriter, r *http.Request, m *member) {
+	var in struct {
+		Prices bool `json:"prices"`
+	}
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	if _, err := a.db.Exec(r.Context(), "UPDATE households SET prices = $1 WHERE id = current_household()", in.Prices); err != nil {
 		serverError(w, err)
 		return
 	}

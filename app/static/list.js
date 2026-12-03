@@ -39,12 +39,9 @@ export function listScreen(arg, kept) {
       h('p', { class: 'total' },
         h('span', {}, t('list.total'), h('span', { class: 'sub' }, ` · ${tn('list.open', visible.length - checked.length)}`)),
         sum.total > 0 && h('span', {}, money(sum.total, sum.currency))),
-      sum.refund && [
-        h('p', { class: 'count' }, h('span', {}, t('list.without_vat')), h('span', {}, money(sum.refund.withoutVAT, sum.currency))),
-        h('p', { class: 'vat-note' }, sum.refund.missing > 0
-          ? t('list.vat_missing', { missing: money(sum.refund.missing, sum.currency), minimum: money(view.vat_minimum ?? 0, sum.currency) })
-          : t('list.vat_ok')),
-      ]),
+      sum.refund && h('p', { class: 'count' },
+        h('span', {}, view.vat_minimum > 0 ? t('list.without_vat_above', { minimum: money(view.vat_minimum, sum.currency) }) : t('list.without_vat')),
+        h('span', {}, money(sum.refund.withoutVAT, sum.currency)))),
     // While the trip's sheet shows there is no bar: the bar has grown into the sheet.
     h('div', { class: 'bottombar' }, trip ? null : checked.length > 0
       ? h('div', { class: 'trip' },
@@ -233,6 +230,8 @@ function done(view, taken, pricing) {
   const changes = doneShopping(state.data, view, state.household.currency);
   const next = {
     store: view?.name,
+    // Without prices a receipt has nothing to bring.
+    priced: state.household.prices !== false && view?.prices !== false,
     taken: taken.map((e) => ({ ...e, shown: pricing.shown(e.item, e.product, view) })),
     ready: changes.filter((c) => c.entity === 'plan_entries').map((c) => {
       const entry = state.data.plan_entries.find((e) => e.id === c.entity_id);
@@ -328,7 +327,7 @@ function tripSheet() {
       render();
     },
   });
-  const open = trip.taken.filter((e) => !e.shown).map((e) => e.product.name);
+  const open = trip.priced ? trip.taken.filter((e) => !e.shown).map((e) => e.product.name) : [];
   return [
     h('div', { class: 'backdrop', onclick: () => trip.reading || (trip.changes.length ? leave() : close()) }),
     h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title },
@@ -346,8 +345,8 @@ function tripSheet() {
           open.length > 0 && h('label', { class: 'row dashed', for: 'trip-receipt' },
             h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: open.join(', ') })))),
           h('div', { class: 'buttons' },
-            h('button', { class: 'button', onclick: close }, t('trip.finish')),
-            h('label', { class: 'button primary', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
+            h('button', { class: trip.priced ? 'button' : 'button primary', onclick: close }, t('trip.finish')),
+            trip.priced && h('label', { class: 'button primary', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
         ],
       input),
   ];

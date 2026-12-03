@@ -1,10 +1,10 @@
 // Adding to the list, from a sheet over it: type a product, with an amount and a note if need be, and pick it
 // or create it.
 
-import { addToList, isChecked, isStaple, quantity, quickAdd, suggestions } from './model.js';
+import { addToList, aisles, isChecked, isStaple, quantity, quickAdd, suggestions } from './model.js';
 import { formatAmount, h, icon, motion, parseNumber, t, toast } from './ui.js';
 import { unitSelect } from './item.js';
-import { change, render, state } from './state.js';
+import { change, render, state, store } from './state.js';
 
 // sink lets the sheet that adds go down with the keyboard, which goes as the field loses its focus, and then calls done.
 export function sink(done) {
@@ -127,7 +127,7 @@ export function composer(kept) {
       q && !parsed.product && [
         h('p', { class: 'new-label' }, icon('plus', 16), t('add.new', { name: text })),
         h('div', { class: 'chips', role: 'group', 'aria-label': t('field.category') },
-          state.data.categories.map((c) => h('button', { class: 'chip', onclick: () => create(c) }, c.name)))],
+          aisles(state.data.categories, store()).map((c) => h('button', { class: 'chip', onclick: () => create(c) }, c.name)))],
       h('form', {
         id: 'add-form',
         onsubmit: (e) => {

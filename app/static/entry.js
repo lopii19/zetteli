@@ -114,6 +114,7 @@ function page(recipe, entry, back, backTitle, edit) {
           onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
         })
         : h('h1', {}, name)),
+    edit && folderChips(recipe),
     // The plan's state moves on its own: the ingredients on the list plan it, the last of them bought makes it ready.
     entry && h('div', { class: 'card rows plan-card' },
       h('div', { class: 'plan-head' },
@@ -142,7 +143,6 @@ function page(recipe, entry, back, backTitle, edit) {
       h('div', { class: 'tiles four' }, ['kcal', 'carbs', 'protein', 'fat'].filter((k) => nutrition[k] != null).map((k) => h('div', { class: 'tile' },
         h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`), h('span', { class: 'sub' }, t(`entry.${k}`))))),
       h('p', { class: 'hint' }, t('entry.per_portion'))],
-    edit && folderChips(recipe),
     recipe && h('section', {},
       h('h2', {}, t('entry.ingredients')),
       h('ul', { class: 'card rows ingredients' },

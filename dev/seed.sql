@@ -87,6 +87,7 @@ FROM (VALUES
     (NULL, 'https://www.example.com/smash-burger', NULL, 'idea', NULL, NULL, 0, 2),
     (NULL, NULL, 'Das Curry aus dem Thai-Restaurant', 'idea', NULL, NULL, 0, 1)
 ) AS v(recipe, url, text, state, days, portions, added, age);
+UPDATE plan_entries e SET added_by = (SELECT id FROM users WHERE name = CASE WHEN e.text IS NULL THEN 'Anna' ELSE 'Ben' END) WHERE e.state = 'idea';
 UPDATE list_items i SET plan = jsonb_build_array(jsonb_build_object('entry_id', e.id, 'amount', i.amount, 'unit', i.unit))
 FROM products p, plan_entries e JOIN recipes r ON r.id = e.recipe_id
 WHERE p.id = i.product_id AND r.name = 'Flammkuchen' AND p.name IN ('Crème fraîche', 'Zwiebeln rot', 'Schnittlauch', 'Mozzarella');

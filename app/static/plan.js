@@ -50,14 +50,14 @@ export const tone = (recipe) => recipe && String([...recipe.name].reduce((a, c) 
 
 // planRecipe puts a recipe into the plan as an idea.
 export function planRecipe(recipe) {
-  change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { recipe_id: recipe.id, state: 'idea', portions: recipe.portions } });
+  change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { recipe_id: recipe.id, state: 'idea', portions: recipe.portions, added_by: state.me?.id } });
 }
 
 // planAgain puts what was cooked into the plan again: its recipe, or its name as a note when the recipe is gone.
 function planAgain(cooked) {
   const recipe = state.data.recipes.find((r) => r.id === cooked.recipe_id);
   if (recipe) planRecipe(recipe);
-  else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text: cooked.name, state: 'idea' } });
+  else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text: cooked.name, state: 'idea', added_by: state.me?.id } });
   toast(t('plan.planned_again', { name: cooked.name }));
 }
 
@@ -159,7 +159,7 @@ function addSheet(kept) {
       return newRecipe(null, text);
     }
     set('');
-    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea' } });
+    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text, state: 'idea', added_by: state.me?.id } });
     return toast(t('add.added', { name: text }));
   };
   const mark = () => h('span', { class: 'done-mark', role: 'img', 'aria-label': t('recipes.planned') }, icon('check', 20));
@@ -300,6 +300,16 @@ export function thumb(entry, recipe, size = 26) {
   return h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon(recipe ? 'fork' : entry.url ? 'link' : 'note', size), photo(recipe));
 }
 
+// addedBy is who put an idea into the plan, as their initial in one of four colours on the corner of its picture. A
+// household of one has nobody to tell apart.
+function addedBy(entry) {
+  const { members } = state.data;
+  const i = entry.state === 'idea' && members.length > 1 ? members.findIndex((m) => m.id === entry.added_by) : -1;
+  if (i < 0) return null;
+  const { name } = members[i];
+  return h('span', { class: 'by', 'data-who': i % 4, role: 'img', 'aria-label': t('plan.added_by', { name }) }, name.slice(0, 1).toUpperCase());
+}
+
 // ideaSub is the line under an idea: how long its recipe takes, what it costs and where it is from, or what it is.
 const ideaSub = (entry, recipe) => (recipe
   ? [recipe.minutes && t('plan.minutes', { n: recipe.minutes }), perPortion(cost(entry, recipe)), recipe.book].filter(Boolean).join(' · ')
@@ -327,9 +337,11 @@ export function when(entry, name) {
 
 function row(entry, recipe) {
   const meta = [];
-  if (recipe && entry.portions) meta.push(recipe.yield?.replace(/\d+([.,]\d+)?/, String(entry.portions)) ?? String(entry.portions));
+  // An idea says what helps to choose it, what it costs; one planned says for how many it is.
+  const idea = entry.state === 'idea';
+  if (recipe && entry.portions && !idea) meta.push(recipe.yield?.replace(/\d+([.,]\d+)?/, String(entry.portions)) ?? String(entry.portions));
   if (recipe?.minutes) meta.push(t('plan.minutes', { n: recipe.minutes }));
-  const portion = perPortion(cost(entry, recipe));
+  const portion = idea && perPortion(cost(entry, recipe));
   if (portion) meta.push(portion);
   if (!recipe && entry.url) meta.push(t('plan.link'));
   if (!recipe && !entry.url) meta.push(t('plan.note'));
@@ -342,8 +354,8 @@ function row(entry, recipe) {
     entry.state !== 'idea' && when(entry, entryName(entry, recipe)),
     link
       ? h('a', { class: 'thumb', href: link, target: '_blank', rel: 'noopener', 'aria-label': `${t('plan.open')}: ${entryName(entry, recipe)}` },
-        thumb(entry, recipe, 22), h('span', { class: 'out' }, icon('external', 12)))
-      : h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
+        thumb(entry, recipe, 22), h('span', { class: 'out' }, icon('external', 12)), addedBy(entry))
+      : h('span', { class: 'thumb' }, thumb(entry, recipe, 22), addedBy(entry)),
     h('a', { class: 'lines', href: `#/entry/${entry.id}` },
       h('span', { class: 'name' }, entryName(entry, recipe)),
       h('span', { class: 'sub' }, meta.join(' · ')),

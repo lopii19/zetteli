@@ -4,6 +4,19 @@ import { item, sent, signIn } from './helpers.js';
 test.beforeEach(({ page }) => signIn(page, 'anna'));
 test.afterEach(({ page }) => sent(page));
 
+test('an idea shows who added it, also one just added', async ({ page }) => {
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await expect(page.locator('.entry', { hasText: 'Coq au Vin' }).getByRole('img', { name: 'Von Anna hinzugefügt' })).toHaveText('A');
+  await expect(page.locator('.entry', { hasText: 'Thai-Restaurant' }).getByRole('img', { name: 'Von Ben hinzugefügt' })).toHaveText('B');
+  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).getByRole('img')).toHaveCount(0);
+  // An idea does not say for how many it is: that is decided when it is planned.
+  await expect(page.locator('.entry', { hasText: 'Coq au Vin' }).locator('.sub')).toHaveText('120 Min · Annas Rezepte');
+  await page.getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('searchbox').fill('Fondue');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.entry', { hasText: 'Fondue' }).getByRole('img', { name: 'Von Anna hinzugefügt' })).toBeVisible();
+});
+
 test('a planned recipe goes on the list, turns ready once bought, and is cooked into the history', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
   await page.getByRole('link', { name: /^Paella/ }).click();
@@ -420,9 +433,10 @@ test("a site's recipe is edited in place, its lines too", async ({ page }) => {
   await expect(page.locator('.screen.entry .ingredients li', { hasText: 'Basilikum' })).toContainText('20 g');
 });
 
-test('a recipe shows what it costs per portion, on the plan and on its page', async ({ page }) => {
+test('a recipe shows what it costs per portion on its page, and on the plan only as an idea', async ({ page }) => {
   await page.getByRole('link', { name: 'Plan', exact: true }).click();
-  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.sub')).toContainText(/ca\. .+\/Portion/);
+  // The plan says for how many a planned recipe is, not what it costs.
+  await expect(page.locator('.entry', { hasText: 'Flammkuchen' }).locator('.sub')).toHaveText('4 Flammkuchen · 45 Min');
   await page.getByRole('link', { name: /^Flammkuchen/ }).click();
   await expect(page.locator('.facts')).toContainText(/Kosten pro Portion\s*ca\. /);
   await expect(page.locator('.ingredients .tag', { hasText: 'kein Preis' }).first()).toBeVisible();

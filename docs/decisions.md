@@ -110,7 +110,7 @@ German, English and Portuguese, all UI text through translation keys from the st
 
 ## Look
 
-Dark, after Grocery: black background, cards in dark grey, yellow accent, large title with the current store's name, categories as small uppercase headers, a round yellow add button at the bottom left. A light theme follows the system setting. The accent belongs to the household: its admins choose one of four or a colour of their own, every member sees it, and the app takes the colour of the household that is open, so two households are told apart at a glance. Light or dark is kept per device; the hand goes with the user.
+Dark, after Grocery: black background, cards in dark grey, yellow accent, large title with the current store's name, categories as small uppercase headers, a round yellow add button at the bottom left. A light theme follows the system setting. The accent belongs to the household: one of four or a colour of its own is chosen when it is created, every member who joins sees it, each member can change it for themselves, and the app takes the colour of the household that is open, so two households are told apart at a glance. Light or dark is kept per device; the hand goes with the user.
 
 ## Stack
 
