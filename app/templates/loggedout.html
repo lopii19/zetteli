@@ -1,3 +1,10 @@
 {{define "content"}}
-<p>{{t .Lang "loggedout.message"}} <a href="/login">{{t .Lang "nav.login"}}</a></p>
+<div class="screen door">
+  <div class="brand">
+    <img src="/static/icon.svg" alt="" width="64" height="64">
+    <h1 class="small">{{t .Lang "loggedout.message"}}</h1>
+  </div>
+  {{with .Provider}}<div class="card rows"><div class="row-field"><span>{{t $.Lang "login.via"}}</span><span class="value">{{.}}</span></div></div>{{end}}
+  <a class="button primary" href="/login">{{t .Lang "nav.login"}}</a>
+</div>
 {{end}}

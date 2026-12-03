@@ -1,14 +1,18 @@
 {{define "content"}}
-{{if .Setup}}
-<h1>{{t .Lang "login.setup"}}</h1>
-<p>{{t .Lang "login.setup_hint"}}</p>
-{{else}}
-<h1>{{t .Lang "nav.login"}}</h1>
-{{end}}
-<form class="stack" method="post" action="/login">
-  <label>{{t .Lang "field.name"}} <input name="name" value="{{.Name}}" required autocomplete="username" autofocus></label>
-  <label>{{t .Lang "field.password"}} <input type="password" name="password" required{{if .Setup}} minlength="{{.MinPassword}}" autocomplete="new-password"{{else}} autocomplete="current-password"{{end}}></label>
-  {{if .Setup}}<label>{{t .Lang "field.setup_code"}} <input name="code" required autocomplete="off"></label>{{end}}
-  <button class="primary">{{if .Setup}}{{t .Lang "action.add"}}{{else}}{{t .Lang "nav.login"}}{{end}}</button>
-</form>
+<div class="screen door">
+  <div class="brand">
+    <img src="/static/icon.svg" alt="" width="64" height="64">
+    <h1 class="small">{{if .Setup}}{{t .Lang "login.setup"}}{{else}}{{t .Lang "login.title"}}{{end}}</h1>
+    {{if .Setup}}<p class="hint">{{t .Lang "login.setup_hint"}}</p>{{end}}
+  </div>
+  {{with .Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
+  <form class="fields" method="post" action="/login">
+    <div class="card rows">
+      <div class="row-field"><label for="name">{{t .Lang "field.name"}}</label><input id="name" name="name" value="{{.Name}}" required autocomplete="username" autofocus></div>
+      <div class="row-field"><label for="password">{{t .Lang "field.password"}}</label><input id="password" type="password" name="password" required{{if .Setup}} minlength="{{.MinPassword}}" autocomplete="new-password"{{else}} autocomplete="current-password"{{end}}></div>
+      {{if .Setup}}<div class="row-field"><label for="code">{{t .Lang "field.setup_code"}}</label><input id="code" name="code" required autocomplete="off"></div>{{end}}
+    </div>
+    <button class="button primary">{{if .Setup}}{{t .Lang "action.add"}}{{else}}{{t .Lang "nav.login"}}{{end}}</button>
+  </form>
+</div>
 {{end}}

@@ -64,7 +64,9 @@ function overview() {
         swatches(t('field.accent'), state.household.accent, saveAccent, (colour) => {
           localStorage.setItem('accent', colour);
           dispatchEvent(new Event('themechange'));
-        })),
+        }),
+        state.household.role === 'admin' && h('label', { class: 'row-field switch' }, h('span', {}, t('settings.prices')),
+          h('input', { type: 'checkbox', role: 'switch', checked: state.household.prices !== false, onchange: (e) => setHousehold(state.household, 'prices', e.target.checked) }))),
       h('ul', { class: 'card rows' },
         row('#/settings/stores', 'store', t('settings.stores_aisles'), tn('settings.store_count', state.data.stores.length)),
         row('#/settings/categories', 'grid', t('settings.categories'),
@@ -74,12 +76,7 @@ function overview() {
           [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
         state.household.prices !== false && row('#/receipts', 'receipt', t('receipts.title'), review > 0 ? `${t('receipts.to_review')}: ${review}` : t('receipts.import_hint')),
         row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
-        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub'))),
-      state.household.role === 'admin' && [
-        h('div', { class: 'card rows' }, h('label', { class: 'row-field switch' }, h('span', {}, t('settings.prices')),
-          h('input', { type: 'checkbox', role: 'switch', checked: state.household.prices !== false, onchange: (e) => setHousehold(state.household, 'prices', e.target.checked) }))),
-        h('p', { class: 'hint' }, t('settings.prices_hint')),
-      ]));
+        state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))));
 }
 
 // saveAccent keeps the colour the member chose for the household; the phone goes back to the old one if the server refuses.

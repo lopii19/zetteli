@@ -113,7 +113,13 @@ func (a *app) routes() http.Handler {
 	// A proxy in front of the app whose own session ended sends the form's POST through its sign-in and back as a GET:
 	// whoever arrives that way has just signed in, and gets the app.
 	mux.HandleFunc("GET /logout", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/", http.StatusSeeOther) })
-	mux.HandleFunc("GET /logged-out", func(w http.ResponseWriter, r *http.Request) { a.render(w, r, "loggedout", map[string]any{}) })
+	mux.HandleFunc("GET /logged-out", func(w http.ResponseWriter, r *http.Request) {
+		data := map[string]any{}
+		if a.oidc != nil {
+			data["Provider"] = a.oidc.host
+		}
+		a.render(w, r, "loggedout", data)
+	})
 	mux.HandleFunc("GET /password", a.requireUser(a.passwordPage))
 	mux.HandleFunc("POST /password", a.requireUser(a.changePassword))
 	mux.HandleFunc("GET /instance", a.requireInstanceAdmin(a.instance))

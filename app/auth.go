@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +43,8 @@ type oidcLogin struct {
 	verifier *oidc.IDTokenVerifier
 	// Where the provider ends its own session, if it says so.
 	endSession string
+	// The provider's host, which the page for the signed out names.
+	host string
 }
 
 func newOIDCLogin(ctx context.Context, issuer, clientID, clientSecret, redirectURL string) (*oidcLogin, error) {
@@ -55,8 +58,10 @@ func newOIDCLogin(ctx context.Context, issuer, clientID, clientSecret, redirectU
 	if err := p.Claims(&discovery); err != nil {
 		return nil, err
 	}
+	host, _ := url.Parse(issuer)
 	return &oidcLogin{
 		endSession: discovery.EndSession,
+		host:       host.Host,
 		config: oauth2.Config{
 			ClientID:     clientID,
 			ClientSecret: clientSecret,
