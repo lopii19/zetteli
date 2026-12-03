@@ -385,3 +385,16 @@ test('a day of the week plans an idea on it', async ({ page }) => {
   await expect(page.locator('section', { hasText: 'Diese Woche' }).locator('.entry', { hasText: 'Kartoffelgratin' }).locator('.when'))
     .toContainText(String(d.getDate()));
 });
+
+test('the arrows beside the plan\'s title show another week, and Heute comes back to this one', async ({ page }) => {
+  await page.goto('/#/plan');
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) + 14);
+  await expect(page.getByRole('button', { name: 'Heute' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Nächste Woche' }).click();
+  await page.getByRole('button', { name: 'Nächste Woche' }).click();
+  await expect(page.locator('.week li').first().locator('.dom')).toHaveText(String(monday.getDate()));
+  await expect(page.locator('.week li.today')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Heute' }).click();
+  await expect(page.locator('.week li.today')).toHaveCount(1);
+});

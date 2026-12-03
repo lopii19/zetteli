@@ -51,12 +51,16 @@ export function cook(entry) {
     { entity: 'plan_entries', entity_id: entry.id, delete: true });
 }
 
-// The screen keeps what is typed into its field, and the day whose sheet is open.
+// The screen keeps what is typed into its field, the day whose sheet is open, and how many weeks ahead it shows.
 export function planScreen(arg, kept) {
   const recipes = new Map(state.data.recipes.map((r) => [r.id, r]));
   const entries = [...state.data.plan_entries].sort((a, b) => (a.date ?? '9999').localeCompare(b.date ?? '9999') || a.created_at?.localeCompare(b.created_at ?? '') || 0);
-  const week = weekOf(today());
-  const end = week.at(-1);
+  const end = weekOf(today()).at(-1);
+  const week = weekOf(today(), kept.week ?? 0);
+  const toWeek = (n) => {
+    kept.week = n;
+    render();
+  };
   const sections = [
     ['plan.ready', entries.filter((e) => e.state === 'ready')],
     ['plan.this_week', entries.filter((e) => e.state === 'planned' && (!e.date || e.date <= end))],
@@ -93,8 +97,13 @@ export function planScreen(arg, kept) {
 
   return h('div', { class: 'screen plan' },
     nav('plan', state.household),
-    h('h1', {}, t('plan.title')),
-    h('ol', { class: 'week', 'aria-label': t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
+    h('div', { class: 'topbar' },
+      h('h1', {}, t('plan.title')),
+      h('div', { class: 'pager' },
+        h('button', { 'aria-label': t('plan.prev_week'), onclick: () => toWeek((kept.week ?? 0) - 1) }, icon('back', 20)),
+        h('button', { class: 'now', disabled: !kept.week, onclick: () => toWeek(0) }, t('plan.today')),
+        h('button', { 'aria-label': t('plan.next_week'), onclick: () => toWeek((kept.week ?? 0) + 1) }, icon('chevron', 20)))),
+    h('ol', { class: 'week', 'aria-label': kept.week ? `${longDay(week[0])} – ${longDay(week[6])}` : t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : null, 'aria-current': d === today() ? 'date' : null },
       h('button', { 'aria-label': longDay(d), onclick: () => { kept.day = d; render(); } },
         dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') }))))),
     sections.map(([title, list]) => h('section', {},
@@ -190,10 +199,10 @@ function byRecipe() {
   ];
 }
 
-// weekOf is the days from Monday to Sunday of the week of an ISO date.
-function weekOf(iso) {
+// weekOf is the days from Monday to Sunday of the week of an ISO date, or of the week so many weeks after it.
+function weekOf(iso, weeks = 0) {
   const d = new Date(`${iso}T12:00:00`);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + 7 * weeks);
   return Array.from({ length: 7 }, () => {
     const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     d.setDate(d.getDate() + 1);

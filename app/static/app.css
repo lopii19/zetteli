@@ -210,7 +210,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :root[data-hand="left"] .trip { flex-direction: row-reverse; padding: 6px 8px 6px 6px; }
 /* The same holds on every screen: the menu, a sheet's Done and what a row or a bar offers to tap come to the left
    edge, while text keeps its order. Going back stays on the left, where it is on an iPhone. */
-:root[data-hand="left"] :is(.topbar:has(nav.tabs), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .overlay .buttons) { flex-direction: row-reverse; }
+:root[data-hand="left"] :is(.topbar:has(nav.tabs), .topbar:has(.pager), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .overlay .buttons) { flex-direction: row-reverse; }
 :root[data-hand="left"] :is(.pick .pill, .entry .actions, .price-line .round, .toast .undo) { order: -1; }
 :root[data-hand="left"] .sheet-head { text-align: end; }
 :root[data-hand="left"] .composer .sheet-head .link { margin: 0 auto 0 0; }
@@ -672,6 +672,11 @@ a.thumb { position: relative; }
 .week .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
 .week .today .dow { color: var(--accent-ink); }
 .week .dom { font-size: 18px; font-weight: 700; }
+/* The week's arrows stand beside the title, with the way back to this week between them. */
+.pager { flex: none; display: flex; align-items: center; height: 44px; border-radius: 22px; background: var(--card); }
+.pager button { min-width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+.pager .now { padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--accent-ink); }
+.pager .now:disabled { color: var(--muted); opacity: 1; }
 .week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .screen.plan { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 .composer h2 { margin: 4px 0 -2px; font-size: 12px; }
