@@ -87,6 +87,12 @@ func (a *app) login(w http.ResponseWriter, r *http.Request) {
 		a.renderLogin(w, r, "", 0)
 		return
 	}
+	// The page first, so that nobody lands on the provider's sign-in without seeing what it is for; its button comes
+	// back with ?go.
+	if !r.URL.Query().Has("go") {
+		a.render(w, r, "loggedout", map[string]any{"Provider": a.oidc.host})
+		return
+	}
 	state, verifier, nonce := rand.Text(), oauth2.GenerateVerifier(), rand.Text()
 	http.SetCookie(w, &http.Cookie{
 		Name: oidcCookie, Value: state + "." + verifier + "." + nonce, Path: "/auth/callback",
