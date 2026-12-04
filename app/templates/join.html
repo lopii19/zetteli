@@ -22,10 +22,9 @@
   {{with $.Guests}}
   <form class="again" method="post">
     <h2>{{t $.Lang "join.again"}}</h2>
-    <div class="guests">{{range .}}<button class="pill" name="name" value="{{.Name}}">{{.Name}}</button>{{end}}</div>
+    <div class="guests">{{range $g := .}}<button class="pill" name="name" value="{{.Name}}"><span class="avatar who" {{with .Colour}}{{if eq (slice . 0 1) "#"}}style="--swatch: {{.}}"{{else}}data-swatch="{{.}}"{{end}}{{else}}data-who="{{$g.Who}}"{{end}} aria-hidden="true">{{initial .Name}}</span>{{.Name}}</button>{{end}}</div>
   </form>
   {{end}}
-  <p class="hint">{{t $.Lang "join.have_account"}} <a href="/join/{{$.Token}}/login">{{t $.Lang "nav.login"}}</a></p>
   {{end}}
   {{else}}
   <div class="brand">

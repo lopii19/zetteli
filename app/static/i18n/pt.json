@@ -502,6 +502,8 @@
   "error.guest": "Como convidado não é possível.",
   "stays.title": "Convidados",
   "stays.invite": "Convidar pessoas",
+  "stays.invite_first": "Convidar pessoas para uma estadia",
+  "stays.empty_hint": "Os convidados entram com um link e não precisam de conta. Podem fazer o que um membro faz, até ao último dia que escolheres.",
   "stays.name": "Para quê",
   "stays.last_day": "Último dia",
   "stays.invite_hint": "Recebes um link para o grupo todo. Quem o abre escreve o nome e fica como convidado do agregado até ao último dia, sem conta. Os convidados podem o mesmo que os membros.",
@@ -523,7 +525,8 @@
   "join.full": "Esta estadia não aceita mais convidados.",
   "join.ended": "Este link já não abre nenhum agregado.",
   "join.ended_hint": "A estadia acabou ou foi terminada. Pede um link novo.",
-  "stays.guest_until": "Convidado até {day}",
-  "join.hint_account": "Entras com a tua conta e és membro até ao último dia.",
-  "join.have_account": "Tens conta?"
+  "stays.guest_days_left": "Convidado · faltam {n} dias",
+  "stays.guest_days_left_one": "Convidado · falta {n} dia",
+  "stays.guest_last_day": "Convidado · último dia",
+  "join.hint_account": "Entras com a tua conta e és membro até ao último dia."
 }

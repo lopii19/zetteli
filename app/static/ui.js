@@ -304,9 +304,17 @@ export function nav(current, household) {
         tab('recipes', '#/recipes', t('recipes.title'), 'book'),
         tab('plan', '#/plan', t('plan.title'), 'calendar'),
         tab('list', '#/', t('list.title'), 'list'))),
-    // Who is in the household by a stay reads its last day here, on every screen.
-    h('a', { class: 'household-name', href: '#/households' }, household.name, household.until && ` · ${t('stays.guest_until', { day: day(household.until) })}`),
+    // Who is in the household by a stay reads how long it has left here, on every screen.
+    h('a', { class: 'household-name', href: '#/households' }, household.name, household.until && guestTag(household.until)),
   ];
+}
+
+// guestTag is how many days a guest's stay has after today, or, on its last day, that it is the last.
+function guestTag(until) {
+  const left = Math.round((new Date(until.slice(0, 10)) - new Date(today())) / 864e5);
+  return left > 0
+    ? h('span', { class: 'tag accent' }, tn('stays.guest_days_left', left))
+    : h('span', { class: 'tag last' }, t('stays.guest_last_day'));
 }
 
 // day is a date as the plan shows it, "Fr 4. Dez.".

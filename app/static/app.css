@@ -567,8 +567,12 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 /* A stay's link beside the button that copies it, and the guests a stay's link offers to come back as. */
 .link-field { display: flex; align-items: center; gap: 8px; }
 .link-field input { flex: 1; min-width: 0; text-overflow: ellipsis; }
-.door .guests { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.door .again { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+/* The button that removes a guest ends where a member's chevron does. */
+.stay .row > .icon:last-child { margin: 0 -14px; }
+.door .guests { display: flex; flex-wrap: wrap; gap: 8px; }
+.door .guests .pill { padding: 0 18px 0 6px; gap: 10px; color: var(--text); font-weight: 500; }
+.door .guests .avatar { width: 32px; height: 32px; font-size: 14px; }
+.door .again { display: flex; flex-direction: column; gap: 10px; }
 .sheet .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .sheet .field .swatches { justify-content: space-between; padding: 4px; }
 .sheet .field .swatch { width: 44px; height: 44px; }
@@ -991,7 +995,7 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 
 /* The household the screen is of, right above its title. */
 /* The household and the title below it sit in the same place on every screen, whatever its gap. */
-.household-name { margin: calc(20px - var(--gap)) 0 calc(2px - var(--gap)); align-self: flex-start; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
+.household-name { margin: calc(20px - var(--gap)) 0 calc(2px - var(--gap)); align-self: flex-start; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 
 .entry .actions:empty { display: none; }
 .entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
@@ -1004,6 +1008,9 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .tag.accent { background: color-mix(in srgb, var(--accent) 22%, var(--card)); color: var(--accent-ink); }
+.household-name .tag { letter-spacing: 0; text-transform: none; }
+.tag.last { background: color-mix(in srgb, #ff9f0a 22%, var(--card)); color: #ff9f0a; }
+:root[data-theme="light"] .tag.last { color: #b35c00; }
 .tag.off { background: none; border: 1px solid var(--strong-line); color: var(--muted); }
 .dimmed { opacity: 0.5; }
 .segmented a { height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none; }

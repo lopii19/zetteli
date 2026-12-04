@@ -34,8 +34,6 @@ type user struct {
 const (
 	sessionCookie = "session"
 	oidcCookie    = "oidc"
-	// The token of the stay that whoever is signing in wants to join with their login.
-	joinCookie = "join"
 	// Long, because an expired session in the supermarket means no sync until someone signs in again. The groups are
 	// only read at sign-in, so someone removed from ration-users keeps access this long unless a household admin
 	// removes them first.
@@ -145,17 +143,7 @@ func (a *app) callback(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	a.landing(w, r)
-}
-
-// landing is where a sign-in leads: the app, or the stay whose link sent the user to sign in.
-func (a *app) landing(w http.ResponseWriter, r *http.Request) {
-	target := "/"
-	if c, err := r.Cookie(joinCookie); err == nil {
-		http.SetCookie(w, &http.Cookie{Name: joinCookie, Path: "/", MaxAge: -1})
-		target = "/join/" + url.PathEscape(c.Value)
-	}
-	http.Redirect(w, r, target, http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // signIn creates or updates a user that single sign-on vouches for, and starts a session. Whether they are the

@@ -502,6 +502,8 @@
   "error.guest": "Als Gast geht das nicht.",
   "stays.title": "Gäste",
   "stays.invite": "Gäste einladen",
+  "stays.invite_first": "Gäste für einen Aufenthalt einladen",
+  "stays.empty_hint": "Gäste kommen mit einem Link dazu und brauchen kein Konto. Sie können, was ein Mitglied kann, bis zum letzten Tag, den du wählst.",
   "stays.name": "Wofür",
   "stays.last_day": "Letzter Tag",
   "stays.invite_hint": "Du bekommst einen Link für die ganze Gruppe. Wer ihn öffnet, gibt seinen Namen ein und ist bis zum letzten Tag Gast im Haushalt, ohne Konto. Gäste können, was Mitglieder können.",
@@ -523,7 +525,8 @@
   "join.full": "Dieser Aufenthalt nimmt keine weiteren Gäste auf.",
   "join.ended": "Dieser Link öffnet keinen Haushalt mehr.",
   "join.ended_hint": "Der Aufenthalt ist vorbei oder wurde beendet. Frag nach einem neuen Link.",
-  "stays.guest_until": "Gast bis {day}",
-  "join.hint_account": "Du trittst mit deinem Konto bei und bist bis zum letzten Tag Mitglied.",
-  "join.have_account": "Hast du ein Konto?"
+  "stays.guest_days_left": "Gast · noch {n} Tage",
+  "stays.guest_days_left_one": "Gast · noch {n} Tag",
+  "stays.guest_last_day": "Gast · letzter Tag",
+  "join.hint_account": "Du trittst mit deinem Konto bei und bist bis zum letzten Tag Mitglied."
 }

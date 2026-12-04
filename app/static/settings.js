@@ -372,8 +372,11 @@ function membersSection(admin) {
       : [h('p', { class: 'hint' }, t('members.ask_admins', { names: admins.map((m) => m.name).join(', ') })),
         // A guest's stay ends by itself.
         !state.me.guest && h('button', { class: 'pill danger', onclick: leave }, t('members.leave'))],
+    admin && stays.length === 0 && [h('h2', {}, t('stays.title')),
+      h('button', { class: 'row dashed', onclick: inviteSheet }, icon('plus', 20), h('span', { class: 'name' }, t('stays.invite_first'))),
+      h('p', { class: 'hint' }, t('stays.empty_hint'))],
     admin
-      ? [stays.map(staySection), h('button', { class: 'row dashed', onclick: inviteSheet }, icon('plus', 20), h('span', { class: 'name' }, t('stays.invite')))]
+      ? stays.length > 0 && [stays.map(staySection), h('button', { class: 'row dashed', onclick: inviteSheet }, icon('plus', 20), h('span', { class: 'name' }, t('stays.invite')))]
       : guests.length > 0 && [h('h2', {}, t('stays.title')), h('ul', { class: 'card rows' }, guests.map((m) => h('li', {}, h('div', { class: 'row' }, row(m)))))]);
 }
 
@@ -385,13 +388,13 @@ function staySection(s) {
     h('h2', {}, `${s.name} · ${t('stays.until', { day: day(s.last_day) })}`),
     guests.length > 0
       ? h('ul', { class: 'card rows' }, guests.map((m) => h('li', {}, h('div', { class: 'row' },
-        avatar(m), h('span', { class: 'lines' }, h('span', { class: 'name' }, m.name)),
+        avatar(m), h('span', { class: 'lines' }, h('span', { class: 'name' }, m.name)), h('span', { class: 'meta' }, t('role.guest')),
         h('button', {
           class: 'icon danger', 'aria-label': `${t('members.remove')}: ${m.name}`,
           onclick: async () => {
             if (await sure({ title: `${t('members.remove')}: ${m.name}`, ok: t('members.remove') })) changeStays(() => api('DELETE', path(`/members/${m.id}`)));
           },
-        }, icon('close', 20))))))
+        }, icon('close', 16))))))
       : h('p', { class: 'hint' }, t('stays.none')),
     h('div', { class: 'buttons' },
       h('button', { class: 'pill', onclick: () => linkSheet(s) }, t('stays.show_link')),

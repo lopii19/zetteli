@@ -119,7 +119,6 @@ func (a *app) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /join/{token}", a.joinPage)
 	mux.HandleFunc("POST /join/{token}", a.join)
-	mux.HandleFunc("GET /join/{token}/login", a.joinLogin)
 	mux.HandleFunc("GET /password", a.requireUser(a.passwordPage))
 	mux.HandleFunc("POST /password", a.requireUser(a.changePassword))
 	mux.HandleFunc("GET /instance", a.requireInstanceAdmin(a.instance))

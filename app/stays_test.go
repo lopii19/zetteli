@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -88,24 +87,14 @@ func TestGuestsJoinAStay(t *testing.T) {
 		t.Errorf("the instance lists a guest:\n%s", users.body)
 	}
 
-	// The link shows the stay's guests. Mara comes back on another phone as the same guest, however she writes her name.
-	expect(t, request(t, h, "GET", link, nil), http.StatusOK, `<button class="pill" name="name" value="Mara">Mara</button>`)
+	// The link shows the stay's guests, each in the colour the app shows them in: Mara is third of the household's
+	// members. She comes back on another phone as the same guest, however she writes her name.
+	expect(t, request(t, h, "GET", link, nil), http.StatusOK, `<button class="pill" name="name" value="Mara"><span class="avatar who" data-who="2" aria-hidden="true">M</span>Mara</button>`)
 	expect(t, request(t, h, "GET", "/api/me", nil, join(link, "mara")), http.StatusOK, fmt.Sprintf(`{"id":%d,"name":"Mara"`, maraID))
 
-	// Carla has a login. The link sends her to sign in and back, and she joins as herself: a member until the stay
-	// goes, whom nobody makes an admin.
+	// Carla has a login and opens the link signed in: she joins as herself, a member until the stay goes, whom nobody
+	// makes an admin.
 	carla := loginAs(t, a, "Carla", false)
-	expect(t, request(t, h, "GET", link, nil), http.StatusOK, fmt.Sprintf(`<a href="%s/login">`, link))
-	detour := request(t, h, "GET", link+"/login", nil)
-	if expect(t, detour, http.StatusSeeOther, ""); detour.Header.Get("Location") != "/login" {
-		t.Errorf("the detour leads to %q", detour.Header.Get("Location"))
-	}
-	rec := httptest.NewRecorder()
-	back := httptest.NewRequest("GET", "/auth/callback", nil)
-	back.AddCookie(cookieNamed(detour, joinCookie))
-	if a.landing(rec, back); rec.Header().Get("Location") != link {
-		t.Errorf("signing in lands on %q, want the stay's link", rec.Header().Get("Location"))
-	}
 	expect(t, request(t, h, "GET", link, nil, carla), http.StatusOK, `<span class="value">Carla</span>`)
 	expect(t, request(t, h, "GET", "/api/me", nil, carla), http.StatusOK, `"households":[]`)
 	expect(t, request(t, h, "POST", link, nil, carla), http.StatusSeeOther, "")

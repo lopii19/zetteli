@@ -502,6 +502,8 @@
   "error.guest": "Guests cannot do this.",
   "stays.title": "Guests",
   "stays.invite": "Invite guests",
+  "stays.invite_first": "Invite guests for a stay",
+  "stays.empty_hint": "Guests join with a link and need no account. They can do what a member can, until the last day you pick.",
   "stays.name": "What for",
   "stays.last_day": "Last day",
   "stays.invite_hint": "You get one link for the whole group. Whoever opens it types their name and is a guest of the household until the last day, without an account. Guests can do what members can.",
@@ -523,7 +525,8 @@
   "join.full": "This stay takes no more guests.",
   "join.ended": "This link no longer opens a household.",
   "join.ended_hint": "The stay is over or was ended. Ask for a new link.",
-  "stays.guest_until": "Guest until {day}",
-  "join.hint_account": "You join with your account and are a member until the last day.",
-  "join.have_account": "Have an account?"
+  "stays.guest_days_left": "Guest · {n} days left",
+  "stays.guest_days_left_one": "Guest · {n} day left",
+  "stays.guest_last_day": "Guest · last day",
+  "join.hint_account": "You join with your account and are a member until the last day."
 }

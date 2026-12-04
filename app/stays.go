@@ -132,14 +132,6 @@ func (a *app) invited(r *http.Request) (*invitation, *user, error) {
 	return inv, u, err
 }
 
-// joinLogin sends whoever has a login to sign in, and remembers the stay for landing to come back to.
-func (a *app) joinLogin(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name: joinCookie, Value: r.PathValue("token"), Path: "/", MaxAge: 600, HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
-	})
-	http.Redirect(w, r, "/login", http.StatusSeeOther)
-}
-
 // renderJoin shows the page of a stay's link, with the guests it has, for one of them to come back as; or, without a
 // stay, that the link opens none. To a user signed in with a login it offers to join as themselves.
 func (a *app) renderJoin(w http.ResponseWriter, r *http.Request, inv *invitation, u *user, errKey string) {
@@ -154,11 +146,17 @@ func (a *app) renderJoin(w http.ResponseWriter, r *http.Request, inv *invitation
 		w.WriteHeader(http.StatusUnprocessableEntity)
 	}
 	if inv != nil {
+		// A guest's colour is the one they chose, or one of four by their place among the household's members, as the app
+		// shows them.
 		type guest struct {
-			ID   int64
-			Name string
+			Name   string
+			Colour string
+			Who    int
 		}
-		rows, _ := a.db.Query(r.Context(), "SELECT id, name FROM users WHERE stay_id = $1 ORDER BY name", inv.ID)
+		rows, _ := a.db.Query(allHouseholds(r.Context()), `SELECT name, colour, who FROM (
+			SELECT u.name, u.stay_id, coalesce(u.colour, '') AS colour, (row_number() OVER (ORDER BY u.id) - 1) % 4 AS who
+			FROM household_members m JOIN users u ON u.id = m.user_id WHERE m.household_id = $1) g
+			WHERE stay_id = $2 ORDER BY name`, inv.HouseholdID, inv.ID)
 		guests, err := pgx.CollectRows(rows, pgx.RowToStructByPos[guest])
 		if err != nil {
 			serverError(w, err)
