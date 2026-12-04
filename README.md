@@ -121,7 +121,7 @@ The server is Go with `net/http` and Postgres through `pgx`. The UI is plain Jav
 
 - [docs/decisions.md](docs/decisions.md): what we decided and why
 - [docs/domain-model.md](docs/domain-model.md): households, products, prices, the list and the recipe plan
-- [docs/roadmap.md](docs/roadmap.md): what is planned next
+- [docs/ideas.md](docs/ideas.md): ideas for what could come next
 
 ## Contributing
 
