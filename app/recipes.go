@@ -38,7 +38,7 @@ var (
 )
 
 // mayFetch says whether the server may connect to the address: never to link-local ones, such as a cloud's metadata;
-// to loopback, private and shared ones only if RATION_FETCH_PRIVATE allows them, for a recipe site in the same home
+// to loopback, private and shared ones only if ZETTELI_FETCH_PRIVATE allows them, for a recipe site in the same home
 // network.
 func (a *app) mayFetch(host string) bool {
 	ip, err := netip.ParseAddr(host)
@@ -82,7 +82,7 @@ func (a *app) fetch(ctx context.Context, u string) ([]byte, error) {
 	if err != nil {
 		return nil, errNoMatch
 	}
-	req.Header.Set("User-Agent", "ration")
+	req.Header.Set("User-Agent", "zetteli")
 	resp, err := a.fetchClient().Do(req)
 	if errors.Is(err, errFetchForbidden) {
 		return nil, errFetchForbidden
@@ -106,7 +106,7 @@ func webURL(s string) (*url.URL, error) {
 	return u, nil
 }
 
-// recipe is what Ration keeps of a page's schema.org Recipe.
+// recipe is what Zetteli keeps of a page's schema.org Recipe.
 type recipe struct {
 	Name, Description, Yield, Image, Language string
 	Portions                                  *float64
@@ -152,7 +152,7 @@ func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
 }
 
 var (
-	tiktokData = regexp.MustCompile(`(?is)<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>`)
+	tiktokData = regexp.MustCompile(`(?is)<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDZETTELI__"[^>]*>(.*?)</script>`)
 	hashtag    = regexp.MustCompile(`#[\pL\pN_]+`)
 	// ponytail: the headings of captions in English and German; add a language when its captions come.
 	captionHeading = regexp.MustCompile(`(?i)(?:^|\s)(zutaten|ingredients|zubereitung|anleitung|instructions|directions|method|steps|nährwerte|nutrition|macros)\b(:?)`)
@@ -819,7 +819,7 @@ func (a *app) deleteSourceRow(ctx context.Context, id string) error {
 	})
 }
 
-// recipeImage serves a recipe's photo from its site, so that pages load images from Ration alone. Only the usual
+// recipeImage serves a recipe's photo from its site, so that pages load images from Zetteli alone. Only the usual
 // photo formats pass: an SVG could carry script.
 func (a *app) recipeImage(w http.ResponseWriter, r *http.Request, m *member) {
 	var image *string

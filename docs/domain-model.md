@@ -1,6 +1,6 @@
 # Domain model
 
-What Ration stores and the rules that connect it. The decisions behind it are in [decisions.md](decisions.md).
+What Zetteli stores and the rules that connect it. The decisions behind it are in [decisions.md](decisions.md).
 
 ## Entities
 

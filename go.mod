@@ -1,4 +1,4 @@
-module github.com/lopii19/ration
+module github.com/lopii19/zetteli
 
 go 1.27.4
 

@@ -51,14 +51,14 @@ func run(ctx context.Context) error {
 	if err := migrate(ctx, db); err != nil {
 		return err
 	}
-	if seed := os.Getenv("RATION_DEV_SEED"); seed != "" {
+	if seed := os.Getenv("ZETTELI_DEV_SEED"); seed != "" {
 		if err := devSeed(ctx, db, seed); err != nil {
 			return err
 		}
 	}
 
-	baseURL := os.Getenv("RATION_URL")
-	a := &app{db: db, secure: strings.HasPrefix(baseURL, "https://"), frankfurterURL: frankfurterURL, fetchPrivate: os.Getenv("RATION_FETCH_PRIVATE") != ""}
+	baseURL := os.Getenv("ZETTELI_URL")
+	a := &app{db: db, secure: strings.HasPrefix(baseURL, "https://"), frankfurterURL: frankfurterURL, fetchPrivate: os.Getenv("ZETTELI_FETCH_PRIVATE") != ""}
 	if issuer := os.Getenv("OIDC_ISSUER"); issuer != "" {
 		a.oidc, err = newOIDCLogin(ctx, issuer, os.Getenv("OIDC_CLIENT_ID"), os.Getenv("OIDC_CLIENT_SECRET"), baseURL+"/auth/callback")
 		if err != nil {
@@ -66,8 +66,8 @@ func run(ctx context.Context) error {
 		}
 		a.accountURL = os.Getenv("OIDC_ACCOUNT_URL")
 	}
-	if u := os.Getenv("RATION_LLM_URL"); u != "" {
-		a.llm = &llm{url: u, key: os.Getenv("RATION_LLM_KEY"), model: os.Getenv("RATION_LLM_MODEL")}
+	if u := os.Getenv("ZETTELI_LLM_URL"); u != "" {
+		a.llm = &llm{url: u, key: os.Getenv("ZETTELI_LLM_KEY"), model: os.Getenv("ZETTELI_LLM_MODEL")}
 	}
 	if err := a.newSetupCode(ctx); err != nil {
 		return err
@@ -76,12 +76,12 @@ func run(ctx context.Context) error {
 	go a.cleanupEvery(ctx, 5*time.Minute)
 	go a.listen(ctx)
 	// The development seed's stores need no rates from the network.
-	if os.Getenv("RATION_NO_FETCH") == "" {
+	if os.Getenv("ZETTELI_NO_FETCH") == "" {
 		go a.fetchRatesEvery(ctx)
 		go a.refreshRecipesEvery(ctx)
 	}
 
-	addr := cmp.Or(os.Getenv("RATION_ADDR"), ":8080")
+	addr := cmp.Or(os.Getenv("ZETTELI_ADDR"), ":8080")
 	srv := &http.Server{Addr: addr, Handler: a.routes(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
 	go func() {

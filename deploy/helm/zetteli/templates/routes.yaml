@@ -4,7 +4,7 @@ kind: Ingress
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
   {{- with .Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
@@ -37,7 +37,7 @@ kind: HTTPRoute
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
   {{- with .Values.httpRoute.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}

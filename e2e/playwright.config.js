@@ -19,10 +19,10 @@ export default defineConfig({
     url: `http://localhost:${port}/healthz`,
     timeout: 120_000,
     env: {
-      RATION_ADDR: `:${port}`,
-      RATION_DEV_SEED: 'dev/seed.sql',
-      RATION_NO_FETCH: '1',
-      DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgres://ration_app:ration@localhost:5433/ration_e2e',
+      ZETTELI_ADDR: `:${port}`,
+      ZETTELI_DEV_SEED: 'dev/seed.sql',
+      ZETTELI_NO_FETCH: '1',
+      DATABASE_URL: process.env.E2E_DATABASE_URL ?? 'postgres://zetteli_app:zetteli@localhost:5433/zetteli_e2e',
     },
   },
 });

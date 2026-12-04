@@ -200,7 +200,7 @@ func TestRecipes(t *testing.T) {
 		t.Fatalf("refused: %+v", r)
 	}
 
-	// A recipe's photo comes through Ration, as long as it is one.
+	// A recipe's photo comes through Zetteli, as long as it is one.
 	image := func(id string) response {
 		t.Helper()
 		return requestJSON(t, h, "GET", fmt.Sprintf("/api/households/%d/recipes/%s/image", muster, id), "", anna)
@@ -344,7 +344,7 @@ func TestRecipes(t *testing.T) {
 }
 
 // A recipe is fetched from wherever a member says, so the server refuses addresses inside its own network: link-local
-// addresses such as cloud metadata always, loopback and private ones unless RATION_FETCH_PRIVATE allows them.
+// addresses such as cloud metadata always, loopback and private ones unless ZETTELI_FETCH_PRIVATE allows them.
 func TestRecipeFetchStaysOutside(t *testing.T) {
 	a := newTestApp(t)
 	h := a.routes()
@@ -498,7 +498,7 @@ func TestParseRecipeTikTok(t *testing.T) {
 	page := func(caption string) []byte {
 		data, _ := json.Marshal(map[string]any{"__DEFAULT_SCOPE__": map[string]any{"webapp.video-detail": map[string]any{"itemInfo": map[string]any{
 			"itemStruct": map[string]any{"desc": caption, "author": map[string]any{"uniqueId": "koch"}, "video": map[string]any{"cover": "https://img.example/cover.jpg"}}}}}})
-		return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">` + string(data) + `</script></html>`)
+		return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDZETTELI__" type="application/json">` + string(data) + `</script></html>`)
 	}
 	base, _ := url.Parse("https://www.tiktok.com/@koch/video/1")
 
@@ -524,7 +524,7 @@ func TestParseRecipeTikTok(t *testing.T) {
 	if r, _ = parseRecipe(page("#pie"), base); r.Name != "TikTok @koch" {
 		t.Errorf("%+v", r)
 	}
-	if _, err := parseRecipe([]byte(`<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{}</script>`), base); err != errNoRecipe {
+	if _, err := parseRecipe([]byte(`<script id="__UNIVERSAL_DATA_FOR_REHYDZETTELI__">{}</script>`), base); err != errNoRecipe {
 		t.Error(err)
 	}
 }

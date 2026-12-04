@@ -77,9 +77,9 @@ func TestAccessFromGroups(t *testing.T) {
 	}{
 		{nil, false, false},
 		{[]string{"family"}, false, false},
-		{[]string{"ration-users"}, false, true},
-		{[]string{"ration-admins", "ration-users"}, true, true},
-		{[]string{"ration-admins"}, true, true},
+		{[]string{"zetteli-users"}, false, true},
+		{[]string{"zetteli-admins", "zetteli-users"}, true, true},
+		{[]string{"zetteli-admins"}, true, true},
 	}
 	for _, tt := range tests {
 		admin, ok := accessFromGroups(tt.groups)
@@ -93,7 +93,7 @@ func TestOIDCLogin(t *testing.T) {
 	idp := newFakeIDP(t)
 	a := newTestApp(t)
 	var err error
-	if a.oidc, err = newOIDCLogin(context.Background(), idp.URL, "ration", "secret", "http://app/auth/callback"); err != nil {
+	if a.oidc, err = newOIDCLogin(context.Background(), idp.URL, "zetteli", "secret", "http://app/auth/callback"); err != nil {
 		t.Fatal(err)
 	}
 	h := a.routes()
@@ -116,7 +116,7 @@ func TestOIDCLogin(t *testing.T) {
 
 	t.Run("member signs in", func(t *testing.T) {
 		q, c := start()
-		idp.claims = map[string]any{"sub": "u1", "name": "David", "nonce": q.Get("nonce"), "groups": []string{"ration-users"}}
+		idp.claims = map[string]any{"sub": "u1", "name": "David", "nonce": q.Get("nonce"), "groups": []string{"zetteli-users"}}
 		resp := request(t, h, "GET", "/auth/callback?code=x&state="+q.Get("state"), nil, c)
 		session := cookieNamed(resp, sessionCookie)
 		if resp.StatusCode != http.StatusSeeOther || session == nil {
@@ -144,7 +144,7 @@ func TestOIDCLogin(t *testing.T) {
 	// A provider without the profile scope sends no name; the login is then known by its email rather than by nothing.
 	t.Run("email stands in for a missing name", func(t *testing.T) {
 		q, c := start()
-		idp.claims = map[string]any{"sub": "u3", "email": "user@example.com", "nonce": q.Get("nonce"), "groups": []string{"ration-users"}}
+		idp.claims = map[string]any{"sub": "u3", "email": "user@example.com", "nonce": q.Get("nonce"), "groups": []string{"zetteli-users"}}
 		if resp := request(t, h, "GET", "/auth/callback?code=x&state="+q.Get("state"), nil, c); resp.StatusCode != http.StatusSeeOther {
 			t.Fatalf("callback: %d %s", resp.StatusCode, resp.body)
 		}
@@ -163,13 +163,13 @@ func TestOIDCLogin(t *testing.T) {
 
 	t.Run("wrong nonce is rejected", func(t *testing.T) {
 		q, c := start()
-		idp.claims = map[string]any{"sub": "u1", "name": "David", "nonce": "replayed", "groups": []string{"ration-users"}}
+		idp.claims = map[string]any{"sub": "u1", "name": "David", "nonce": "replayed", "groups": []string{"zetteli-users"}}
 		if resp := request(t, h, "GET", "/auth/callback?code=x&state="+q.Get("state"), nil, c); resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("status %d", resp.StatusCode)
 		}
 	})
 
-	t.Run("user outside ration is refused", func(t *testing.T) {
+	t.Run("user outside zetteli is refused", func(t *testing.T) {
 		q, c := start()
 		idp.claims = map[string]any{"sub": "u2", "name": "Eve", "nonce": q.Get("nonce"), "groups": []string{"family"}}
 		if resp := request(t, h, "GET", "/auth/callback?code=x&state="+q.Get("state"), nil, c); resp.StatusCode != http.StatusForbidden {
@@ -219,7 +219,7 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 			http.Error(w, "missing PKCE verifier", http.StatusBadRequest)
 			return
 		}
-		claims := map[string]any{"iss": idp.URL, "aud": "ration", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix()}
+		claims := map[string]any{"iss": idp.URL, "aud": "zetteli", "exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Unix()}
 		for k, v := range idp.claims {
 			claims[k] = v
 		}

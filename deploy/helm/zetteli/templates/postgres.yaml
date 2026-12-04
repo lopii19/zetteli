@@ -4,7 +4,7 @@ kind: Cluster
 metadata:
   name: {{ .Release.Name }}-db
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
 spec:
   instances: {{ .Values.postgres.instances }}
   {{- if gt (int .Values.postgres.instances) 1 }}

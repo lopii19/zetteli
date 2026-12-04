@@ -3,23 +3,23 @@ kind: Deployment
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicas }}
   selector:
     matchLabels:
-      {{- include "ration.selectorLabels" . | nindent 6 }}
+      {{- include "zetteli.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "ration.selectorLabels" . | nindent 8 }}
+        {{- include "zetteli.selectorLabels" . | nindent 8 }}
       {{- with .Values.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
       automountServiceAccountToken: false
-      # A Service named ration would otherwise put RATION_* variables into the app's environment.
+      # A Service named zetteli would otherwise put ZETTELI_* variables into the app's environment.
       enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
@@ -42,7 +42,7 @@ spec:
         {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       containers:
-        - name: ration
+        - name: zetteli
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}{{ with .Values.image.digest }}@{{ . }}{{ end }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
@@ -61,7 +61,7 @@ spec:
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "ration.dbSecret" . }}
+                  name: {{ include "zetteli.dbSecret" . }}
                   key: password
             {{- end }}
             {{- range $name, $value := .Values.env }}

@@ -19,21 +19,21 @@ import (
 
 var testDB *pgxpool.Pool
 
-// TestMain recreates the database ration_test on the server in TEST_DATABASE_URL (default: the compose.yaml
+// TestMain recreates the database zetteli_test on the server in TEST_DATABASE_URL (default: the compose.yaml
 // database) and migrates it twice, so a migration that is not recorded correctly fails every run.
 func TestMain(m *testing.M) {
 	ctx := context.Background()
-	adminURL := cmp.Or(os.Getenv("TEST_DATABASE_URL"), "postgres://ration:ration@localhost:5433/postgres?sslmode=disable")
+	adminURL := cmp.Or(os.Getenv("TEST_DATABASE_URL"), "postgres://zetteli:zetteli@localhost:5433/postgres?sslmode=disable")
 	admin, err := pgx.Connect(ctx, adminURL)
 	if err != nil {
 		panic(err)
 	}
 	// The app connects as a plain role that owns its database: row-level security does not bind a superuser.
 	for _, sql := range []string{
-		"DROP DATABASE IF EXISTS ration_test WITH (FORCE)",
-		"DROP ROLE IF EXISTS ration_test",
-		"CREATE ROLE ration_test LOGIN PASSWORD 'ration'",
-		"CREATE DATABASE ration_test OWNER ration_test",
+		"DROP DATABASE IF EXISTS zetteli_test WITH (FORCE)",
+		"DROP ROLE IF EXISTS zetteli_test",
+		"CREATE ROLE zetteli_test LOGIN PASSWORD 'zetteli'",
+		"CREATE DATABASE zetteli_test OWNER zetteli_test",
 	} {
 		if _, err := admin.Exec(ctx, sql); err != nil {
 			panic(err)
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 	host, port := admin.Config().Host, admin.Config().Port
 	admin.Close(ctx)
 
-	if testDB, err = newDB(ctx, fmt.Sprintf("postgres://ration_test:ration@%s:%d/ration_test?sslmode=disable", host, port)); err != nil {
+	if testDB, err = newDB(ctx, fmt.Sprintf("postgres://zetteli_test:zetteli@%s:%d/zetteli_test?sslmode=disable", host, port)); err != nil {
 		panic(err)
 	}
 	for range 2 {

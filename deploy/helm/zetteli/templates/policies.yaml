@@ -4,12 +4,12 @@ kind: PodDisruptionBudget
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
 spec:
   minAvailable: 1
   selector:
     matchLabels:
-      {{- include "ration.selectorLabels" . | nindent 6 }}
+      {{- include "zetteli.selectorLabels" . | nindent 6 }}
 {{- end }}
 {{- if .Values.networkPolicy.enabled }}
 ---
@@ -18,11 +18,11 @@ kind: NetworkPolicy
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      {{- include "ration.selectorLabels" . | nindent 6 }}
+      {{- include "zetteli.selectorLabels" . | nindent 6 }}
   policyTypes: [Ingress, Egress]
   ingress:
     - ports:
@@ -39,8 +39,8 @@ spec:
           protocol: TCP
     - ports:
         - port: 5432
-    # The OpenID Connect provider, the exchange rates and the recipe sites. Ration itself refuses private and
-    # link-local addresses for recipes unless RATION_FETCH_PRIVATE is set.
+    # The OpenID Connect provider, the exchange rates and the recipe sites. Zetteli itself refuses private and
+    # link-local addresses for recipes unless ZETTELI_FETCH_PRIVATE is set.
     - ports:
         - port: 443
         - port: 80
