@@ -425,6 +425,8 @@
   "receipts.prices_one": "1 Preis",
   "receipts.apply": "Preise übernehmen",
   "receipts.apply_open": "Preise übernehmen · {n} offen",
+  "receipts.quantity": "Menge",
+  "receipts.delete": "Beleg löschen",
   "error.not_a_receipt": "Das ist kein Beleg von Migros, Coop oder Kaufland.",
   "action.undo": "Rückgängig",
   "undo.removed": "{name} entfernt",

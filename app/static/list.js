@@ -6,7 +6,7 @@ import { addToList, doneShopping, groups, isChecked, prices } from './model.js';
 import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 import { thumb } from './plan.js';
-import { importReceipts, receiptChanges, setReceiptLine } from './receipts.js';
+import { importReceipts, lineUnit, receiptChanges, setReceiptLine } from './receipts.js';
 import { productPicker } from './picker.js';
 
 export function listScreen(arg, kept) {
@@ -426,7 +426,7 @@ function receiptSheet(r, title, leave) {
     onclick: () => { trip.check = { line: i }; render(); },
   });
   // changed tells whether a counted line's price for one differs from the price the list showed.
-  const changed = ({ shown, line: { l } }) => shown && !l.weighed && l.quantity > 0 && Math.abs(shown.price - l.total / l.quantity) >= 0.005;
+  const changed = ({ shown, line: { l } }) => shown && lineUnit(l) === 'pc' && l.quantity > 0 && Math.abs(shown.price - l.total / l.quantity) >= 0.005;
   const found = mine.filter((m) => m.line);
   return dialog(
     h('div', { class: 'sheet-head' }, h('h2', {}, title), h('span', { class: 'read' }, icon('check', 16), t('trip.read'))),

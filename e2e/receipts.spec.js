@@ -58,3 +58,25 @@ test('a receipt added when the trip ends is confirmed in the sheet, and what it 
   await expect(page.locator('.toast')).toHaveText('3 Preise bei Migros gespeichert');
   await expect(page.locator('.items li', { hasText: 'Mozzarella' })).not.toHaveClass(/checked/);
 });
+
+test('a done receipt is edited, its prices saved again, and deleted', async ({ page }) => {
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('link', { name: /^Belege/ }).click();
+  const done = page.locator('section', { hasText: 'Erledigt' }).getByRole('link');
+  const before = await done.count();
+  await done.first().click();
+
+  // How much was bought, in another unit: the receipt is to review again, and its price is for that.
+  const line = page.locator('.receipt-line', { hasText: 'Vine tomatoes' });
+  await line.getByRole('button').first().click();
+  await line.getByRole('textbox', { name: 'Menge' }).fill('0,5');
+  await line.getByLabel('Einheit der Packung').selectOption('kg');
+  await expect(line).toContainText('0,5 kg');
+  await page.getByRole('button', { name: 'Preise übernehmen' }).click();
+  await expect(page.locator('.toast')).toHaveText('3 Preise bei Migros gespeichert');
+
+  await done.first().click();
+  await page.getByRole('button', { name: 'Beleg löschen' }).click();
+  await expect(page.locator('.toast')).toContainText('Migros gelöscht');
+  await expect(done).toHaveCount(before - 1);
+});

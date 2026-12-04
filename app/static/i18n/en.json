@@ -425,6 +425,8 @@
   "receipts.prices_one": "1 price",
   "receipts.apply": "Save prices",
   "receipts.apply_open": "Apply prices · {n} open",
+  "receipts.quantity": "Quantity",
+  "receipts.delete": "Delete receipt",
   "error.not_a_receipt": "This is no receipt from Migros, Coop or Kaufland.",
   "action.undo": "Undo",
   "undo.removed": "{name} removed",

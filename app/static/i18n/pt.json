@@ -425,6 +425,8 @@
   "receipts.prices_one": "1 preço",
   "receipts.apply": "Guardar preços",
   "receipts.apply_open": "Aplicar preços · {n} por rever",
+  "receipts.quantity": "Quantidade",
+  "receipts.delete": "Eliminar talão",
   "error.not_a_receipt": "Isto não é um talão da Migros, Coop ou Kaufland.",
   "action.undo": "Anular",
   "undo.removed": "{name} removido",
