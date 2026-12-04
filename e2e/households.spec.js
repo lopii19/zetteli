@@ -72,3 +72,39 @@ test('an admin changes a role in a member\'s sheet, a name no login has is refus
   await page.goto('/#/settings/members');
   await expect(page.locator('.avatar[data-swatch="purple"]')).toHaveText('A');
 });
+
+test('an admin invites guests for a stay, a guest joins by its link without a login, and the admin ends the stay', async ({ page, browser }) => {
+  await signIn(page, 'anna');
+  await page.goto('/#/settings/members');
+  const sheet = page.locator('dialog.sheet');
+  await page.getByRole('button', { name: 'Gäste einladen' }).click();
+  await sheet.getByLabel('Wofür').fill('Skiwoche');
+  await sheet.getByRole('button', { name: 'Link erstellen' }).click();
+  await expect(sheet.getByRole('button', { name: 'Teilen' })).toBeVisible();
+  const link = await sheet.getByLabel('Link', { exact: true }).inputValue();
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  const stay = page.locator('.stay');
+  await expect(stay).toContainText('Noch niemand ist beigetreten.');
+
+  // The guest's phone has no session: the link asks for a name and opens the app.
+  const context = await browser.newContext({ locale: 'de-CH' });
+  const guest = await context.newPage();
+  await guest.goto(link);
+  await expect(guest.getByRole('heading', { name: 'Muster' })).toBeVisible();
+  await guest.getByLabel('Dein Name').fill('Mara');
+  await guest.getByRole('button', { name: 'Beitreten' }).click();
+  await expect(guest.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+  await expect(guest.locator('.household-name')).toContainText('Gast bis');
+  await guest.goto(`${new URL(link).origin}/#/settings/members`);
+  await expect(guest.locator('.row', { hasText: 'Mara' })).toContainText('Gast');
+  await expect(guest.getByRole('button', { name: 'Gäste einladen' })).toHaveCount(0);
+
+  await page.reload();
+  await expect(stay).toContainText('Mara');
+  await stay.getByRole('button', { name: 'Aufenthalt beenden' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Aufenthalt beenden' }).click();
+  await expect(stay).toHaveCount(0);
+  await guest.goto(link);
+  await expect(guest.getByRole('heading', { name: 'Dieser Link öffnet keinen Haushalt mehr.' })).toBeVisible();
+  await context.close();
+});

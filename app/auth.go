@@ -27,11 +27,15 @@ type user struct {
 	LeftHanded bool
 	// Colour is the one the others see the user in, or empty for one of the app's four.
 	Colour string
+	// Stay is the stay a guest came with, who has no login; 0 for everyone else.
+	Stay int64
 }
 
 const (
 	sessionCookie = "session"
 	oidcCookie    = "oidc"
+	// The token of the stay that whoever is signing in wants to join with their login.
+	joinCookie = "join"
 	// Long, because an expired session in the supermarket means no sync until someone signs in again. The groups are
 	// only read at sign-in, so someone removed from ration-users keeps access this long unless a household admin
 	// removes them first.
@@ -141,7 +145,17 @@ func (a *app) callback(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	a.landing(w, r)
+}
+
+// landing is where a sign-in leads: the app, or the stay whose link sent the user to sign in.
+func (a *app) landing(w http.ResponseWriter, r *http.Request) {
+	target := "/"
+	if c, err := r.Cookie(joinCookie); err == nil {
+		http.SetCookie(w, &http.Cookie{Name: joinCookie, Path: "/", MaxAge: -1})
+		target = "/join/" + url.PathEscape(c.Value)
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 // signIn creates or updates a user that single sign-on vouches for, and starts a session. Whether they are the
@@ -159,24 +173,29 @@ func (a *app) signIn(ctx context.Context, w http.ResponseWriter, subject, name, 
 }
 
 func (a *app) startSession(ctx context.Context, w http.ResponseWriter, id int64) error {
+	return a.startSessionUntil(ctx, w, id, time.Now().Add(sessionTTL))
+}
+
+func (a *app) startSessionUntil(ctx context.Context, w http.ResponseWriter, id int64, until time.Time) error {
 	token := rand.Text()
 	hash := sha256.Sum256([]byte(token))
 	if _, err := a.db.Exec(ctx, "DELETE FROM sessions WHERE expires_at < now()"); err != nil {
 		return err
 	}
-	if _, err := a.db.Exec(ctx, "INSERT INTO sessions VALUES ($1, $2, $3)", hash[:], id, time.Now().Add(sessionTTL)); err != nil {
+	if _, err := a.db.Exec(ctx, "INSERT INTO sessions VALUES ($1, $2, $3)", hash[:], id, until); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", MaxAge: int(sessionTTL.Seconds()),
+		Name: sessionCookie, Value: token, Path: "/", MaxAge: int(time.Until(until).Seconds()),
 		HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode,
 	})
 	return nil
 }
 
 // logout ends the session in this app and, with single sign-on, sends the browser on to the provider to end its
-// session too: otherwise the provider would sign the next person in without a password.
+// session too: otherwise the provider would sign the next person in without a password. A guest has no session there.
 func (a *app) logout(w http.ResponseWriter, r *http.Request) {
+	u, _ := a.sessionUser(r)
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		hash := sha256.Sum256([]byte(c.Value))
 		if _, err := a.db.Exec(r.Context(), "DELETE FROM sessions WHERE token_hash = $1", hash[:]); err != nil {
@@ -185,7 +204,7 @@ func (a *app) logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode})
-	if a.oidc != nil && a.oidc.endSession != "" {
+	if a.oidc != nil && a.oidc.endSession != "" && (u == nil || u.Stay == 0) {
 		http.Redirect(w, r, a.oidc.endSession, http.StatusSeeOther)
 		return
 	}
@@ -201,8 +220,9 @@ func (a *app) sessionUser(r *http.Request) (*user, error) {
 	hash := sha256.Sum256([]byte(c.Value))
 	var u user
 	err = a.db.QueryRow(r.Context(), `
-		SELECT u.id, u.name, u.admin, coalesce(u.language, ''), u.left_handed, coalesce(u.colour, '') FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, hash[:]).Scan(&u.ID, &u.Name, &u.Admin, &u.Language, &u.LeftHanded, &u.Colour)
+		SELECT u.id, u.name, u.admin, coalesce(u.language, ''), u.left_handed, coalesce(u.colour, ''), coalesce(u.stay_id, 0)
+		FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, hash[:]).Scan(&u.ID, &u.Name, &u.Admin, &u.Language, &u.LeftHanded, &u.Colour, &u.Stay)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

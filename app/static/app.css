@@ -563,6 +563,12 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .sheet .buttons .primary { background: var(--accent); }
 .sheet .buttons .danger:last-child { background: var(--danger); color: var(--bg); }
 .sheet .round, .item-sheet .round { background: var(--raised); }
+.sheet .buttons button:has(svg) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* A stay's link beside the button that copies it, and the guests a stay's link offers to come back as. */
+.link-field { display: flex; align-items: center; gap: 8px; }
+.link-field input { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.door .guests { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.door .again { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .sheet .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .sheet .field .swatches { justify-content: space-between; padding: 4px; }
 .sheet .field .swatch { width: 44px; height: 44px; }

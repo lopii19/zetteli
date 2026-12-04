@@ -49,7 +49,7 @@ func TestLocalUsers(t *testing.T) {
 	}
 	// She is the instance's admin, and the page is a sign-in from now on: nobody else can make themselves one.
 	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, de["instance.users"])
-	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"admin":true,"local":true,"left_handed":false,"colour":"","account_url":"","households":[]`)
+	expect(t, request(t, h, "GET", "/api/me", nil, anna), http.StatusOK, `"admin":true,"guest":false,"local":true,"left_handed":false,"colour":"","account_url":"","households":[]`)
 	if page := request(t, h, "GET", "/login", nil).body; strings.Contains(page, de["login.setup"]) {
 		t.Errorf("the setup is still offered:\n%s", page)
 	}

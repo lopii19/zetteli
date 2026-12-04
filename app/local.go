@@ -143,7 +143,7 @@ func (a *app) localLogin(w http.ResponseWriter, r *http.Request) {
 			serverError(w, err)
 			return
 		}
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		a.landing(w, r)
 		return
 	}
 
@@ -204,7 +204,7 @@ func (a *app) localLogin(w http.ResponseWriter, r *http.Request) {
 		serverError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	a.landing(w, r)
 }
 
 // deviceCookie marks a browser that has signed in as a local user, as OWASP's device cookies do: the lockout after

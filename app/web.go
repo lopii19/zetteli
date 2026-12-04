@@ -30,6 +30,7 @@ var (
 		"password":  parsePage("password"),
 		"loggedout": parsePage("loggedout"),
 		"instance":  parsePage("instance"),
+		"join":      parsePage("join"),
 	}
 )
 

@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="screen door">
+  {{with .Invitation}}
+  <div class="brand">
+    <img src="/static/icon.svg" alt="" width="64" height="64">
+    <h1 class="small">{{.Household}}</h1>
+    <p class="hint">{{.Stay}} · {{t $.Lang "join.until"}} {{.LastDay.Format "02.01.2006"}}<br>{{if $.User}}{{t $.Lang "join.hint_account"}}{{else}}{{t $.Lang "join.hint"}}{{end}}</p>
+  </div>
+  {{with $.Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
+  {{if $.User}}
+  <form class="fields" method="post">
+    <div class="card rows"><div class="row-field"><span>{{t $.Lang "field.name"}}</span><span class="value">{{$.User.Name}}</span></div></div>
+    <button class="button primary">{{t $.Lang "join.join"}}</button>
+  </form>
+  {{else}}
+  <form class="fields" method="post">
+    <div class="card rows">
+      <div class="row-field"><label for="name">{{t $.Lang "join.name"}}</label><input id="name" name="name" value="{{$.Name}}" required maxlength="40" autocomplete="given-name" autofocus></div>
+    </div>
+    <button class="button primary">{{t $.Lang "join.join"}}</button>
+  </form>
+  {{with $.Guests}}
+  <form class="again" method="post">
+    <h2>{{t $.Lang "join.again"}}</h2>
+    <div class="guests">{{range .}}<button class="pill" name="name" value="{{.Name}}">{{.Name}}</button>{{end}}</div>
+  </form>
+  {{end}}
+  <p class="hint">{{t $.Lang "join.have_account"}} <a href="/join/{{$.Token}}/login">{{t $.Lang "nav.login"}}</a></p>
+  {{end}}
+  {{else}}
+  <div class="brand">
+    <img src="/static/icon.svg" alt="" width="64" height="64">
+    <h1 class="small">{{t .Lang "join.ended"}}</h1>
+    <p class="hint">{{t .Lang "join.ended_hint"}}</p>
+  </div>
+  <a class="button" href="/login">{{t .Lang "nav.login"}}</a>
+  {{end}}
+</div>
+{{end}}

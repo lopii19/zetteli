@@ -1,15 +1,22 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
 import { aisles, categoryOrder, normalize } from './model.js';
-import { accents, api, ask, fail, h, icon, languages, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast } from './ui.js';
+import { accents, api, ask, day, fail, h, icon, languages, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
-// The members, fetched when settings open: they change seldom and only online.
+// The members and, for an admin, the stays that let guests in, fetched when settings open: they change seldom and only
+// online.
 let members = null;
+let stays = [];
+
+async function loadMembers() {
+  members = await api('GET', path('/members'));
+  stays = state.household.role === 'admin' ? await api('GET', path('/stays')) : [];
+}
 
 export async function settingsScreen(arg, kept) {
   const admin = state.household.role === 'admin';
-  if (!kept.asked || !members) members = await api('GET', path('/members')).catch(() => null);
+  if (!kept.asked || !members) await loadMembers().catch(() => { members = null; });
   kept.asked = true;
   const [page, id] = arg.split('/');
   const store = page === 'stores' && state.data.stores.find((x) => x.id === id);
@@ -343,26 +350,126 @@ async function editCategory(c) {
 // avatar is a member as the first letter of their name in their colour.
 const avatar = (m, cls = 'avatar who small') => h('span', { class: cls, ...colourOf(m.id), 'aria-hidden': 'true' }, m.name.slice(0, 1).toUpperCase());
 
-// membersSection lists the household's members with their roles. An admin taps one to change their role or remove
-// them, and adds one; a member reads who to ask, and leaves.
+// membersSection lists the household's members with their roles, and its guests. An admin taps a member to change
+// their role or remove them, adds one, and invites guests for a stay; a member reads who to ask, and leaves.
 function membersSection(admin) {
   if (!members) return h('p', { class: 'hint' }, t('members.offline'));
-  const admins = members.filter((m) => m.role === 'admin');
+  const [own, guests] = [members.filter((m) => !m.stay), members.filter((m) => m.stay)];
+  const admins = own.filter((m) => m.role === 'admin');
   const row = (m) => [
     avatar(m),
     h('span', { class: 'lines' }, h('span', { class: 'name-line' },
       h('span', { class: 'name' }, m.name), m.id === state.me.id && h('span', { class: 'tag' }, t('members.you')))),
-    h('span', { class: m.role === 'admin' ? 'tag accent' : 'meta' }, t(`role.${m.role}`)),
+    h('span', { class: m.role === 'admin' ? 'tag accent' : 'meta' }, t(m.stay ? 'role.guest' : `role.${m.role}`)),
   ];
   return h('section', { class: 'stack-l' },
-    h('p', { class: 'hint lead' }, [state.household.name, tn('households.members', members.length), tn('members.admin_count', admins.length)].join(' · ')),
-    h('ul', { class: 'card rows' }, members.map((m) => h('li', {}, admin
+    h('p', { class: 'hint lead' }, [state.household.name, tn('households.members', own.length), tn('members.admin_count', admins.length)].join(' · ')),
+    h('ul', { class: 'card rows' }, own.map((m) => h('li', {}, admin
       ? h('button', { class: 'row', onclick: () => memberSheet(m.id) }, row(m), icon('chevron', 16))
       : h('div', { class: 'row' }, row(m))))),
     admin
       ? h('button', { class: 'row dashed', onclick: addMemberSheet }, icon('plus', 20), h('span', { class: 'name' }, t('members.add')))
       : [h('p', { class: 'hint' }, t('members.ask_admins', { names: admins.map((m) => m.name).join(', ') })),
-        h('button', { class: 'pill danger', onclick: leave }, t('members.leave'))]);
+        // A guest's stay ends by itself.
+        !state.me.guest && h('button', { class: 'pill danger', onclick: leave }, t('members.leave'))],
+    admin
+      ? [stays.map(staySection), h('button', { class: 'row dashed', onclick: inviteSheet }, icon('plus', 20), h('span', { class: 'name' }, t('stays.invite')))]
+      : guests.length > 0 && [h('h2', {}, t('stays.title')), h('ul', { class: 'card rows' }, guests.map((m) => h('li', {}, h('div', { class: 'row' }, row(m)))))]);
+}
+
+// staySection is a stay for an admin: its guests, each with a button that removes them, its link and the button that
+// ends it.
+function staySection(s) {
+  const guests = members.filter((m) => m.stay === s.id);
+  return h('section', { class: 'stay', 'data-id': `stay-${s.id}` },
+    h('h2', {}, `${s.name} · ${t('stays.until', { day: day(s.last_day) })}`),
+    guests.length > 0
+      ? h('ul', { class: 'card rows' }, guests.map((m) => h('li', {}, h('div', { class: 'row' },
+        avatar(m), h('span', { class: 'lines' }, h('span', { class: 'name' }, m.name)),
+        h('button', {
+          class: 'icon danger', 'aria-label': `${t('members.remove')}: ${m.name}`,
+          onclick: async () => {
+            if (await sure({ title: `${t('members.remove')}: ${m.name}`, ok: t('members.remove') })) changeStays(() => api('DELETE', path(`/members/${m.id}`)));
+          },
+        }, icon('close', 20))))))
+      : h('p', { class: 'hint' }, t('stays.none')),
+    h('div', { class: 'buttons' },
+      h('button', { class: 'pill', onclick: () => linkSheet(s) }, t('stays.show_link')),
+      h('button', {
+        class: 'pill danger',
+        onclick: async () => {
+          if (await sure({ title: `${t('stays.end')}: ${s.name}`, detail: t('stays.end_detail'), ok: t('stays.end') })) changeStays(() => api('DELETE', path(`/stays/${s.id}`)));
+        },
+      }, t('stays.end'))));
+}
+
+// changeStays sends a change to the stays or their guests and shows what the household has then; the other phones
+// get its members with their next sync.
+async function changeStays(request) {
+  try {
+    await request();
+    await loadMembers();
+    sync();
+  } catch (e) {
+    fail(e);
+  }
+  render();
+}
+
+// inviteSheet asks what a stay is for and for its last day, a week from now unless changed, and goes on to its link.
+function inviteSheet() {
+  const error = h('p', { class: 'error', role: 'alert' });
+  const week = new Date();
+  week.setDate(week.getDate() + 7);
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        const s = await api('POST', path('/stays'), { name: form.stay.value, last_day: form.last_day.value });
+        await loadMembers();
+        dialog.close();
+        render();
+        linkSheet(s);
+      } catch (err) {
+        error.textContent = reason(err);
+      }
+    },
+  },
+  h('h2', {}, t('stays.invite')),
+  h('label', { class: 'field' }, t('stays.name'), h('input', { name: 'stay', required: true, maxlength: 60, autofocus: true })),
+  // The Swedish date is the ISO one.
+  h('label', { class: 'field' }, t('stays.last_day'), h('input', { name: 'last_day', type: 'date', required: true, min: today(), value: week.toLocaleDateString('sv') })),
+  h('p', { class: 'hint' }, t('stays.invite_hint')),
+  error,
+  h('div', { class: 'buttons' },
+    h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
+    h('button', { class: 'primary' }, t('stays.create'))));
+  const dialog = h('dialog', { class: 'sheet bottom' }, form);
+  dialog.addEventListener('close', () => dialog.remove());
+  openSheet(dialog);
+}
+
+// linkSheet shows a stay's link, to copy or to hand to the phone's share sheet; a browser without one copies it.
+function linkSheet(s) {
+  const url = `${location.origin}/join/${s.token}`;
+  const copy = h('button', {
+    type: 'button', class: 'round small', 'aria-label': t('stays.copy'),
+    onclick: async () => {
+      await navigator.clipboard.writeText(url);
+      copy.replaceChildren(icon('check', 20));
+    },
+  }, icon('copy', 20));
+  const share = () => (navigator.share ? navigator.share({ title: `${state.household.name}: ${s.name}`, url }).catch(() => {}) : copy.click());
+  const dialog = h('dialog', { class: 'sheet bottom', onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+    h('form', { method: 'dialog' },
+      h('div', { class: 'lines' }, h('h2', {}, s.name), h('span', { class: 'sub' }, `${state.household.name} · ${t('stays.until', { day: day(s.last_day) })}`)),
+      h('div', { class: 'link-field' }, h('input', { readonly: true, 'aria-label': t('stays.link'), value: url }), copy),
+      h('p', { class: 'hint' }, t('stays.link_hint')),
+      h('div', { class: 'buttons' },
+        h('button', {}, t('action.done')),
+        h('button', { type: 'button', class: 'primary', onclick: share }, icon('share', 20), t('stays.share')))));
+  dialog.addEventListener('close', () => dialog.remove());
+  openSheet(dialog);
 }
 
 // roleChoice offers the two roles, with what the chosen one may do below. fixed keeps the role as it is: the
@@ -631,7 +738,8 @@ function householdList(chosen, redraw) {
           h('button', { onclick: () => settle(x, 'hidden', 'hide') }, t('households.hide')),
           x.role === 'admin' && h('button', { class: 'danger', onclick: () => settle(x, 'archived', 'archive') }, t('households.archive'))));
     })),
-    h('button', { class: 'row dashed', onclick: () => newHousehold(chosen) }, icon('plus', 20), h('span', { class: 'name' }, t('households.new'))),
+    // A household of a guest's own would outlast their stay.
+    !state.me.guest && h('button', { class: 'row dashed', onclick: () => newHousehold(chosen) }, icon('plus', 20), h('span', { class: 'name' }, t('households.new'))),
     away.length > 0 && h('details', { class: 'away', open: awayOpen, ontoggle: (e) => { awayOpen = e.target.open; } },
       h('summary', { class: 'link' }, `${t('households.away')} (${away.length})`),
       h('ul', { class: 'card rows' }, away.map((x) => h('li', { class: 'row-field' },

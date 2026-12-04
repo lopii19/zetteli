@@ -31,6 +31,8 @@ type household struct {
 	Accent   string `json:"accent"`
 	Members  int    `json:"members"`
 	Prices   bool   `json:"prices"`
+	// Until is the last day of the stay the user is in the household by, as a guest or with their login.
+	Until string `json:"until,omitempty"`
 }
 
 // member is the user of a request under /api/households/{household}/, with their role there.
@@ -87,7 +89,8 @@ func requireAdmin(next func(http.ResponseWriter, *http.Request, *member)) http.H
 func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 	rows, _ := a.db.Query(allHouseholds(r.Context()), `
 		SELECT h.id, h.name, h.currency, h.time_zone, m.role, m.hidden, h.archived, coalesce(m.accent, h.accent),
-		       (SELECT count(*) FROM household_members WHERE household_id = h.id), h.prices
+		       (SELECT count(*) FROM household_members WHERE household_id = h.id), h.prices,
+		       coalesce((SELECT last_day::text FROM stays WHERE id = m.stay_id), '')
 		FROM households h JOIN household_members m ON m.household_id = h.id
 		WHERE m.user_id = $1 AND (NOT h.archived OR m.role = 'admin') ORDER BY h.name`, u.ID)
 	households, err := pgx.CollectRows(rows, pgx.RowToStructByPos[household])
@@ -95,17 +98,23 @@ func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 		serverError(w, err)
 		return
 	}
+	// A guest has no login, and so no password to change here or at the provider.
+	guest, accountURL := u.Stay != 0, a.accountURL
+	if guest {
+		accountURL = ""
+	}
 	writeJSON(w, http.StatusOK, struct {
 		ID         int64       `json:"id"`
 		Name       string      `json:"name"`
 		Language   string      `json:"language"`
 		Admin      bool        `json:"admin"`
+		Guest      bool        `json:"guest"`
 		Local      bool        `json:"local"`
 		LeftHanded bool        `json:"left_handed"`
 		Colour     string      `json:"colour"`
 		AccountURL string      `json:"account_url"`
 		Households []household `json:"households"`
-	}{u.ID, u.Name, u.Language, u.Admin, a.local(), u.LeftHanded, u.Colour, a.accountURL, households})
+	}{u.ID, u.Name, u.Language, u.Admin, guest, a.local() && !guest, u.LeftHanded, u.Colour, accountURL, households})
 }
 
 // updateMe remembers, on every device, the language a user picked, or forgets it to follow the browser again, and
@@ -135,8 +144,13 @@ func (a *app) updateMe(w http.ResponseWriter, r *http.Request, u *user) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// addHousehold creates a household for the user, who becomes its admin and adds its members.
+// addHousehold creates a household for the user, who becomes its admin and adds its members. A guest creates none:
+// it would outlast their stay.
 func (a *app) addHousehold(w http.ResponseWriter, r *http.Request, u *user) {
+	if u.Stay != 0 {
+		writeError(w, http.StatusForbidden, "error.guest")
+		return
+	}
 	var in struct {
 		Name     string `json:"name"`
 		Currency string `json:"currency"`
@@ -251,8 +265,10 @@ func (a *app) members(w http.ResponseWriter, r *http.Request, m *member) {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 		Role string `json:"role"`
+		// Stay is the stay they came by, as a guest or with their login.
+		Stay int64 `json:"stay,omitempty"`
 	}
-	rows, _ := a.db.Query(r.Context(), "SELECT u.id, u.name, m.role FROM household_members m JOIN users u ON u.id = m.user_id ORDER BY u.name")
+	rows, _ := a.db.Query(r.Context(), "SELECT u.id, u.name, m.role, coalesce(m.stay_id, 0) FROM household_members m JOIN users u ON u.id = m.user_id ORDER BY u.name")
 	members, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
 	if err != nil {
 		serverError(w, err)
@@ -272,20 +288,26 @@ func (a *app) addMember(w http.ResponseWriter, r *http.Request, m *member) {
 	})
 }
 
+// updateMember changes a member's role. Who came by a stay stays a member: an admin who goes with it could be the last.
 func (a *app) updateMember(w http.ResponseWriter, r *http.Request, m *member) {
 	a.changeMembers(w, r, func(tx pgx.Tx, in memberForm) error {
-		return oneRow(tx.Exec(r.Context(), "UPDATE household_members SET role = $2 WHERE user_id::text = $1", r.PathValue("id"), in.Role))
+		return oneRow(tx.Exec(r.Context(), "UPDATE household_members SET role = $2 WHERE user_id::text = $1 AND stay_id IS NULL", r.PathValue("id"), in.Role))
 	})
 }
 
-// deleteMember takes a member out of the household: an admin anyone, a member only themselves, to leave.
+// deleteMember takes a member out of the household: an admin anyone, a member only themselves, to leave. A guest is
+// nothing without the household, and goes altogether.
 func (a *app) deleteMember(w http.ResponseWriter, r *http.Request, m *member) {
 	if m.Role != "admin" && r.PathValue("id") != fmt.Sprint(m.ID) {
 		writeError(w, http.StatusForbidden, "error.admins_only")
 		return
 	}
 	a.changeMembers(w, r, func(tx pgx.Tx, _ memberForm) error {
-		return oneRow(tx.Exec(r.Context(), "DELETE FROM household_members WHERE user_id::text = $1", r.PathValue("id")))
+		if err := oneRow(tx.Exec(r.Context(), "DELETE FROM household_members WHERE user_id::text = $1", r.PathValue("id"))); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), "DELETE FROM users WHERE id::text = $1 AND stay_id IS NOT NULL", r.PathValue("id"))
+		return err
 	})
 }
 
@@ -334,13 +356,13 @@ func (a *app) changeMembers(w http.ResponseWriter, r *http.Request, change func(
 
 // addMember makes the one login with that name or email a member of the household, the connection's unless one is
 // given, or changes their role. The admin names the login exactly: a list to choose from would show them who else
-// uses the instance. No such login, or more than one, is errNoLogin.
+// uses the instance. No such login, or more than one, is errNoLogin. A guest is no login.
 func addMember(ctx context.Context, tx pgx.Tx, login, role string, household *int64) error {
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO household_members (household_id, user_id, role)
 		SELECT coalesce($3, current_household()), id, $2 FROM users
-		WHERE $1 <> '' AND (lower(name) = lower($1) OR lower(email) = lower($1))
-		  AND (SELECT count(*) FROM users WHERE lower(name) = lower($1) OR lower(email) = lower($1)) = 1
+		WHERE $1 <> '' AND stay_id IS NULL AND (lower(name) = lower($1) OR lower(email) = lower($1))
+		  AND (SELECT count(*) FROM users WHERE stay_id IS NULL AND (lower(name) = lower($1) OR lower(email) = lower($1))) = 1
 		ON CONFLICT (household_id, user_id) DO UPDATE SET role = EXCLUDED.role`, login, role, household)
 	if err == nil && tag.RowsAffected() == 0 {
 		return errNoLogin
@@ -396,7 +418,7 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 		Name, Email          string
 		Admin, Local, Active bool
 	}
-	rows, _ = a.db.Query(r.Context(), "SELECT id, name, email, admin, password IS NOT NULL, active FROM users ORDER BY name")
+	rows, _ = a.db.Query(r.Context(), "SELECT id, name, email, admin, password IS NOT NULL, active FROM users WHERE stay_id IS NULL ORDER BY name")
 	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[userRow])
 	if err != nil {
 		serverError(w, err)

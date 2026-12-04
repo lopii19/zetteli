@@ -604,6 +604,12 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 // cleanup ends the trips nobody ended: it takes the items still checked off at the last 04:00 in each household's time
 // zone off its list and records them as trips, as a phone does for "Done shopping".
 func (a *app) cleanup(ctx context.Context, now time.Time) error {
+	// A stay past its last day goes, and its guests with it.
+	if _, err := a.db.Exec(allHouseholds(ctx), `
+		DELETE FROM stays s USING households h
+		WHERE h.id = s.household_id AND s.last_day < ($1::timestamptz AT TIME ZONE h.time_zone)::date`, now); err != nil {
+		return err
+	}
 	rows, _ := a.db.Query(allHouseholds(ctx), `
 		SELECT DISTINCT h.id FROM list_items i JOIN households h ON h.id = i.household_id
 		WHERE i.checked_at < (date_trunc('day', ($1::timestamptz AT TIME ZONE h.time_zone) - interval '4 hours') + interval '4 hours') AT TIME ZONE h.time_zone`, now)
