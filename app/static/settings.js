@@ -1,7 +1,7 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
 import { aisles, categoryOrder, normalize } from './model.js';
-import { accents, api, ask, fail, h, icon, languages, money, nav, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast } from './ui.js';
+import { accents, api, ask, fail, h, icon, languages, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
 // The members, fetched when settings open: they change seldom and only online.
@@ -408,12 +408,11 @@ function memberSheet(id) {
         }, icon('trash', 20))),
       roleChoice(m.role, (role) => role !== m.role && save('PUT', { role }), only),
       error,
-      h('div', { class: 'buttons' }, h('button', { class: 'primary', autofocus: true }, t('action.done')))));
+      h('div', { class: 'buttons' }, h('button', { class: 'primary' }, t('action.done')))));
   };
   dialog.addEventListener('close', () => dialog.remove());
   draw();
-  document.body.append(dialog);
-  dialog.showModal();
+  openSheet(dialog);
 }
 
 // addMemberSheet asks for a login's name or email and a role, and adds that login to the household. Why it was
@@ -446,8 +445,7 @@ function addMemberSheet() {
     h('button', { class: 'primary' }, t('action.add'))));
   const dialog = h('dialog', { class: 'sheet bottom' }, form);
   dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+  openSheet(dialog);
 }
 
 // leave takes the user out of the household, after a yes: the app then shows another of theirs, or none.
@@ -587,8 +585,7 @@ function newHousehold(done) {
     h('button', { class: 'primary' }, t('households.add_switch'))));
   const dialog = h('dialog', { class: 'sheet bottom' }, form);
   dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+  openSheet(dialog);
 }
 
 // The household whose row shows Hide and Archive, and whether those hidden or archived show, kept while the list is
@@ -660,8 +657,7 @@ function householdsSheet() {
   const draw = () => (state.household ? dialog.replaceChildren(h('div', { class: 'sheet-body' }, h('h2', {}, t('households.title')), householdList(close, draw))) : dialog.close());
   dialog.addEventListener('close', () => dialog.remove());
   draw();
-  document.body.append(dialog);
-  dialog.showModal();
+  openSheet(dialog);
 }
 
 // The households on a screen of their own: what the app shows to a user without one, and where the household's name

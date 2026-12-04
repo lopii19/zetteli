@@ -186,6 +186,15 @@ export function parseNumber(s) {
   return String(s).trim() === '' || !Number.isFinite(n) ? null : n;
 }
 
+// openSheet shows a dialog over the screen. Without a field of its own to focus, the dialog holds the focus itself: on
+// its first button an iPhone would ring that one until the next tap.
+export function openSheet(dialog) {
+  dialog.tabIndex = -1;
+  document.body.append(dialog);
+  dialog.showModal();
+  if (!dialog.querySelector('[autofocus]')) dialog.focus();
+}
+
 // sure asks before something is lost: a title such as "Löschen: Pasta", what follows from it, and the red button,
 // which resolves it to true.
 export function sure({ title, detail, ok = t('action.delete') }) {
@@ -201,8 +210,7 @@ export function sure({ title, detail, ok = t('action.delete') }) {
       resolve(dialog.returnValue === 'ok');
       dialog.remove();
     });
-    document.body.append(dialog);
-    dialog.showModal();
+    openSheet(dialog);
   });
 }
 
@@ -224,8 +232,7 @@ export function ask({ title, value = '', placeholder = '', ok = t('action.save')
       resolve({ action: dialog.returnValue || 'cancel', value: input.value.trim() });
       dialog.remove();
     });
-    document.body.append(dialog);
-    dialog.showModal();
+    openSheet(dialog);
     input.select();
   });
 }

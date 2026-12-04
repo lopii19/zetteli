@@ -8,6 +8,8 @@ test('a user creates a household in its colour, hides it, archives it and brings
   const over = page.locator('dialog:not(.households)');
   const shown = page.locator('.card.household');
   await page.getByRole('button', { name: 'Wechseln' }).click();
+  // The sheet holds the focus, not its first household, which would show a ring until the next tap.
+  await expect(sheet).toBeFocused();
   await sheet.getByRole('button', { name: 'Neuer Haushalt' }).click();
   await over.getByLabel('Name').fill('Zeltlager');
   // Muster is yellow, so the new household starts with the next accent.

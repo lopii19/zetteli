@@ -71,6 +71,7 @@ button { cursor: pointer; }
 button:disabled { opacity: 0.25; cursor: default; }
 
 :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+dialog:focus-visible { outline: none; }
 
 h1 { margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; overflow-wrap: anywhere; }
 h1.small { font-size: 28px; }

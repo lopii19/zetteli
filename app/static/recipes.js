@@ -2,7 +2,7 @@
 // restock.
 
 import { addToList, isChecked, isStaple, normalize, recipePicks } from './model.js';
-import { api, ask, fail, h, icon, locale, money, motion, nav, t, toast, tn, today } from './ui.js';
+import { api, ask, fail, h, icon, locale, money, motion, nav, openSheet, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { photo, planRecipe, tile, tone } from './plan.js';
 
@@ -280,8 +280,7 @@ export function newRecipe(shown, text = '') {
     dialog.remove();
   });
   draw();
-  document.body.append(dialog);
-  dialog.showModal();
+  openSheet(dialog);
   input.focus();
   if (text) look();
 }
