@@ -3,10 +3,10 @@ kind: Service
 metadata:
   name: {{ .Release.Name }}
   labels:
-    {{- include "ration.labels" . | nindent 4 }}
+    {{- include "zetteli.labels" . | nindent 4 }}
 spec:
   selector:
-    {{- include "ration.selectorLabels" . | nindent 4 }}
+    {{- include "zetteli.selectorLabels" . | nindent 4 }}
   ports:
     - name: http
       port: {{ .Values.service.port }}

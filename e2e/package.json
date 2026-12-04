@@ -1,5 +1,5 @@
 {
-  "name": "ration-e2e",
+  "name": "zetteli-e2e",
   "type": "module",
   "devDependencies": {
     "@playwright/test": "1.65.2"

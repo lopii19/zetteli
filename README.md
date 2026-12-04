@@ -1,11 +1,11 @@
-# Ration
+# Zetteli
 
 A shared shopping list and meal planner for households. The list syncs live between phones and keeps working offline in the supermarket. It knows which store sells what and what it cost there last time, it reads the prices off your digital receipts, and it puts the ingredients of the recipes you plan to cook on the list.
 
-Ration is a web app you host yourself and install on your phone's home screen. One instance serves any number of households, kept apart in the database.
+Zetteli is a web app you host yourself and install on your phone's home screen. One instance serves any number of households, kept apart in the database.
 
 > [!NOTE]
-> Ration is fully vibe coded: Claude, through Claude Code, wrote all of it. This is a first release and I haven't tested everything, so there are probably plenty of bugs. It works on my machine, but other setups may differ, and I have only tried it on Apple hardware. I live in Switzerland, and that is where Ration's focus lies: receipts are only tested from Migros, Coop and Kaufland, the chains I shop at.
+> Zetteli is fully vibe coded: Claude, through Claude Code, wrote all of it. This is a first release and I haven't tested everything, so there are probably plenty of bugs. It works on my machine, but other setups may differ, and I have only tried it on Apple hardware. I live in Switzerland, and that is where Zetteli's focus lies: receipts are only tested from Migros, Coop and Kaufland, the chains I shop at.
 
 <p align="center">
   <img src="docs/screenshots/list.png" width="260" alt="The shopping list in the Migros view, with prices, unit prices and a hint where another store is cheaper">
@@ -33,7 +33,7 @@ Ration is a web app you host yourself and install on your phone's home screen. O
 - Each item shows what it cost at this store last time, its price per kg, litre or piece, and a hint such as "↓ Coop CHF 5.20" when another store was cheaper by unit price.
 - An estimated total of what is left to buy sits under the title, where you see it without scrolling.
 - A store can have its own currency. Prices stay as they stood on the shelf and are converted at today's rate (from [Frankfurter](https://frankfurter.dev/)) wherever they are compared or added up.
-- For a store across the border, Ration can compare prices without VAT and show how far the receipt is from the minimum for the refund.
+- For a store across the border, Zetteli can compare prices without VAT and show how far the receipt is from the minimum for the refund.
 - Prices can be switched off for a store or for the whole household.
 
 <p align="center">
@@ -43,7 +43,7 @@ Ration is a web app you host yourself and install on your phone's home screen. O
 
 ### Receipts
 
-The Migros, Coop and Kaufland apps hand out receipts as PDFs. Ration reads them and turns each line into a price:
+The Migros, Coop and Kaufland apps hand out receipts as PDFs. Zetteli reads them and turns each line into a price:
 
 1. A line someone confirmed before is remembered, so from the second receipt on most lines match by themselves.
 2. Otherwise the product's name is looked for in the line, also in the plural, at the end of a compound word (vine tomatoes written as one word still match tomatoes) or cut short, as receipts often print it.
@@ -53,10 +53,10 @@ You confirm or change each match before the prices are saved. A receipt can also
 
 ### Recipes and the meal plan
 
-- Paste a recipe's address and Ration reads its [schema.org Recipe](https://schema.org/Recipe) data, which most recipe sites publish. A TikTok's recipe comes from its caption.
+- Paste a recipe's address and Zetteli reads its [schema.org Recipe](https://schema.org/Recipe) data, which most recipe sites publish. A TikTok's recipe comes from its caption.
 - Every recipe is kept for offline use: ingredients, steps, portions, cooking time, nutrition and what a portion costs at your prices. Edit anything; once edited, the copy is yours and no longer refreshed. Group recipes in folders.
 - A plan entry is an idea, planned (on a day of the week if you like) or ready. It can be a recipe, a plain link or a note ("the curry from that Thai place"). Ideas show who added them.
-- To shop for a recipe, pick the portions and check what you need, and the ingredients go onto the list. Ration learns which product an ingredient means, so it only asks the first time. Amounts add up when the units match.
+- To shop for a recipe, pick the portions and check what you need, and the ingredients go onto the list. Zetteli learns which product an ingredient means, so it only asks the first time. Amounts add up when the units match.
 - Once everything a planned recipe needs is bought, it turns ready. Cooking it moves it to the history.
 - The history shows what you cooked and when, what you haven't had in a while, and what you cook most. The recipes screen suggests some of it.
 
@@ -82,22 +82,26 @@ You confirm or change each match before the prices are saved. A receipt can also
 
 Every phone keeps a full copy of its household's data and works without a connection. Changes queue on the phone and sync once it's back online. When someone checks off an item in the same store, the other phones show it at once. Install the app to the home screen: Safari deletes a website's data after seven days without a visit, but not a home-screen app's.
 
-## Why Ration
+## Why Zetteli
 
-Ration grew out of my frustration with [Grocery](https://www.smartgrocery.app/) ([App Store](https://apps.apple.com/us/app/grocery-smart-grocery-list/id1195676848)) by Conrad Stoll, an iOS shopping list built on Apple Reminders:
+Zetteli grew out of my frustration with [Grocery](https://www.smartgrocery.app/) ([App Store](https://apps.apple.com/us/app/grocery-smart-grocery-list/id1195676848)) by Conrad Stoll, an iOS shopping list built on Apple Reminders:
 
 - Stores, with a Reminders list behind each, worked fine but weren't great. With a shared list it was never clear when a store was part of it and when it wasn't.
 - Syncing planned recipes between people was flaky.
 - Pantry stock and best-before dates aren't for me. They add overhead every time I use or plan something, and I got little out of them.
 - The recipe import didn't do enough for me.
 
-I still love Grocery, and I'd still use it today if it weren't for Ration. The way it learns a store's layout and orders the list to match is great, but I end up shopping by category anyway.
+I still love Grocery, and I'd still use it today if it weren't for Zetteli. The way it learns a store's layout and orders the list to match is great, but I end up shopping by category anyway.
 
-Ration keeps Grocery's look and its idea of stores: the dark screen with a yellow accent, large titles, categories as small headers, the round add button, and a view per store with its own aisle order. It leaves out the learned item order, pantry stock and best-before dates, and adds what I missed: sync on a server I run myself, a sturdier recipe import, prices across stores and currencies, and receipt import. Ration is not affiliated with Grocery or its developer.
+Zetteli keeps Grocery's look and its idea of stores: the dark screen with a yellow accent, large titles, categories as small headers, the round add button, and a view per store with its own aisle order. It leaves out the learned item order, pantry stock and best-before dates, and adds what I missed: sync on a server I run myself, a sturdier recipe import, prices across stores and currencies, and receipt import. Zetteli is not affiliated with Grocery or its developer.
+
+## The name
+
+*Zetteli* (roughly "TSET-eh-lee") is Swiss German for a small slip of paper, the kind the shopping list goes on before you go *poschte*, Swiss German for grocery shopping. Zetteli is that slip for the whole household, on everyone's phone at once.
 
 ## Running it
 
-Ration runs from one image with Postgres beside it, under Docker Compose or in Kubernetes with its Helm chart. [deploy/README.md](deploy/README.md) explains both and lists the configuration.
+Zetteli runs from one image with Postgres beside it, under Docker Compose or in Kubernetes with its Helm chart. [deploy/README.md](deploy/README.md) explains both and lists the configuration.
 
 ## Development
 
@@ -121,9 +125,9 @@ The server is Go with `net/http` and Postgres through `pgx`. The UI is plain Jav
 
 ## Contributing
 
-Bug reports help most right now. [Open an issue](https://github.com/lopii19/ration/issues) with what you did, what happened instead, and your setup: phone and browser, and how you run the server.
+Bug reports help most right now. [Open an issue](https://github.com/lopii19/zetteli/issues) with what you did, what happened instead, and your setup: phone and browser, and how you run the server.
 
-Pull requests are welcome. For anything bigger than a fix, open an issue first so we can agree on the approach. Before you push, run `make test`, and `make e2e` if you changed the UI. CI checks `gofmt` and `go vet` and runs the Go and JavaScript tests. Contributions are licensed under the AGPL-3.0, like the rest of Ration.
+Pull requests are welcome. For anything bigger than a fix, open an issue first so we can agree on the approach. Before you push, run `make test`, and `make e2e` if you changed the UI. CI checks `gofmt` and `go vet` and runs the Go and JavaScript tests. Contributions are licensed under the AGPL-3.0, like the rest of Zetteli.
 
 ## License
 

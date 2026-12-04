@@ -1,5 +1,5 @@
 image:
-  repository: ghcr.io/lopii19/ration
+  repository: ghcr.io/lopii19/zetteli
   # The chart's appVersion when empty.
   tag: ""
   # Pins the image, such as sha256:…; the tag alone when empty.
@@ -9,23 +9,23 @@ image:
 # Replicas share live updates through Postgres, so any number works. More than one adds a PodDisruptionBudget.
 replicas: 1
 
-# Plain settings, see the configuration in deploy/README.md. RATION_URL is the address people open.
+# Plain settings, see the configuration in deploy/README.md. ZETTELI_URL is the address people open.
 env:
-  RATION_URL: https://shopping.example.com
+  ZETTELI_URL: https://shopping.example.com
 
 # Secrets as environment variables: DATABASE_URL (or the PG* variables) without postgres.enabled, OIDC_CLIENT_SECRET,
-# RATION_LLM_KEY.
+# ZETTELI_LLM_KEY.
 envFrom: []
 #  - secretRef:
-#      name: ration
+#      name: zetteli
 
 # A CloudNativePG cluster named <release>-db for the app, which needs the CloudNativePG operator in the cluster. The
 # app connects to it as the owner through the PG* variables; leave DATABASE_URL unset.
 postgres:
   enabled: false
   instances: 1
-  database: ration
-  owner: ration
+  database: zetteli
+  owner: zetteli
   # A kubernetes.io/basic-auth secret with the owner's username and password. Empty: CloudNativePG generates
   # <release>-db-app.
   existingSecret: ""

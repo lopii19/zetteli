@@ -16,8 +16,8 @@ jobs:
       postgres:
         image: postgres:19
         env:
-          POSTGRES_USER: ration
-          POSTGRES_PASSWORD: ration
+          POSTGRES_USER: zetteli
+          POSTGRES_PASSWORD: zetteli
         ports: ["5433:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
@@ -33,9 +33,9 @@ jobs:
         with:
           node-version: lts/*
       - run: node --test app/jstest/
-      - run: helm lint deploy/helm/ration
+      - run: helm lint deploy/helm/zetteli
 
-  # A v* tag publishes ghcr.io/lopii19/ration:<version>; every other run only builds.
+  # A v* tag publishes ghcr.io/lopii19/zetteli:<version>; every other run only builds.
   image:
     needs: [test]
     runs-on: ubuntu-latest
@@ -66,7 +66,7 @@ jobs:
           provenance: false
           tags: ${{ steps.meta.outputs.tags }}
 
-  # A v* tag publishes the chart as oci://ghcr.io/lopii19/charts/ration:<version>, for the image of the same version.
+  # A v* tag publishes the chart as oci://ghcr.io/lopii19/charts/zetteli:<version>, for the image of the same version.
   chart:
     needs: [image]
     if: startsWith(github.ref, 'refs/tags/v')
@@ -76,8 +76,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: helm package deploy/helm/ration --version "${GITHUB_REF_NAME#v}" --app-version "${GITHUB_REF_NAME#v}"
+      - run: helm package deploy/helm/zetteli --version "${GITHUB_REF_NAME#v}" --app-version "${GITHUB_REF_NAME#v}"
       - run: echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: helm push "ration-${GITHUB_REF_NAME#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts"
+      - run: helm push "zetteli-${GITHUB_REF_NAME#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts"

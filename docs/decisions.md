@@ -8,7 +8,7 @@ Decisions from the kickoff interview on 2026-11-30. When one changes, edit it he
 
 ## Open source, several households on one instance
 
-The code is public, so Ration works for people other than us from the start:
+The code is public, so Zetteli works for people other than us from the start:
 
 - An instance keeps any number of households. A household has a name, a currency, members, and its own stores, categories, products, prices, list, recipes and plan. Its members cannot see another household or tell that it exists. A user can belong to several households, such as a flat share and a family.
 - Postgres keeps households apart with row-level security on `household_id`, set per connection after the app has checked membership. Every reference inside a household is a composite key with `household_id`. The app refuses to start as a superuser, because row-level security does not bind one.
@@ -18,15 +18,15 @@ The code is public, so Ration works for people other than us from the start:
 
 ## Login
 
-With `OIDC_ISSUER` set, Ration is an OIDC client. The group `ration-users` may sign in and `ration-admins` are instance admins. Without `OIDC_ISSUER`, the instance keeps its own users with passwords, a setup code in the log for the first user, and a lockout after repeated wrong passwords.
+With `OIDC_ISSUER` set, Zetteli is an OIDC client. The group `zetteli-users` may sign in and `zetteli-admins` are instance admins. Without `OIDC_ISSUER`, the instance keeps its own users with passwords, a setup code in the log for the first user, and a lockout after repeated wrong passwords.
 
-A session lasts 30 days and lives in a Postgres table. Shopping happens on the go, and an expired session in the supermarket means no sync until someone signs in again. Groups are read at sign-in, so removing someone from `ration-users` takes effect within 30 days unless a household admin removes them from the household first.
+A session lasts 30 days and lives in a Postgres table. Shopping happens on the go, and an expired session in the supermarket means no sync until someone signs in again. Groups are read at sign-in, so removing someone from `zetteli-users` takes effect within 30 days unless a household admin removes them from the household first.
 
 A household admin invites guests for a stay, such as a holiday. A stay has a name, a last day and one link. Whoever opens the link types a name and is a guest: a user without a login who is a member of that household. This works the same with single sign-on and with local users, because it uses neither. Opening the link creates nothing, because chat apps open a link to preview it. A guest's session lasts until the end of the stay's last day in the household's time zone. A guest who lost it, or took another device, opens the link again and types or taps their name. The link is all a guest has, so whoever has it can come in as any guest of the stay, and every guest may do the same things. A guest does what a member does, but creates no household, cannot be made an admin and is not found as a login by name. A stay takes at most 50 guests. Someone with a login who opens the link signed in joins as themselves: a member until the stay goes, who keeps their login afterwards. The link's page offers no sign-in, so that a guest does not read it as something they need. Whoever is in a household by a stay reads how many days it has left beside the household's name. Ending the stay, or the cleanup after its last day, deletes the stay with its guests and memberships: the guests are signed out, and what they entered stays, without their name. The link's token is stored as it is, so that an admin can show the link again.
 
 ## Platform: an installable web app
 
-Ration is a progressive web app, installed to the iPhone home screen. A native iOS app would mean a second codebase and the App Store, for no feature we need. Barcode scanning is dropped.
+Zetteli is a progressive web app, installed to the iPhone home screen. A native iOS app would mean a second codebase and the App Store, for no feature we need. Barcode scanning is dropped.
 
 It has to be installed to the home screen. Safari deletes the stored data of a website that hasn't been opened for seven days, but not that of a home screen app, and losing the local copy would lose changes that haven't synced yet.
 
@@ -46,7 +46,7 @@ A CRDT library such as Yjs would merge offline edits without any code of ours, b
 
 - One shopping list per household. A store view (Migros, Coop, Kaufland, Ikea) shows the products bought at that store and the products that can be bought anywhere. The "All" view shows everything.
 - A product has zero or more stores. No store means any store, what the store "Allgemein" stands for in Grocery today.
-- Categories correspond to aisles and areas. They are the same in every store, but each store has its own order, set by drag and drop. The "All" view uses the household's default order. Ration doesn't learn the order of items from shopping.
+- Categories correspond to aisles and areas. They are the same in every store, but each store has its own order, set by drag and drop. The "All" view uses the household's default order. Zetteli doesn't learn the order of items from shopping.
 
 ## The list while shopping
 
@@ -73,38 +73,38 @@ A price is entered by tapping it while shopping, or comes from a receipt later. 
 
 We shop at Kaufland in Germany, where prices are in EUR and the VAT can be claimed back.
 
-- A store has a currency, by default the household's. Ration records a price in the store's currency, as it stands on the shelf or the receipt, and converts it at today's exchange rate wherever it compares or adds up prices. A price from three months ago therefore follows the rate, which is what matters when deciding where to buy today. The rates come once a day from [Frankfurter](https://frankfurter.dev/), so Ration needs egress to it. Phones keep the last rate they synced and use it offline.
+- A store has a currency, by default the household's. Zetteli records a price in the store's currency, as it stands on the shelf or the receipt, and converts it at today's exchange rate wherever it compares or adds up prices. A price from three months ago therefore follows the rate, which is what matters when deciding where to buy today. The rates come once a day from [Frankfurter](https://frankfurter.dev/), so Zetteli needs egress to it. Phones keep the last rate they synced and use it offline.
 - A view shows one currency. A store view shows every price, its total and the cheapest-store hint in the store's currency, the hint converted ("Migros € 1.91"). The "All" view uses the household currency.
-- A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Ration compares that store's prices without VAT, while the list keeps showing the shelf price with VAT. The store view shows both totals and how much is missing to the minimum.
-- Ration doesn't model Swiss import duties. Over the duty-free allowance, Swiss VAT is due on the way home, and the comparison without German VAT is too optimistic.
+- A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Zetteli compares that store's prices without VAT, while the list keeps showing the shelf price with VAT. The store view shows both totals and how much is missing to the minimum.
+- Zetteli doesn't model Swiss import duties. Over the duty-free allowance, Swiss VAT is due on the way home, and the comparison without German VAT is too optimistic.
 
 ## Receipts
 
-The Migros, Coop and Kaufland apps provide digital receipts as PDF. Ration imports these instead of photos, because each chain's app writes one fixed layout that a plain parser reads reliably, where OCR on a crumpled receipt is not; no language model is needed to read them. The PDF itself is not kept.
+The Migros, Coop and Kaufland apps provide digital receipts as PDF. Zetteli imports these instead of photos, because each chain's app writes one fixed layout that a plain parser reads reliably, where OCR on a crumpled receipt is not; no language model is needed to read them. The PDF itself is not kept.
 
 Matching a line such as "MBud Hackfl. Rind 500g" to a product goes in steps, against the products checked off on that day's trip at that store, or all products when there is none:
 
 1. A line a member has confirmed before is remembered. Each chain writes a product the same way on every receipt, so from the second receipt on most lines match this way.
 2. Names: every word of the product's name in the line, also in the plural, at the end of a compound ("Rispentomaten" is Tomaten) or abbreviated where the receipt abbreviates ("Hackfl."). When two products fit, or another product's name ends the same way, the line stays open: a wrong product is worse than none. On twelve real receipts, with product names as a household writes them, this matched 73 % of the lines, one of 64 wrongly.
-3. What is left is mostly synonyms and brands ("Peterli" is Petersilie, a brand name is mineral water). If `RATION_LLM_URL` points at an OpenAI-compatible API, such as LiteLLM, a language model proposes products for these lines. It gets only the open lines and the candidates' names, about a thousand tokens a receipt: with Claude Haiku 5.5 at list prices ($0.10 per million input tokens, $0.50 output) well under a cent a month for a household. Without one, members match these lines by hand.
+3. What is left is mostly synonyms and brands ("Peterli" is Petersilie, a brand name is mineral water). If `ZETTELI_LLM_URL` points at an OpenAI-compatible API, such as LiteLLM, a language model proposes products for these lines. It gets only the open lines and the candidates' names, about a thousand tokens a receipt: with Claude Haiku 5.5 at list prices ($0.10 per million input tokens, $0.50 output) well under a cent a month for a household. Without one, members match these lines by hand.
 
 A member confirms or changes each match, and then the prices go into the store's prices, as the receipt says them, and every confirmed line is remembered for the next receipt.
 
 ## Recipes and the meal plan
 
-- A recipe-book source is read through its `books.json` and nginx's JSON listing of `recipes/<book>/`; each recipe from its page at `r/<book>/<recipe>`. A household adds a recipe by its URL: Ration fetches the page and reads its [schema.org Recipe](https://schema.org/Recipe) JSON-LD, which recipe-book serves at `r/<book>/<recipe>` and most recipe sites serve too, or else its schema.org microdata, the only markup Swissmilk has. A household can also add a whole recipe-book site as a source, and Ration lists all its recipes from the site's book listing.
-- Ration keeps a copy of each recipe so it works offline, and refreshes the copy from the source daily.
+- A recipe-book source is read through its `books.json` and nginx's JSON listing of `recipes/<book>/`; each recipe from its page at `r/<book>/<recipe>`. A household adds a recipe by its URL: Zetteli fetches the page and reads its [schema.org Recipe](https://schema.org/Recipe) JSON-LD, which recipe-book serves at `r/<book>/<recipe>` and most recipe sites serve too, or else its schema.org microdata, the only markup Swissmilk has. A household can also add a whole recipe-book site as a source, and Zetteli lists all its recipes from the site's book listing.
+- Zetteli keeps a copy of each recipe so it works offline, and refreshes the copy from the source daily.
 - A household edits any recipe in place, a site's too: with the first change the copy is its own and no longer refreshed. It keeps its link, so that its recipe-book doesn't add it a second time, and it stays when the site drops it or the household removes the source. Any recipe can also go onto the list without being planned, so a set of products bought together is a recipe without portions.
 - It shows the metadata the source provides: portions, cooking time and nutrition. It keeps the steps too, a step a line, so that cooking needs neither the site nor a connection; a household edits them like the ingredients.
 - A plan entry is a recipe, a link without recipe data, or free text ("the curry from that video"). Its state is idea, planned (with an optional date, there is no week calendar) or ready.
 - Ready means the groceries are bought. It is set automatically once all list items from that entry are bought, or when a member adds its ingredients to the list and nothing needs buying. There is no switch for the state: putting an idea on a day of the week, or its ingredients on the list, plans it.
 - Cooking logs the date in the history and takes the entry out of the plan. The recipe shows when it was last cooked and how often. The history shows by date, or by recipe: what was last cooked four weeks ago or longer, and what is cooked most often. The history records the date only: no rating, no note and no cook.
 
-Ration fetches the pages members name from the server, so it refuses addresses inside the server's network: link-local ones, such as a cloud's metadata, always; loopback and private ones unless `RATION_FETCH_PRIVATE` is set for a recipe site in the home network.
+Zetteli fetches the pages members name from the server, so it refuses addresses inside the server's network: link-local ones, such as a cloud's metadata, always; loopback and private ones unless `ZETTELI_FETCH_PRIVATE` is set for a recipe site in the home network.
 
 ## Adding a recipe to the list
 
-A sheet lists the recipe's ingredients with a portion selector. Staples such as salt, oil and spices start unchecked, the rest checked, and the member adjusts before adding. Ration remembers which product an ingredient name maps to, per household, so the second time needs no choice. A product already on the list gets the new amount added when the units match, and both amounts shown when they don't ("500 g + 1 Pck.").
+A sheet lists the recipe's ingredients with a portion selector. Staples such as salt, oil and spices start unchecked, the rest checked, and the member adjusts before adding. Zetteli remembers which product an ingredient name maps to, per household, so the second time needs no choice. A product already on the list gets the new amount added when the units match, and both amounts shown when they don't ("500 g + 1 Pck.").
 
 ## Languages
 
@@ -130,9 +130,9 @@ Dark, after Grocery: black background, cards in dark grey, yellow accent, large 
 
 The app expects requests straight from the gateway, without an authenticating proxy in front, and signs people in itself through the OIDC provider, which decides who may sign in. Without a session, the app answers only its sign-in and static files; the API answers 401, and the app shows a sign-in prompt and keeps working on its local copy.
 
-An authenticating proxy (Authentik's) was in front at first. Its own sign-in stopped the iPhone app on a blank page: after the password, the proxy's callback came back without the proxy's cookie and answered 400. Removing it costs a layer: a bug in the app's sign-in code is reachable from the internet. Someone disabled at the provider keeps their app session until it ends, unless an admin removes them in Ration.
+An authenticating proxy (Authentik's) was in front at first. Its own sign-in stopped the iPhone app on a blank page: after the password, the proxy's callback came back without the proxy's cookie and answered 400. Removing it costs a layer: a bug in the app's sign-in code is reachable from the internet. Someone disabled at the provider keeps their app session until it ends, unless an admin removes them in Zetteli.
 
-Code lives in `lopii19/ration` under the AGPL-3.0. GitHub Actions runs the tests and, for a `v*` tag, pushes the image to `ghcr.io/lopii19/ration`. Recipe-book stays a static site: Ration reads it and needs no change there.
+Code lives in `lopii19/zetteli` under the AGPL-3.0. GitHub Actions runs the tests and, for a `v*` tag, pushes the image to `ghcr.io/lopii19/zetteli`. Recipe-book stays a static site: Zetteli reads it and needs no change there.
 
 ## Not in scope
 

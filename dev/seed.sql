@@ -38,7 +38,7 @@ JOIN products p ON p.name = i.name;
 -- Prices, made up. Kaufland is in Germany: EUR, with the VAT refund.
 UPDATE categories SET vat_rate = 'standard' WHERE name IN ('Toiletries', 'Household');
 UPDATE stores SET currency = 'EUR', vat_refund = true, vat_reduced = 7, vat_standard = 19, vat_minimum = 50.01 WHERE name = 'Kaufland';
--- Made up too, so that development needs no network: Frankfurter's rate replaces it unless RATION_NO_FETCH is set.
+-- Made up too, so that development needs no network: Frankfurter's rate replaces it unless ZETTELI_NO_FETCH is set.
 INSERT INTO exchange_rates (currency, quote, rate, date) VALUES ('EUR', 'CHF', 0.94, current_date);
 UPDATE products p SET package_amount = v.amount, package_unit = v.unit FROM (VALUES
     ('Red onions', 500, 'g'), ('Tomatoes', 1, 'kg'), ('Cucumber', 1, 'pc'), ('Chives', 25, 'g'), ('Crème fraîche', 200, 'g'),

@@ -1,17 +1,17 @@
-# Ration and its database on one machine. Put the two passwords into a .env file next to this one:
+# Zetteli and its database on one machine. Put the two passwords into a .env file next to this one:
 #
 #   POSTGRES_PASSWORD=<the database superuser's>
-#   RATION_DB_PASSWORD=<the app's>
+#   ZETTELI_DB_PASSWORD=<the app's>
 #
 # then run `docker compose up -d` and open http://localhost:8080. The first sign-in asks for a setup code, which is in
-# `docker compose logs ration`.
+# `docker compose logs zetteli`.
 services:
-  ration:
-    image: ghcr.io/lopii19/ration:1.0.1
+  zetteli:
+    image: ghcr.io/lopii19/zetteli:1.0.1
     environment:
-      DATABASE_URL: postgres://ration:${RATION_DB_PASSWORD:?}@db/ration
+      DATABASE_URL: postgres://zetteli:${ZETTELI_DB_PASSWORD:?}@db/zetteli
       # The address people open. With https://, cookies are sent over HTTPS only.
-      RATION_URL: http://localhost:8080
+      ZETTELI_URL: http://localhost:8080
     ports:
       - "8080:8080"
     depends_on:
@@ -27,11 +27,11 @@ services:
       # The app refuses a superuser, which row-level security does not bind: it connects as a plain role that owns
       # its database.
       - source: init
-        target: /docker-entrypoint-initdb.d/ration.sql
+        target: /docker-entrypoint-initdb.d/zetteli.sql
     volumes:
       - db:/var/lib/postgresql
     healthcheck:
-      test: pg_isready -U postgres -d ration
+      test: pg_isready -U postgres -d zetteli
       interval: 2s
       retries: 30
     restart: unless-stopped
@@ -39,8 +39,8 @@ services:
 configs:
   init:
     content: |
-      CREATE ROLE ration LOGIN PASSWORD '${RATION_DB_PASSWORD:?}';
-      CREATE DATABASE ration OWNER ration;
+      CREATE ROLE zetteli LOGIN PASSWORD '${ZETTELI_DB_PASSWORD:?}';
+      CREATE DATABASE zetteli OWNER zetteli;
 
 volumes:
   db:

@@ -1,10 +1,10 @@
 apiVersion: v2
-name: ration
+name: zetteli
 description: Shared shopping list and meal planner for households
 type: application
 # CI publishes the chart with every release, at the release's version for both.
 version: 1.0.1
 appVersion: "1.0.1"
-home: https://github.com/lopii19/ration
+home: https://github.com/lopii19/zetteli
 sources:
-  - https://github.com/lopii19/ration
+  - https://github.com/lopii19/zetteli

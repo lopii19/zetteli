@@ -51,7 +51,7 @@ func (a *app) frankfurterRate(ctx context.Context, currency, quote string) (date
 	if err != nil {
 		return "", "", err
 	}
-	req.Header.Set("User-Agent", "ration")
+	req.Header.Set("User-Agent", "zetteli")
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return "", "", err

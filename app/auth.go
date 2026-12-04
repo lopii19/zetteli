@@ -35,7 +35,7 @@ const (
 	sessionCookie = "session"
 	oidcCookie    = "oidc"
 	// Long, because an expired session in the supermarket means no sync until someone signs in again. The groups are
-	// only read at sign-in, so someone removed from ration-users keeps access this long unless a household admin
+	// only read at sign-in, so someone removed from zetteli-users keeps access this long unless a household admin
 	// removes them first.
 	sessionTTL = 30 * 24 * time.Hour
 )
@@ -75,11 +75,11 @@ func newOIDCLogin(ctx context.Context, issuer, clientID, clientSecret, redirectU
 	}, nil
 }
 
-// accessFromGroups reads from the provider's groups whether a login may use the instance, as one of ration-users,
-// and whether as its admin, as one of ration-admins. What someone may do in a household is its admins' to say.
+// accessFromGroups reads from the provider's groups whether a login may use the instance, as one of zetteli-users,
+// and whether as its admin, as one of zetteli-admins. What someone may do in a household is its admins' to say.
 func accessFromGroups(groups []string) (admin, ok bool) {
-	admin = slices.Contains(groups, "ration-admins")
-	return admin, admin || slices.Contains(groups, "ration-users")
+	admin = slices.Contains(groups, "zetteli-admins")
+	return admin, admin || slices.Contains(groups, "zetteli-users")
 }
 
 func (a *app) login(w http.ResponseWriter, r *http.Request) {
@@ -142,7 +142,7 @@ func (a *app) callback(w http.ResponseWriter, r *http.Request) {
 	}
 	admin, ok := accessFromGroups(claims.Groups)
 	if !ok {
-		http.Error(w, "no access to ration", http.StatusForbidden)
+		http.Error(w, "no access to zetteli", http.StatusForbidden)
 		return
 	}
 	if err := a.signIn(r.Context(), w, idToken.Subject, cmp.Or(claims.Name, claims.Username, claims.Email), claims.Email, admin); err != nil {
