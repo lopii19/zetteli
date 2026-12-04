@@ -7,7 +7,7 @@
 # `docker compose logs zetteli`.
 services:
   zetteli:
-    image: ghcr.io/lopii19/zetteli:1.1.0
+    image: ghcr.io/lopii19/zetteli:1.1.1
     environment:
       DATABASE_URL: postgres://zetteli:${ZETTELI_DB_PASSWORD:?}@db/zetteli
       # The address people open. With https://, cookies are sent over HTTPS only.
