@@ -4,21 +4,21 @@ Decisions from the kickoff interview on 2026-11-30. When one changes, edit it he
 
 ## Why we build our own app
 
-[Grocery](https://www.smartgrocery.app/) is what we use today. Its look and its store concept are what we want to keep. Sync between two phones is unreliable, its recipe import is weak, and it spends effort on things we don't use: a learned item order, inventory and best-before dates. Most of what we cook comes from our own recipe site (recipe-book), so planning meals and filling the list belong next to it.
+[Grocery](https://www.smartgrocery.app/) is what we use today. Its look and its store concept are what we want to keep. Sync between two phones is unreliable, its recipe import is weak, and it spends effort on things we don't use: a learned item order, inventory and best-before dates. Most of what we cook comes from our own static recipe site, built with recipe-book, so planning meals and filling the list belong next to it.
 
 ## Open source, several households on one instance
 
-The code will be public, so Ration works for people other than us from the start:
+The code is public, so Ration works for people other than us from the start:
 
 - An instance keeps any number of households. A household has a name, a currency, members, and its own stores, categories, products, prices, list, recipes and plan. Its members cannot see another household or tell that it exists. A user can belong to several households, such as a flat share and a family.
-- The rules come from commonwealth, whose pools work the same way. Postgres keeps households apart with row-level security on `household_id`, set per connection after the app has checked membership. Every reference inside a household is a composite key with `household_id`. The app refuses to start as a superuser, because row-level security does not bind one.
+- Postgres keeps households apart with row-level security on `household_id`, set per connection after the app has checked membership. Every reference inside a household is a composite key with `household_id`. The app refuses to start as a superuser, because row-level security does not bind one.
 - Roles: any user creates a household and becomes its admin; an instance admin can also create one for someone else and appoint admins. A name may repeat across the instance, since a taken one would tell the user that another household exists. A member hides a household from their own list; an admin archives it, which takes it out of every member's list and closes it to all but its admins, who can restore it. Neither deletes anything. A household admin adds and removes members and edits stores and categories. Every member can do everything else. There is no read-only role.
 - The currency is set when a household is created. It can change while the household has no price recorded.
 - Names, amounts and identities in code, tests and docs are made up. Real data lives only in the database.
 
 ## Login
 
-Like commonwealth: with `OIDC_ISSUER` set, Ration is an OIDC client, here of the homelab Authentik. The group `ration-users` may sign in and `ration-admins` are instance admins. Without `OIDC_ISSUER`, the instance keeps its own users with passwords, a setup code in the log for the first user, and the same lockout rules as commonwealth. The login code is ported from there.
+With `OIDC_ISSUER` set, Ration is an OIDC client. The group `ration-users` may sign in and `ration-admins` are instance admins. Without `OIDC_ISSUER`, the instance keeps its own users with passwords, a setup code in the log for the first user, and a lockout after repeated wrong passwords.
 
 A session lasts 30 days and lives in a Postgres table. Shopping happens on the go, and an expired session in the supermarket means no sync until someone signs in again. Groups are read at sign-in, so removing someone from `ration-users` takes effect within 30 days unless a household admin removes them from the household first.
 
@@ -40,7 +40,7 @@ Two people check off items in the same store at the same time, and the mobile ne
 - Conflicts resolve per field: the change with the later timestamp from the phone's clock wins. Both people checking the same item can't conflict, and one checking an item while the other changes its amount keeps both changes. A deletion wins over an edit. Phone clocks are synced over the network, so ordering by them is good enough. A phone with a wrong clock would win or lose conflicts wrongly; one ahead of the server's counts as the server's time.
 - The same product put on the list by two phones offline stays one item, with the later amount: adding the two amounts would need the operations to say "add" instead of "set", for a rare case.
 
-A CRDT library such as Yjs would merge offline edits without any code of ours, but then the data would live in an opaque document instead of tables. Prices, receipts and history are relational, and SQL is where commonwealth does all its computing.
+A CRDT library such as Yjs would merge offline edits without any code of ours, but then the data would live in an opaque document instead of tables. Prices, receipts and history are relational and are best reckoned in SQL.
 
 ## Stores and categories
 
@@ -67,13 +67,13 @@ Each item shows:
 
 The line below the title shows how many items are left to buy and an estimated total, where it is seen without scrolling.
 
-A price is entered by tapping it while shopping, or comes from a receipt later. Money is stored as Postgres `numeric`, as in commonwealth. Unit prices, the hint and the total are reckoned on the phone, because the list has to show them offline: they are estimates for display, rounded to the cent, and nothing reckoned there is stored.
+A price is entered by tapping it while shopping, or comes from a receipt later. Money is stored as Postgres `numeric`. Unit prices, the hint and the total are reckoned on the phone, because the list has to show them offline: they are estimates for display, rounded to the cent, and nothing reckoned there is stored.
 
 ## Stores abroad: currency and VAT refund
 
 We shop at Kaufland in Germany, where prices are in EUR and the VAT can be claimed back.
 
-- A store has a currency, by default the household's. Ration records a price in the store's currency, as it stands on the shelf or the receipt, and converts it at today's exchange rate wherever it compares or adds up prices. A price from three months ago therefore follows the rate, which is what matters when deciding where to buy today. The rates come once a day from [Frankfurter](https://frankfurter.dev/), as in commonwealth, so Ration needs egress to it. Phones keep the last rate they synced and use it offline.
+- A store has a currency, by default the household's. Ration records a price in the store's currency, as it stands on the shelf or the receipt, and converts it at today's exchange rate wherever it compares or adds up prices. A price from three months ago therefore follows the rate, which is what matters when deciding where to buy today. The rates come once a day from [Frankfurter](https://frankfurter.dev/), so Ration needs egress to it. Phones keep the last rate they synced and use it offline.
 - A view shows one currency. A store view shows every price, its total and the cheapest-store hint in the store's currency, the hint converted ("Migros € 1.91"). The "All" view uses the household currency.
 - A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Ration compares that store's prices without VAT, while the list keeps showing the shelf price with VAT. The store view shows both totals and how much is missing to the minimum.
 - Ration doesn't model Swiss import duties. Over the duty-free allowance, Swiss VAT is due on the way home, and the comparison without German VAT is too optimistic.
@@ -86,7 +86,7 @@ Matching a line such as "MBud Hackfl. Rind 500g" to a product goes in steps, aga
 
 1. A line a member has confirmed before is remembered. Each chain writes a product the same way on every receipt, so from the second receipt on most lines match this way.
 2. Names: every word of the product's name in the line, also in the plural, at the end of a compound ("Rispentomaten" is Tomaten) or abbreviated where the receipt abbreviates ("Hackfl."). When two products fit, or another product's name ends the same way, the line stays open: a wrong product is worse than none. On twelve real receipts, with product names as a household writes them, this matched 73 % of the lines, one of 64 wrongly.
-3. What is left is mostly synonyms and brands ("Peterli" is Petersilie, a brand name is mineral water). If `RATION_LLM_URL` points at an OpenAI-compatible API (LiteLLM in the homelab), a language model proposes products for these lines. It gets only the open lines and the candidates' names, about a thousand tokens a receipt: with Claude Haiku 5.5 at list prices ($0.10 per million input tokens, $0.50 output) well under a cent a month for a household. Without one, members match these lines by hand.
+3. What is left is mostly synonyms and brands ("Peterli" is Petersilie, a brand name is mineral water). If `RATION_LLM_URL` points at an OpenAI-compatible API, such as LiteLLM, a language model proposes products for these lines. It gets only the open lines and the candidates' names, about a thousand tokens a receipt: with Claude Haiku 5.5 at list prices ($0.10 per million input tokens, $0.50 output) well under a cent a month for a household. Without one, members match these lines by hand.
 
 A member confirms or changes each match, and then the prices go into the store's prices, as the receipt says them, and every confirmed line is remembered for the next receipt.
 
@@ -118,27 +118,22 @@ Dark, after Grocery: black background, cards in dark grey, yellow accent, large 
 
 | Part | Choice | Why |
 | --- | --- | --- |
-| Server | Go, `net/http` with `ServeMux` patterns | As in commonwealth: one static binary, stdlib routing |
-| UI | Plain JavaScript rendered in the browser from a JSON API under `/api`, a service worker, no build chain. Only the sign-in, a stay's link and the instance's administration are server-rendered Go templates | The app must run offline, which rules out commonwealth's server-rendered htmx. The other pages need the server anyway and are ported from commonwealth as they are |
+| Server | Go, `net/http` with `ServeMux` patterns | One static binary, stdlib routing |
+| UI | Plain JavaScript rendered in the browser from a JSON API under `/api`, a service worker, no build chain. Only the sign-in, a stay's link and the instance's administration are server-rendered Go templates | The app must run offline, which rules out server-rendered pages. The other pages need the server anyway |
 | Local data | IndexedDB | The browser's database for structured data on the phone |
 | Live updates | Server-sent events | One-way push is enough: phones send changes with ordinary requests |
-| Database | Postgres via CloudNativePG, driver `pgx/v5`, row-level security on `household_id` | Homelab already runs CNPG; same isolation as commonwealth |
+| Database | Postgres, driver `pgx/v5`, row-level security on `household_id` | Households are kept apart by the database, not only by the app |
 | Migrations | Embedded SQL files, applied at startup under an advisory lock | Replicas start concurrently |
-| Login | `coreos/go-oidc` + `golang.org/x/oauth2`, or local users | Ported from commonwealth |
+| Login | `coreos/go-oidc` + `golang.org/x/oauth2`, or local users | The two maintained libraries for the job |
 
 ## Hosting
 
-The app runs at `shopping.example.com` in the homelab Kubernetes cluster as `k8s/workloads/ration` on the in-repo `workload` chart, with a CNPG database. The gateway sends requests straight to the app, without the Authentik proxy that commonwealth has in front. The app signs people in through Authentik itself, and Authentik admits only `family` and `admins`. Without a session, the app answers only its sign-in and static files; the API answers 401, and the app shows a sign-in prompt and keeps working on its local copy.
+The app expects requests straight from the gateway, without an authenticating proxy in front, and signs people in itself through the OIDC provider, which decides who may sign in. Without a session, the app answers only its sign-in and static files; the API answers 401, and the app shows a sign-in prompt and keeps working on its local copy.
 
-The proxy was in front at first. Its own sign-in stopped the iPhone app on a blank page: after the password, the proxy's callback came back without the proxy's cookie and answered 400. Removing it costs a layer: a bug in the app's sign-in code is reachable from the internet. Someone disabled in Authentik keeps their app session until it ends, unless an admin removes them in Ration.
+An authenticating proxy (Authentik's) was in front at first. Its own sign-in stopped the iPhone app on a blank page: after the password, the proxy's callback came back without the proxy's cookie and answered 400. Removing it costs a layer: a bug in the app's sign-in code is reachable from the internet. Someone disabled at the provider keeps their app session until it ends, unless an admin removes them in Ration.
 
-Code lives in `lopii19/ration`, private during development and public later. GitHub Actions runs the tests and pushes the image to `ghcr.io/lopii19/ration`. Recipe-book stays a static site: Ration reads it and needs no change there.
+Code lives in `lopii19/ration` under the AGPL-3.0. GitHub Actions runs the tests and, for a `v*` tag, pushes the image to `ghcr.io/lopii19/ration`. Recipe-book stays a static site: Ration reads it and needs no change there.
 
 ## Not in scope
 
 Inventory, best-before dates, a learned item order, barcode scanning, migrating data from Grocery.
-
-## Open questions
-
-- The homelab pins egress per domain. Importing a recipe from any URL needs either open HTTPS egress for Ration or one entry per recipe site.
-- The license.

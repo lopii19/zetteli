@@ -6,8 +6,6 @@ A shared shopping list and meal planner for households. The list syncs live betw
 - [docs/domain-model.md](docs/domain-model.md): households, products, prices, the list and the recipe plan
 - [docs/roadmap.md](docs/roadmap.md): what is planned next
 
-The clickable [mockup](https://example.com/mockup) shows the screens and flows, with made-up data. It is private until shared from its page.
-
 ## Development
 
 Needs Go, Docker and [watchexec](https://github.com/watchexec/watchexec).
@@ -35,3 +33,7 @@ make reset # an empty development database
 | `OIDC_ISSUER` | Sign in through this OpenID Connect provider instead of local users. Members of the group `ration-users` may sign in, `ration-admins` are the instance's admins |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | The app's client at the provider, with the redirect URL `<RATION_URL>/auth/callback` |
 | `OIDC_ACCOUNT_URL` | The provider's page where a user changes their password, such as Authentik's `https://auth.example.com/if/user/#/settings`. Set, the app's "Change password" leads there |
+
+## License
+
+[AGPL-3.0](LICENSE)
