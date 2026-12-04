@@ -223,8 +223,8 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :root[data-hand="left"] .trip { flex-direction: row-reverse; padding: 6px 8px 6px 6px; }
 /* The same holds on every screen: the menu, a sheet's Done and what a row or a bar offers to tap come to the left
    edge, while text keeps its order. Going back stays on the left, where it is on an iPhone. */
-:root[data-hand="left"] :is(.topbar:has(nav.tabs), .topbar:has(.pager), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .sheet .buttons, .trip-sheet .buttons) { flex-direction: row-reverse; }
-:root[data-hand="left"] :is(.pick .pill, .entry .actions, .price-line .round, .toast .undo) { order: -1; }
+:root[data-hand="left"] :is(.topbar:has(nav.tabs), nav.tabs, .sheet-head, .quick li, #add-form .field, .bottombar.wide, .stepper, .plan-card .row-field, .sheet .buttons, .trip-sheet .buttons) { flex-direction: row-reverse; }
+:root[data-hand="left"] :is(.price-line .round, .toast .undo) { order: -1; }
 :root[data-hand="left"] .sheet-head { text-align: end; }
 :root[data-hand="left"] .composer .sheet-head .link { margin: 0 auto 0 0; }
 :root[data-hand="left"] .quick .name { padding: 0 12px 0 10px; }
@@ -232,7 +232,6 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :root[data-hand="left"] .stepper { padding: 8px 16px 8px 8px; }
 :root[data-hand="left"] .plan-card .row-field { padding: 6px 16px 6px 8px; }
 :root[data-hand="left"] .toast .undo { padding: 0 8px 0 0; }
-:root[data-hand="left"] .recipe .corner { right: auto; left: 8px; }
 .items li.checked .name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
 
 /* The circle sits on the right, where the thumb is, and takes the row's whole height. */
