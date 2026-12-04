@@ -363,7 +363,6 @@ function membersSection(admin) {
     h('span', { class: m.role === 'admin' ? 'tag accent' : 'meta' }, t(m.stay ? 'role.guest' : `role.${m.role}`)),
   ];
   return h('section', { class: 'stack-l' },
-    h('p', { class: 'hint lead' }, [state.household.name, tn('households.members', own.length), tn('members.admin_count', admins.length)].join(' · ')),
     h('ul', { class: 'card rows' }, own.map((m) => h('li', {}, admin
       ? h('button', { class: 'row', onclick: () => memberSheet(m.id) }, row(m), icon('chevron', 16))
       : h('div', { class: 'row' }, row(m))))),

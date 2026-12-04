@@ -485,8 +485,6 @@
   "undo.ready": "{name} ist bereit",
   "members.you": "Du",
   "members.add": "Mitglied hinzufügen",
-  "members.admin_count": "{n} Admins",
-  "members.admin_count_one": "1 Admin",
   "members.ask_admins": "Nur Admins nehmen Mitglieder auf oder ändern eine Rolle. Frag {names}.",
   "members.leave": "Haushalt verlassen",
   "members.leave_detail": "Du siehst seine Liste, seinen Plan und seine Rezepte nicht mehr. Ein Admin kann dich wieder aufnehmen.",

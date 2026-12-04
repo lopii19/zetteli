@@ -1084,7 +1084,6 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
    colour among their own settings */
 
 button.row { cursor: pointer; font: inherit; }
-.hint.lead { font-size: 15px; margin-top: -12px; }
 .screen > header { gap: 6px; }
 .screen > header .hint { font-size: 15px; }
 .sheet .segmented { background: var(--raised); }

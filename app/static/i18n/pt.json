@@ -485,8 +485,6 @@
   "undo.ready": "{name} está pronto",
   "members.you": "Tu",
   "members.add": "Adicionar membro",
-  "members.admin_count": "{n} administradores",
-  "members.admin_count_one": "1 administrador",
   "members.ask_admins": "Só os administradores adicionam membros ou mudam uma função. Pergunta a {names}.",
   "members.leave": "Sair do agregado",
   "members.leave_detail": "Deixas de ver a lista, o plano e as receitas dele. Um administrador pode voltar a adicionar-te.",

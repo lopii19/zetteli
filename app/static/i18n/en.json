@@ -485,8 +485,6 @@
   "undo.ready": "{name} is ready",
   "members.you": "You",
   "members.add": "Add member",
-  "members.admin_count": "{n} admins",
-  "members.admin_count_one": "1 admin",
   "members.ask_admins": "Only admins add members or change a role. Ask {names}.",
   "members.leave": "Leave household",
   "members.leave_detail": "You no longer see its list, plan and recipes. An admin can add you again.",
