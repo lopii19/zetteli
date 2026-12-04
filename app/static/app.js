@@ -28,9 +28,11 @@ let settled;
 const follow = () => {
   const height = Math.max(0, Math.round(document.documentElement.clientHeight - visible.height));
   if (height > 0) localStorage.setItem('keyboard', height);
-  const covered = Math.max(0, height - Math.round(visible.offsetTop)) || expected;
+  // Bouncing past the page's end moves offsetTop too, without a keyboard: the menu and the sheets then stay put.
+  const pushed = height > 0 ? Math.round(visible.offsetTop) : 0;
+  const covered = Math.max(0, height - pushed) || expected;
   document.documentElement.style.setProperty('--kb', `${covered}px`);
-  document.documentElement.style.setProperty('--vv-top', `${Math.round(visible.offsetTop)}px`);
+  document.documentElement.style.setProperty('--vv-top', `${pushed}px`);
   document.documentElement.classList.toggle('keyboard', covered > 0);
 };
 visible?.addEventListener('resize', follow);
