@@ -1,6 +1,7 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
 import { aisles, categoryOrder, normalize } from './model.js';
+import { productSheet } from './item.js';
 import { accents, api, ask, day, fail, h, icon, languages, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
@@ -102,22 +103,17 @@ async function saveAccent(accent) {
 function categories(admin) {
   const saveOrder = (ids) => change(...ids.map((id, i) => ({ entity: 'categories', entity_id: id, fields: { position: i + 1 } })));
   return h('section', { class: 'stack-l' },
-    orderList(state.data.categories, admin, saveOrder,
-      (c) => (admin ? h('button', { class: 'name link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'name' }, c.name)),
-      (c) => [
+    orderList(state.data.categories, admin, saveOrder, {
+      add: t('settings.add_category'),
+      addName: (name) => addCategory(name),
+      extra: (c) => [
         c.store_id && h('span', { class: 'tag' }, state.data.stores.find((s) => s.id === c.store_id)?.name),
         h('button', {
           class: 'icon staple', 'aria-pressed': String(!!c.staple), disabled: !admin, 'aria-label': t('settings.staple_toggle', { name: c.name }),
           onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
         }, icon('home', 18)),
-      ]),
-    admin && h('button', {
-      class: 'pill',
-      onclick: async () => {
-        const r = await ask({ title: t('settings.add_category'), ok: t('action.add') });
-        if (r.action === 'ok' && r.value) addCategory(r.value);
-      },
-    }, icon('plus', 18), t('settings.add_category')),
+      ],
+    }),
     h('p', { class: 'hint' }, t('settings.categories_hint')));
 }
 
@@ -132,20 +128,54 @@ function addCategory(name, store = null) {
     ...(store?.category_order.length ? [{ entity: 'stores', entity_id: store.id, fields: { category_order: [...store.category_order, id] } }] : []));
 }
 
-// orderList is an order of categories, dragged by the handle or moved with the arrows by an admin. name draws a
-// category's name and extra what follows it.
-function orderList(order, admin, saveOrder, name = (c) => h('span', { class: 'name' }, c.name), extra = () => null) {
-  const move = (i, d) => {
+// addRow is the last row of a list: what is typed into it is added with Enter.
+const addRow = (label, add, placeholder = label) => h('form', {
+  class: 'add-row',
+  onsubmit: (e) => {
+    e.preventDefault();
+    const input = e.target.elements.added;
+    const name = input.value.trim();
+    if (!name) return;
+    input.value = '';
+    add(name);
+  },
+}, icon('plus', 18), h('input', { name: 'added', autocomplete: 'off', enterkeyhint: 'done', placeholder, 'aria-label': label }));
+
+const bin = (name, remove) => h('button', { class: 'icon danger', 'aria-label': t('settings.delete', { name }), onclick: remove }, icon('trash', 18));
+
+// orderList is an order of categories, which an admin drags by the handle or moves with the arrow keys on it. A
+// category own says is the list's own is renamed in its row and removed by its bin. extra draws what follows the
+// name, and the last row adds a category by its name.
+function orderList(order, admin, saveOrder, { own = () => true, extra = () => null, add, addName }) {
+  const move = (e, i) => {
+    const d = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!d || !order[i + d]) return;
+    e.preventDefault();
     const ids = order.map((c) => c.id);
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
     saveOrder(ids);
+    // Drawn again, the row has moved and lost the focus: it gets it back, so the next key moves it on.
+    setTimeout(() => document.querySelector(`.order [data-id="${order[i].id}"] .handle`)?.focus());
   };
-  return h('ol', { class: 'card order', onpointerdown: admin && sortable(saveOrder) }, order.map((c, i) => h('li', { 'data-id': c.id },
-    admin && h('span', { class: 'handle', 'aria-hidden': 'true' }, icon('grip', 18)),
-    name(c),
-    extra(c),
-    admin && h('button', { class: 'icon', disabled: i === 0, 'aria-label': t('settings.up', { name: c.name }), onclick: () => move(i, -1) }, icon('up', 18)),
-    admin && h('button', { class: 'icon', disabled: i === order.length - 1, 'aria-label': t('settings.down', { name: c.name }), onclick: () => move(i, 1) }, icon('down', 18)))));
+  const rename = (c, e) => {
+    const name = e.target.value.trim();
+    // A default category shows in the member's language: left unchanged it keeps the name the household has.
+    if (name && name !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name } });
+    else e.target.value = c.name;
+  };
+  // The server refuses a category with products, so the phone says so before.
+  const remove = (c) => (state.data.products.some((p) => p.category_id === c.id)
+    ? toast(t('error.in_use'), 'error')
+    : undoable(t('undo.deleted', { name: c.name }), { entity: 'categories', entity_id: c.id, delete: true }));
+  return h('div', { class: 'card' },
+    h('ol', { class: 'order', onpointerdown: admin && sortable(saveOrder) }, order.map((c, i) => h('li', { 'data-id': c.id },
+      admin && h('button', { class: 'handle', 'aria-label': t('settings.move', { name: c.name }), onkeydown: (e) => move(e, i) }, icon('grip', 18)),
+      admin && own(c)
+        ? h('input', { class: 'name', value: c.name, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('settings.name_of', { name: c.name }), onchange: (e) => rename(c, e) })
+        : h('span', { class: 'name' }, c.name),
+      extra(c),
+      admin && own(c) && bin(c.name, () => remove(c))))),
+    admin && addRow(add, addName));
 }
 
 // The search on the products page, kept while it is open.
@@ -162,7 +192,7 @@ function products() {
       type: 'search', autocomplete: 'off', placeholder: t('products.search'), 'aria-label': t('products.search'), value: productQuery,
       oninput: (e) => { productQuery = e.target.value; render(); },
     })),
-    h('ul', { class: 'card rows', hidden: shown.length === 0 }, shown.map((p) => h('li', {}, h('a', { class: 'row', href: `#/product/${p.id}` },
+    h('ul', { class: 'card rows', hidden: shown.length === 0 }, shown.map((p) => h('li', {}, h('button', { class: 'row', onclick: () => productSheet(p.id) },
       h('span', { class: 'lines' }, h('span', { class: 'name' }, p.name),
         h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
       icon('chevron', 16))))),
@@ -206,16 +236,12 @@ function storePage(store, admin) {
       h('div', { class: 'section-head' },
         h('h2', {}, t('settings.aisles', { store: store.name })),
         admin && h('span', { class: 'hint' }, t('settings.drag'))),
-      orderList(order, admin, saveOrder,
-        (c) => (admin && c.store_id ? h('button', { class: 'name link-row', onclick: () => editCategory(c) }, c.name) : h('span', { class: 'name' }, c.name)),
-        (c) => c.store_id && h('span', { class: 'tag' }, t('settings.only_here'))),
-      admin && h('button', {
-        class: 'pill',
-        onclick: async () => {
-          const r = await ask({ title: t('settings.add_aisle', { store: store.name }), ok: t('action.add') });
-          if (r.action === 'ok' && r.value) addCategory(r.value, store);
-        },
-      }, icon('plus', 18), t('settings.add_aisle', { store: store.name })),
+      orderList(order, admin, saveOrder, {
+        own: (c) => c.store_id,
+        extra: (c) => c.store_id && h('span', { class: 'tag' }, t('settings.only_here')),
+        add: t('settings.add_aisle', { store: store.name }),
+        addName: (name) => addCategory(name, store),
+      }),
       h('p', { class: 'hint' }, t('settings.aisles_hint'))),
     admin && state.household.prices !== false && storeSettings(store),
     admin && h('div', { class: 'buttons' },
@@ -279,25 +305,20 @@ function storeSettings(store) {
 function recipeFolders() {
   const count = (f) => state.data.recipes.filter((r) => r.folder_id === f.id).length;
   const folders = [...state.data.folders].sort((a, b) => a.name.localeCompare(b.name));
+  const rename = (f, e) => {
+    const name = e.target.value.trim();
+    if (name && name !== f.name) change({ entity: 'folders', entity_id: f.id, fields: { name } });
+    else e.target.value = f.name;
+  };
   return h('section', {},
     h('h2', {}, t('recipes.folders')),
-    folders.length > 0 && h('ul', { class: 'card rows' }, folders.map((f) => h('li', { class: 'row-field' },
-      h('button', { class: 'grow link-row', onclick: () => editFolder(f) }, f.name),
-      h('span', { class: 'meta' }, tn('recipes.source_recipes', count(f)))))),
-    h('button', {
-      class: 'pill',
-      onclick: async () => {
-        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
-        if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: crypto.randomUUID(), fields: { name: r.value } });
-      },
-    }, icon('plus', 18), t('recipes.new_folder')),
+    h('ul', { class: 'card rows' },
+      folders.map((f) => h('li', { class: 'row-field', 'data-id': f.id },
+        h('input', { class: 'name', value: f.name, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('settings.name_of', { name: f.name }), onchange: (e) => rename(f, e) }),
+        h('span', { class: 'meta count' }, tn('recipes.source_recipes', count(f))),
+        bin(f.name, () => undoable(t('undo.deleted', { name: f.name }), { entity: 'folders', entity_id: f.id, delete: true })))),
+      h('li', { id: 'add-folder' }, addRow(t('recipes.new_folder'), (name) => change({ entity: 'folders', entity_id: crypto.randomUUID(), fields: { name } }), t('recipes.folder_placeholder')))),
     h('p', { class: 'hint' }, t('recipes.folders_hint')));
-}
-
-async function editFolder(f) {
-  const r = await ask({ title: t('recipes.edit_folder'), value: f.name, del: t('action.delete') });
-  if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: f.id, fields: { name: r.value } });
-  if (r.action === 'delete') undoable(t('undo.deleted', { name: f.name }), { entity: 'folders', entity_id: f.id, delete: true });
 }
 
 // sourcesSection lists the recipe sites whose recipes the household sees, to read again or remove. They are added on
@@ -309,7 +330,7 @@ function sourcesSection() {
     h('h2', {}, t('recipes.sources')),
     h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
       h('span', { class: 'grow source' }, name(s)),
-      h('span', { class: 'meta' }, tn('recipes.source_recipes', count(s))),
+      h('span', { class: 'meta count' }, tn('recipes.source_recipes', count(s))),
       h('button', {
         class: 'icon', 'aria-label': t('recipes.refresh_source'),
         onclick: async () => {
@@ -336,15 +357,6 @@ function sourcesSection() {
         },
       }, icon('trash', 18))))),
     h('p', { class: 'hint' }, t('recipes.sources_hint')));
-}
-
-async function editCategory(c) {
-  const r = await ask({ title: t('settings.rename_category'), value: c.name, del: t('action.delete') });
-  // A default category shows in the member's language: saving it unchanged keeps the name the household has.
-  if (r.action === 'ok' && r.value && r.value !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name: r.value } });
-  // The server refuses a category with products, so the phone says so before.
-  if (r.action === 'delete' && state.data.products.some((p) => p.category_id === c.id)) toast(t('error.in_use'), 'error');
-  else if (r.action === 'delete') undoable(t('undo.deleted', { name: c.name }), { entity: 'categories', entity_id: c.id, delete: true });
 }
 
 // avatar is a member as the first letter of their name in their colour.
@@ -644,11 +656,23 @@ function passwordSheet() {
     length.classList.toggle('ok', n >= minPassword);
     length.replaceChildren(...(n >= minPassword ? [icon('check', 16)] : []), t('password.length', { n, min: minPassword }));
   };
-  const input = h('input', { id: 'new-password', name: 'password', type: 'password', required: true, minlength: minPassword, autocomplete: 'new-password', oninput: counted });
+  // The new password is typed twice, and the button waits until both are the same.
+  const same = h('p', { class: 'hint length' });
+  const compared = () => {
+    const ok = repeat.value === input.value;
+    same.hidden = !repeat.value;
+    same.classList.toggle('ok', ok);
+    same.classList.toggle('error', !ok);
+    same.replaceChildren(...(ok ? [icon('check', 16)] : []), t(ok ? 'password.same' : 'password.differ'));
+    submit.disabled = !ok;
+  };
+  const input = h('input', { id: 'new-password', name: 'password', type: 'password', required: true, minlength: minPassword, autocomplete: 'new-password', oninput: () => { counted(); compared(); } });
+  const repeat = h('input', { name: 'repeat', type: 'password', required: true, autocomplete: 'new-password', oninput: compared });
+  const submit = h('button', { class: 'primary' }, t('password.change'));
   const reveal = h('button', {
     type: 'button', class: 'icon', 'aria-label': t('password.show'), 'aria-pressed': 'false',
     onclick: () => {
-      input.type = input.type === 'password' ? 'text' : 'password';
+      input.type = repeat.type = input.type === 'password' ? 'text' : 'password';
       reveal.setAttribute('aria-pressed', String(input.type === 'text'));
     },
   }, icon('eye', 22));
@@ -668,12 +692,15 @@ function passwordSheet() {
   h('label', { class: 'field' }, t('field.password_current'), h('input', { name: 'current', type: 'password', required: true, autocomplete: 'current-password', autofocus: true })),
   h('div', { class: 'field' }, h('label', { for: 'new-password' }, t('field.password_new')), h('span', { class: 'reveal' }, input, reveal)),
   length,
+  h('label', { class: 'field' }, t('field.password_repeat'), repeat),
+  same,
   h('p', { class: 'hint' }, t('password.hint')),
   error,
   h('div', { class: 'buttons' },
     h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
-    h('button', { class: 'primary' }, t('password.change'))));
+    submit));
   counted();
+  compared();
   const dialog = h('dialog', { class: 'sheet bottom' }, form);
   dialog.addEventListener('close', () => dialog.remove());
   openSheet(dialog);

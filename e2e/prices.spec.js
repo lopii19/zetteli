@@ -15,9 +15,11 @@ test('a price entered while shopping shows on the list, with a hint where anothe
   await expect(sheet.getByLabel('Heute bei')).toHaveValue(/.+/);
   await sheet.getByLabel('Preis', { exact: true }).fill('0.50');
   await sheet.getByLabel('Preis', { exact: true }).press('Enter');
-  await sheet.getByRole('link', { name: 'Produkt bearbeiten' }).click();
-  await expect(page.locator('.price-row').first()).toContainText('Migros');
-  await page.getByRole('button', { name: 'Zurück' }).click();
+  await sheet.getByRole('button', { name: 'Produkt bearbeiten' }).click();
+  // The product's sheet says where it is cheapest on the row of its prices.
+  await expect(page.locator('.product-sheet summary')).toContainText('bei Migros');
+  await page.locator('.product-sheet').getByRole('button', { name: 'Abbrechen' }).click();
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
   await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/0[.,]50/);
   await expect(item(page, 'Mehl').locator('.price .hint')).toHaveCount(0);
 });
@@ -41,11 +43,11 @@ test('done shopping records the price shown for the store, and the next trip fin
   await page.getByRole('searchbox').press('Enter');
   await page.getByRole('button', { name: 'Fertig' }).click();
   await item(page, 'Mozzarella').locator('.label').click();
-  await page.getByRole('link', { name: 'Produkt bearbeiten' }).click();
-  await page.locator('.history summary').click();
+  await page.getByRole('button', { name: 'Produkt bearbeiten' }).click();
+  await page.locator('.product-sheet summary').click();
   // Today's, not the seed's from an earlier trip.
   const today = new Date().toLocaleDateString('de-CH', { day: 'numeric', month: 'short' });
-  await expect(page.locator('.history li').first()).toContainText(`${today} · Migros · abgehakt`);
+  await expect(page.locator('.product-sheet details li').first()).toContainText(`${today} · Migros · abgehakt`);
 });
 
 test('a store without prices shows none in its view, and a household without prices none at all', async ({ page }) => {

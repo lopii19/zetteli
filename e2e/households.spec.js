@@ -130,6 +130,12 @@ test('a user changes their password in a sheet, and their phone greets them when
   await sheet.getByLabel('Neues Passwort').fill('doras second password');
   await sheet.getByRole('button', { name: 'Passwort zeigen' }).click();
   await expect(sheet.getByLabel('Neues Passwort')).toHaveAttribute('type', 'text');
+  // The new password is typed twice: the button waits until both are the same.
+  await sheet.getByLabel('Passwort wiederholen').fill('doras second pasword');
+  await expect(sheet).toContainText('Die beiden sind noch nicht gleich');
+  await expect(sheet.getByRole('button', { name: 'Ändern' })).toBeDisabled();
+  await sheet.getByLabel('Passwort wiederholen').fill('doras second password');
+  await expect(sheet).toContainText('Beide sind gleich');
   await sheet.getByRole('button', { name: 'Ändern' }).click();
   await expect(sheet).toHaveCount(0);
 

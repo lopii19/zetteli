@@ -28,30 +28,32 @@ export function recipeScreen(id) {
   return page(recipe, state.data.plan_entries.find((e) => e.recipe_id === id), '#/recipes', t('recipes.title'), true);
 }
 
-// editing is the ingredient line being edited in place, as "<recipe id>:<line number>".
-let editing = null;
-// editingSteps is the recipe whose steps are being edited.
-let editingSteps = null;
+// editingLines is the recipe field being edited as text, as "<recipe id>:<field>".
+let editingLines = null;
 
-// stepsSection is how a recipe is made, numbered. Edit turns it into a field with a step a line, which is what a
-// recipe without steps shows.
-function stepsSection(recipe, save) {
-  const steps = recipe.steps ?? [];
-  const edit = editingSteps === recipe.id || steps.length === 0;
+// linesSection is a recipe's ingredients or steps under their heading. Edit turns them into a field with a line each,
+// which is what a recipe without any shows.
+function linesSection(recipe, field, save, { title, placeholder, hint, rows }, shown) {
+  const lines = recipe[field] ?? [];
+  const key = `${recipe.id}:${field}`;
+  const edit = editingLines === key || lines.length === 0;
   return h('section', {},
-    h('div', { class: 'section-head' }, h('h2', {}, h('label', { for: 'steps' }, t('entry.steps'))),
-      !edit && h('button', { class: 'link', onclick: () => { editingSteps = recipe.id; render(); document.getElementById('steps')?.focus(); } }, t('action.edit'))),
+    h('div', { class: 'section-head' }, h('h2', {}, h('label', { for: field }, title)),
+      !edit && h('button', {
+        class: 'link', 'aria-label': t('own.edit_line', { line: title }),
+        onclick: () => { editingLines = key; render(); document.getElementById(field)?.focus(); },
+      }, t('action.edit'))),
     edit
-      ? h('textarea', {
-        id: 'steps', class: 'note', rows: Math.max(3, steps.length * 2), placeholder: t('entry.steps_placeholder'), value: steps.join('\n'),
+      ? [h('textarea', {
+        id: field, class: 'note', rows: Math.max(3, rows), placeholder, value: lines.join('\n'),
         onblur: (e) => {
-          editingSteps = null;
-          const next = e.target.value.split('\n').map((s) => s.trim()).filter(Boolean);
-          if (next.join('\n') === steps.join('\n')) render();
-          else save({ steps: next });
+          editingLines = null;
+          const next = e.target.value.split('\n').map((l) => l.trim()).filter(Boolean);
+          if (next.join('\n') === lines.join('\n')) render();
+          else save({ [field]: next });
         },
-      })
-      : h('ol', { class: 'steps' }, steps.map((s) => h('li', {}, s))));
+      }), hint && h('p', { class: 'hint' }, hint)]
+      : shown());
 }
 
 // page is the one page of a recipe, whichever way it is reached: how it is planned, what it takes, the household's
@@ -67,8 +69,6 @@ function page(recipe, entry, back, backTitle, edit) {
   const portions = edit ? recipe.portions : entry?.portions ?? recipe?.portions;
   const nutrition = recipe?.nutrition ?? {};
   const lines = recipe?.ingredients ?? [];
-  // A handler reads the lines as they are when it runs: the screen may not have been drawn again since the last change.
-  const current = () => state.data.recipes.find((r) => r.id === recipe.id).ingredients;
   const currency = state.household.currency;
   const cost = recipe && recipeCost(state.data, recipe, currency, portions);
   const site = recipe?.url && (recipe.book ?? new URL(recipe.url).hostname.replace(/^www\./, ''));
@@ -92,6 +92,21 @@ function page(recipe, entry, back, backTitle, edit) {
       undoable(t('undo.deleted', { name }), { entity: 'recipes', entity_id: recipe.id, delete: true });
     }
   };
+
+  const ingredientRows = () => h('ul', { class: 'card rows ingredients' }, lines.map((text, i) => {
+    const ing = ingredient(text);
+    const product = productFor(state.data, ing.name);
+    const item = product && state.data.items.find((x) => x.product_id === product.id);
+    const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : isStaple(state.data, product) ? 'staple' : ing.optional ? 'optional' : null;
+    return h('li', { class: 'row-field' },
+      h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
+      h('span', { class: 'grow' }, ing.name),
+      cost.lines[i] > 0 && h('span', { class: 'line-cost' }, cost.lines[i].toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
+      // What the cost leaves out says so on its own line.
+      cost.total > 0 && cost.lines[i] == null && h('span', { class: 'tag off' }, t('entry.tag_no_price')),
+      tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)));
+  }));
+  const stepList = () => h('ol', { class: 'steps' }, recipe.steps.map((step) => h('li', {}, step)));
 
   return h('div', { class: 'screen entry' },
     h('div', { class: 'topbar' },
@@ -156,53 +171,12 @@ function page(recipe, entry, back, backTitle, edit) {
           : h('span', { class: 'value' }, k === 'kcal' ? String(Math.round(nutrition[k])) : `${Math.round(nutrition[k])} g`),
         h('span', { class: 'sub' }, t(`entry.${k}`))))),
       h('p', { class: 'hint' }, t('entry.per_portion'))],
-    recipe && h('section', {},
-      h('h2', {}, t('entry.ingredients')),
-      h('ul', { class: 'card rows ingredients' },
-        lines.map((text, i) => {
-          if (edit && editing === `${recipe.id}:${i}`) {
-            return h('li', { class: 'row-field' }, h('form', { class: 'grow add-line', onsubmit: (e) => { e.preventDefault(); e.target.elements.line.blur(); } },
-              h('input', {
-                id: 'edit-line', name: 'line', value: text, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('own.edit_line', { line: text }),
-                // Emptied, the line goes.
-                onblur: (e) => {
-                  editing = null;
-                  const all = current();
-                  const line = e.target.value.trim();
-                  if (line === all[i]) render();
-                  else save({ ingredients: line ? all.with(i, line) : all.filter((_, j) => j !== i) });
-                },
-              })));
-          }
-          const ing = ingredient(text);
-          const product = productFor(state.data, ing.name);
-          const item = product && state.data.items.find((x) => x.product_id === product.id);
-          const tag = item ? (isChecked(item) ? 'bought' : 'on_list') : product === null ? 'never' : isStaple(state.data, product) ? 'staple' : ing.optional ? 'optional' : null;
-          return h('li', { class: 'row-field' },
-            h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
-            edit ? h('button', {
-              class: 'line-edit grow', 'aria-label': t('own.edit_line', { line: text }),
-              onclick: () => { editing = `${recipe.id}:${i}`; render(); document.getElementById('edit-line')?.focus(); },
-            }, ing.name) : h('span', { class: 'grow' }, ing.name),
-            cost.lines[i] > 0 && h('span', { class: 'line-cost' }, cost.lines[i].toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-            // What the cost leaves out says so on its own line.
-            cost.total > 0 && cost.lines[i] == null && h('span', { class: 'tag off' }, t('entry.tag_no_price')),
-            tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)));
-        }),
-        // The row that adds a line has an id, so that it stays in place with its focus when a line is added above it.
-        edit && h('li', { class: 'row-field', id: 'add-line' }, h('form', {
-          class: 'grow add-line',
-          onsubmit: (e) => {
-            e.preventDefault();
-            const line = e.target.elements.line;
-            const text = line.value.trim();
-            if (!text) return;
-            line.value = '';
-            save({ ingredients: [...current(), text] });
-          },
-        }, icon('plus', 18), h('input', { name: 'line', autocomplete: 'off', enterkeyhint: 'done', placeholder: t('own.line_placeholder'), 'aria-label': t('own.add_line') }))))),
-    recipe && (edit ? stepsSection(recipe, save)
-      : recipe.steps?.length > 0 && h('section', {}, h('h2', {}, t('entry.steps')), h('ol', { class: 'steps' }, recipe.steps.map((step) => h('li', {}, step))))),
+    recipe && (edit
+      ? linesSection(recipe, 'ingredients', save, { title: t('entry.ingredients'), placeholder: t('own.line_placeholder'), hint: t('own.lines_hint'), rows: lines.length + 1 }, ingredientRows)
+      : h('section', {}, h('h2', {}, t('entry.ingredients')), ingredientRows())),
+    recipe && (edit
+      ? linesSection(recipe, 'steps', save, { title: t('entry.steps'), placeholder: t('entry.steps_placeholder'), rows: (recipe.steps?.length ?? 0) * 2 }, stepList)
+      : recipe.steps?.length > 0 && h('section', {}, h('h2', {}, t('entry.steps')), stepList())),
     recipe ? noteField('recipes', recipe) : noteField('plan_entries', entry),
     // What the page is for comes last, on the right: planning a recipe, or a plan entry's next step.
     h('div', { class: 'bottombar wide' },

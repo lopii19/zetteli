@@ -100,15 +100,15 @@ test('a recipe goes onto the shopping list without a plan', async ({ page }) => 
   await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
   await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Brunch');
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
-  for (const line of ['2 Toastbrot', '1l Milch', 'Butter']) {
-    await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill(line);
-    await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).press('Enter');
-  }
-  // A line emptied goes.
-  await page.getByRole('button', { name: 'Butter bearbeiten' }).click();
-  await page.getByRole('textbox', { name: 'Butter bearbeiten' }).fill('');
-  await page.getByRole('textbox', { name: 'Butter bearbeiten' }).press('Enter');
+  // A recipe without ingredients shows the field for them, a line each.
+  await page.getByRole('textbox', { name: 'Zutaten' }).fill('2 Toastbrot\n1l Milch\nButter');
+  await page.getByRole('textbox', { name: 'Zutaten' }).blur();
   await expect(page.locator('.screen.entry .ingredients li')).toHaveCount(3);
+  // A line emptied goes.
+  await page.getByRole('button', { name: 'Zutaten bearbeiten' }).click();
+  await page.getByRole('textbox', { name: 'Zutaten' }).fill('2 Toastbrot\n\n1l Milch');
+  await page.getByRole('textbox', { name: 'Zutaten' }).blur();
+  await expect(page.locator('.screen.entry .ingredients li')).toHaveCount(2);
 
   await page.getByRole('link', { name: 'Auf die Liste' }).click();
   await page.getByRole('button', { name: '2 Zutaten auf die Liste' }).click();
@@ -303,7 +303,7 @@ test('a recipe shows its steps, which are edited a step a line', async ({ page }
   await page.getByRole('link', { name: /Flammkuchen/ }).first().click();
   await expect(page.locator('.steps li')).toHaveCount(4);
   await expect(page.locator('.steps li').first()).toHaveText('Ofen auf 250 °C vorheizen, das Blech mit aufheizen.');
-  await page.getByRole('button', { name: 'Bearbeiten', exact: true }).click();
+  await page.getByRole('button', { name: 'Zubereitung bearbeiten' }).click();
   await page.getByLabel('Zubereitung').fill('Teig ausrollen.\n\nBacken.');
   await page.getByLabel('Zubereitung').blur();
   await expect(page.locator('.steps li')).toHaveText(['Teig ausrollen.', 'Backen.']);
@@ -322,7 +322,7 @@ test('a recipe is read in the plan and edited in the recipes, where its time and
   await page.getByRole('link', { name: /^Ofengemüse/ }).click();
   await expect(page.getByRole('heading', { name: 'Ofengemüse' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
-  await expect(page.getByLabel('Zeile hinzufügen')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Zutaten bearbeiten' })).toHaveCount(0);
 
   await page.getByRole('link', { name: 'In den Rezepten bearbeiten' }).click();
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
@@ -362,9 +362,8 @@ test('deleting asks nothing, and the toast takes it back', async ({ page }) => {
 
 test('a recipe goes into a folder made in the settings, which are renamed and deleted there', async ({ page }) => {
   await page.goto('/#/settings/recipes');
-  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
   await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Gäste');
-  await page.getByRole('dialog').getByRole('button', { name: 'Hinzufügen' }).click();
+  await page.getByRole('textbox', { name: 'Neuer Ordner' }).press('Enter');
 
   await page.goto('/#/recipes');
   await page.getByRole('link', { name: /^Paella/ }).click();
@@ -375,14 +374,13 @@ test('a recipe goes into a folder made in the settings, which are renamed and de
   await expect(page.locator('.recipe')).toHaveText([/Paella/]);
 
   await page.goto('/#/settings/recipes');
-  await expect(page.locator('li', { hasText: 'Gäste' })).toContainText('1 Rezept');
-  await page.getByRole('button', { name: 'Gäste' }).click();
-  await page.getByRole('textbox', { name: 'Ordner bearbeiten' }).fill('Besuch');
-  await page.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.locator('li', { hasText: 'Besuch' })).toContainText('1 Rezept');
-  await page.getByRole('button', { name: 'Besuch' }).click();
-  await page.getByRole('button', { name: 'Löschen' }).click();
-  await expect(page.getByRole('button', { name: 'Besuch' })).toHaveCount(0);
+  const folder = page.locator('li', { has: page.getByRole('textbox', { name: 'Name von Gäste' }) });
+  await expect(folder).toContainText('1 Rezept');
+  await page.getByRole('textbox', { name: 'Name von Gäste' }).fill('Besuch');
+  await page.getByRole('textbox', { name: 'Name von Gäste' }).blur();
+  await expect(page.getByRole('textbox', { name: 'Name von Besuch' })).toHaveValue('Besuch');
+  await page.getByRole('button', { name: 'Besuch löschen' }).click();
+  await expect(page.getByRole('textbox', { name: 'Name von Besuch' })).toHaveCount(0);
 
   await page.goto('/#/recipes');
   await page.getByRole('button', { name: 'Annas Rezepte' }).click();
@@ -425,11 +423,10 @@ test("a site's recipe is edited in place, its lines too", async ({ page }) => {
   await page.getByRole('link', { name: /^Pizza/ }).click();
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Pizza Margherita');
   await page.getByRole('textbox', { name: 'Name', exact: true }).blur();
-  await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).fill('Basilikum');
-  await page.getByRole('textbox', { name: 'Zeile hinzufügen' }).press('Enter');
-  await page.getByRole('button', { name: 'Basilikum bearbeiten' }).click();
-  await page.getByRole('textbox', { name: 'Basilikum bearbeiten' }).fill('20 g Basilikum');
-  await page.getByRole('textbox', { name: 'Basilikum bearbeiten' }).press('Enter');
+  await page.getByRole('button', { name: 'Zutaten bearbeiten' }).click();
+  const lines = page.getByRole('textbox', { name: 'Zutaten' });
+  await lines.fill(`${await lines.inputValue()}\n20 g Basilikum`);
+  await lines.blur();
   // The server has the changes before the page loads again.
   await sent(page);
   await page.reload();

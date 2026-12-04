@@ -3,7 +3,6 @@
 
 import { entryScreen, ingredientsScreen, recipeScreen } from './entry.js';
 import * as db from './db.js';
-import { productScreen } from './item.js';
 import { listScreen } from './list.js';
 import { historyScreen, planScreen } from './plan.js';
 import { recipesScreen, staplesScreen } from './recipes.js';
@@ -13,7 +12,7 @@ import { api, APIError, h, languages, loadStrings, morph, t } from './ui.js';
 import { chooseHousehold, listed, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
-const screens = { '': listScreen, product: productScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, history: historyScreen, recipes: recipesScreen, recipe: recipeScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
+const screens = { '': listScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, history: historyScreen, recipes: recipesScreen, recipe: recipeScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
   receipts: receiptsScreen, receipt: receiptScreen };
 
 navigator.serviceWorker?.register('/sw.js');

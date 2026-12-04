@@ -92,16 +92,18 @@ test('a new product gets its category and goes on the list', async ({ page }) =>
   await expect(page.locator('.group', { hasText: 'Obst & Gemüse' }).locator('.items li', { hasText: 'Rüebli' })).toBeVisible();
 });
 
-test('an item saves its note and stores at once', async ({ page }) => {
+test('an item saves its note at once, and its product the stores with Save', async ({ page }) => {
   await item(page, 'Mozzarella').locator('.label').click();
   const sheet = page.getByRole('dialog', { name: 'Mozzarella' });
   await sheet.getByLabel('Notiz').fill('bio');
   await sheet.getByLabel('Notiz').press('Tab');
   await expect(item(page, 'Mozzarella')).toContainText('200 g · bio');
-  await sheet.getByRole('link', { name: 'Produkt bearbeiten' }).click();
-  await page.getByRole('button', { name: 'Migros' }).click();
-  await expect(page.getByText('Erscheint bei Migros und unter Alle.')).toBeVisible();
-  await page.getByRole('button', { name: 'Zurück' }).click();
+  await sheet.getByRole('button', { name: 'Produkt bearbeiten' }).click();
+  const product = page.locator('.product-sheet');
+  await product.getByRole('button', { name: 'Migros' }).click();
+  await expect(product.getByText('Erscheint bei Migros und unter Alle.')).toBeVisible();
+  await product.getByRole('button', { name: 'Speichern' }).click();
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
   await page.getByRole('button', { name: 'Coop' }).click();
   await expect(item(page, 'Mozzarella')).toHaveCount(0);
 });
@@ -112,9 +114,12 @@ test("an admin moves a store's aisles", async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Gänge bei Ikea' })).toBeVisible();
   const names = page.locator('.order .name');
   await expect(names.nth(2)).toHaveText('Getränke');
-  await page.getByRole('button', { name: 'Getränke nach oben' }).click();
+  // The handle keeps the focus, so the arrow keys move a row as far as it goes.
+  await page.getByRole('button', { name: 'Getränke verschieben' }).press('ArrowUp');
   await expect(names.nth(1)).toHaveText('Getränke');
   await expect(names.nth(2)).toHaveText('Vorrat');
+  await page.keyboard.press('ArrowUp');
+  await expect(names.nth(0)).toHaveText('Getränke');
 });
 
 test('an admin drags an aisle by its handle', async ({ page }) => {
@@ -143,15 +148,15 @@ test('categories are ordered, renamed and marked as usually at home on one page'
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('link', { name: /^Kategorien/ }).click();
   const names = page.locator('.order .name');
-  await expect(names.nth(6)).toHaveText('Getränke');
-  await page.getByRole('button', { name: 'Getränke nach oben' }).click();
-  await expect(names.nth(5)).toHaveText('Getränke');
+  await expect(names.nth(6)).toHaveValue('Getränke');
+  await page.getByRole('button', { name: 'Getränke verschieben' }).press('ArrowUp');
+  await expect(names.nth(5)).toHaveValue('Getränke');
   const staple = page.getByRole('button', { name: 'Meist zuhause: Getränke' });
   await expect(staple).toHaveAttribute('aria-pressed', 'false');
   await staple.click();
   await expect(staple).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
-  await expect(names.nth(5)).toHaveText('Getränke');
+  await expect(names.nth(5)).toHaveValue('Getränke');
   await expect(staple).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -284,11 +289,13 @@ test('the accent is chosen per household and the appearance per device, and both
 test('a store gets an aisle only it has, which the other stores do not show', async ({ page }) => {
   await openSettings(page);
   await page.getByRole('link', { name: /^Ikea/ }).click();
-  await page.getByRole('button', { name: 'Gang hinzufügen, den nur Ikea hat' }).click();
   await page.getByRole('textbox', { name: 'Gang hinzufügen, den nur Ikea hat' }).fill('Markthalle');
-  await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
-  await expect(page.locator('.order li').last()).toContainText('Markthalle');
+  await page.getByRole('textbox', { name: 'Gang hinzufügen, den nur Ikea hat' }).press('Enter');
+  // The store's own aisle is renamed in its row and has a bin; the household's categories have neither.
+  await expect(page.locator('.order li').last().getByRole('textbox')).toHaveValue('Markthalle');
   await expect(page.locator('.order li').last()).toContainText('nur hier');
+  await expect(page.locator('.order').getByRole('textbox')).toHaveCount(1);
+  await expect(page.locator('.order').getByRole('button', { name: /löschen$/ })).toHaveCount(1);
   await page.goBack();
   await page.getByRole('link', { name: /^Migros/ }).click();
   await expect(page.getByRole('heading', { name: 'Gänge bei Migros' })).toBeVisible();

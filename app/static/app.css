@@ -519,11 +519,17 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .order li:first-child { border-radius: var(--radius) var(--radius) 0 0; }
 .order li:last-child { border-radius: 0 0 var(--radius) var(--radius); }
 .order li + li { border-top: 1px solid var(--line); }
-.order .handle { color: var(--muted); display: flex; padding: 12px 4px; touch-action: none; cursor: grab; }
-.order .name { flex: 1; font-weight: 400; }
+.order { list-style: none; margin: 0; padding: 0; }
+.order .handle { color: var(--muted); display: flex; padding: 12px 4px; border: 0; background: none; touch-action: none; cursor: grab; }
+.order .name { flex: 1; min-width: 0; font-weight: 400; }
+/* A name changed in its row, as a recipe's facts are; the row below the last adds one. */
+.order input.name, .row-field > input.name { height: 40px; max-width: none; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 16px; text-align: left; }
+.add-row { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 0 8px 0 16px; color: var(--accent-ink); }
+.add-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; padding: 0; font-size: 17px; color: var(--text); }
+.order + .add-row { border-top: 1px solid var(--line); }
+.meta.count { min-width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
 .order .icon { width: 38px; }
 .order li.dragging { background: var(--raised); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); position: relative; z-index: 1; border-radius: 10px; }
-.link-row { background: none; border: 0; padding: 12px 0; text-align: left; }
 .icon.staple { color: var(--strong-line); }
 .icon.staple[aria-pressed="true"] { color: var(--accent-ink); }
 .icon.staple:disabled { opacity: 1; }
@@ -621,6 +627,20 @@ dialog.new-recipe, dialog.bottom { width: 100%; max-width: 36rem; margin: auto a
 .reveal .icon[aria-pressed="true"] { color: var(--accent-ink); }
 .sheet .length { display: flex; align-items: center; gap: 6px; }
 .sheet .length.ok { color: var(--ok); }
+.sheet .length.error { color: var(--danger); }
+
+/* A product's sheet: its fields as a sheet's, its prices under one row. */
+.product-sheet .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.product-sheet select { min-width: 0; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 17px; color: var(--text); }
+.product-sheet .inputs input { flex: 1; min-width: 0; width: 0; }
+.product-sheet .chip:not([aria-pressed="true"]) { background: var(--raised); }
+.product-sheet .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; }
+.product-sheet details.more { background: var(--raised); }
+.product-sheet details.more li { border-color: var(--strong-line); }
+.product-sheet details.more .hint { padding: 0 16px 12px; }
+.product-sheet li.gone > span { text-decoration: line-through; opacity: 0.5; }
+.product-sheet li .icon { color: var(--muted); margin-right: -12px; }
+.product-sheet li .icon[aria-pressed="true"] { color: var(--danger); }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -630,9 +650,6 @@ td.actions { display: flex; gap: 8px; }
 
 /* A product: its name, the amount and note of its item, prices as tiles, and the details closed */
 
-.product-head { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.name-field { width: calc(100% + 28px); height: 52px; margin: 0 -14px; padding: 0 14px; border: 0; border-radius: 14px; background: none; font-size: 32px; font-weight: 800; }
-.name-field:focus { background: var(--card); outline: none; }
 .chip-select { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); color: var(--soft); font-size: 14px; font-weight: 600; }
 .chip-select select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: inherit; padding: 0; }
 .stepper-row { display: flex; align-items: center; gap: 8px; }
@@ -640,8 +657,6 @@ td.actions { display: flex; gap: 8px; }
 .stepper-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: 20px; font-weight: 700; text-align: center; }
 .stepper-row select { height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 16px; }
 .note-field { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 17px; }
-.price-row .store { display: flex; align-items: center; gap: 8px; }
-.price-row .amount { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; padding-right: 8px; }
 
 /* The sheet of an item rises over the list: its amount, its note and today's price. */
 .backdrop { position: fixed; inset: 0; z-index: 1; background: rgb(0 0 0 / 0.55); animation: fade 0.2s ease-out; }
@@ -670,6 +685,8 @@ td.actions { display: flex; gap: 8px; }
 .item-sheet .stepper-row, .price-box { background: var(--raised); border-radius: var(--radius); padding: 6px 8px; }
 .item-sheet .stepper-row .round, .item-sheet .stepper-row select { background: var(--strong-line); }
 .price-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+/* The sheet greys the button that saves a price, so its check takes the accent. */
+.price-box .round.accent { color: var(--accent-ink); }
 .price-box .label { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .price-box select { height: 36px; border: 0; border-radius: 10px; background: var(--strong-line); padding: 0 8px; font-size: 15px; }
 .price-box .label select { text-transform: none; letter-spacing: 0; color: var(--text); }
@@ -833,7 +850,6 @@ progress::-moz-progress-bar { background: var(--accent); }
 .tile input.value { width: 100%; min-width: 0; height: 32px; border: 0; border-radius: 8px; background: var(--raised); text-align: center; }
 .tile .sub { font-size: 12px; }
 .tiles + .hint { margin-top: -12px; }
-.line-edit { min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; }
 .ingredients .amount { width: 64px; flex: none; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tag { font-size: 12px; font-weight: 600; border-radius: 6px; padding: 3px 7px; background: var(--raised); color: var(--soft); white-space: nowrap; }
 .tag.never { background: none; color: var(--muted); }
@@ -898,7 +914,6 @@ progress::-moz-progress-bar { background: var(--accent); }
 .receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); }
 .receipt-line.open .raw { font-size: 15px; color: var(--text); }
 .receipt-line .product-name { font-size: 17px; font-weight: 600; }
-.price-row .lines { padding: 6px 0; }
 .card.row.entry:not(.by-recipe) { padding: 10px 10px 10px 10px; }
 .receipt-line .product-name.ignored { color: var(--muted); font-weight: 400; }
 .line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
@@ -1002,11 +1017,7 @@ details.away summary::-webkit-details-marker { display: none; }
 .facts .portions svg { color: inherit; }
 .facts .portions b { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
-.add-line { display: flex; align-items: center; gap: 10px; color: var(--accent-ink); }
-.add-line input { flex: 1; min-width: 0; max-width: none; border: 0; background: none; padding: 0; font-size: 17px; color: var(--text); }
 textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 16px; line-height: 1.4; resize: vertical; }
-.add-line input { text-align: left; height: 44px; }
-.row-field .add-line svg { color: var(--accent-ink); }
 
 /* The household the screen is of, right above its title. */
 /* The household and the title below it sit in the same place on every screen, whatever its gap. */
@@ -1117,4 +1128,3 @@ button.row { cursor: pointer; font: inherit; }
 .row-field.fixed .meta { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; color: var(--soft); }
 .row-field form { display: flex; margin: 0; }
 .row-field .lines { flex: 1; }
-.add-line .pill { align-self: center; flex: none; background: var(--raised); }
