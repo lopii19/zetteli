@@ -917,7 +917,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .receipt-line .product-name.ignored { color: var(--muted); font-weight: 400; }
 .line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
 .receipt-line .picker { margin: 0 16px 12px; }
-.receipt-line .line-amount { padding-top: 0; }
+.receipt-line .line-amount { padding: 0 16px 8px; }
 .receipt-line .picker-results .chip:not(.dashed-text) { background: var(--raised); }
 .screen.receipt .chip-select { align-self: flex-start; }
 .screen.receipt { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }

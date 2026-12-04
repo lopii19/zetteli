@@ -63,15 +63,17 @@ test('a done receipt is edited, its prices saved again, and deleted', async ({ p
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('link', { name: /^Belege/ }).click();
   const done = page.locator('section', { hasText: 'Erledigt' }).getByRole('link');
+  await expect(done.first()).toBeVisible();
   const before = await done.count();
   await done.first().click();
 
   // How much was bought, in another unit: the receipt is to review again, and its price is for that.
   const line = page.locator('.receipt-line', { hasText: 'Vine tomatoes' });
   await line.getByRole('button').first().click();
-  await line.getByRole('textbox', { name: 'Menge' }).fill('0,5');
-  await line.getByLabel('Einheit der Packung').selectOption('kg');
-  await expect(line).toContainText('0,5 kg');
+  await line.getByRole('textbox', { name: 'Menge' }).fill('500');
+  await line.getByRole('textbox', { name: 'Menge' }).blur();
+  await line.getByLabel('Einheit der Packung').selectOption('g');
+  await expect(line).toContainText('500 g');
   await page.getByRole('button', { name: 'Preise übernehmen' }).click();
   await expect(page.locator('.toast')).toHaveText('3 Preise bei Migros gespeichert');
 

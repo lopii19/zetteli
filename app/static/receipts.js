@@ -134,10 +134,10 @@ export function receiptScreen(id, kept) {
         : h('div', { class: 'line-head' }, h('span', { class: 'lines' }, raw), total),
       // How much was bought, when the receipt reads it wrong or counts what is sold by weight: the price saved is for that.
       picking && !l.ignored && h('div', { class: 'row-field line-amount' },
-        h('span', {}, t('receipts.quantity')),
+        h('label', { for: `quantity-${i}` }, t('receipts.quantity')),
         h('span', { class: 'inputs' },
           h('input', {
-            type: 'text', inputmode: 'decimal', class: 'amount', value: formatAmount(l.quantity, ''), 'aria-label': t('receipts.quantity'),
+            id: `quantity-${i}`, type: 'text', inputmode: 'decimal', class: 'amount', value: formatAmount(l.quantity, ''),
             onchange: (e) => {
               const q = parseNumber(e.target.value);
               if (q > 0) setLine(i, { quantity: q });
