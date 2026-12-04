@@ -14,19 +14,19 @@ test("a receipt's lines are matched, the open one first, and their prices saved 
   await expect(page.getByLabel('Geschäft').locator('option:checked')).toHaveText('Migros');
 
   const line = (text) => page.locator('.receipt-line', { hasText: text });
-  // Matched by their names: the tomatoes as a compound's end, the cucumber as it is. A tap offers another product.
-  await expect(line('Rispentomaten')).toContainText('Tomaten');
-  await expect(line('Rispentomaten').getByRole('searchbox')).toHaveCount(0);
-  await line('Rispentomaten').getByRole('button').first().click();
-  await expect(line('Rispentomaten').getByRole('searchbox')).toBeVisible();
-  await line('Rispentomaten').getByRole('button').first().click();
+  // Matched by their names: the tomatoes by their last word, the cucumber as it is. A tap offers another product.
+  await expect(line('Vine tomatoes')).toContainText('Tomatoes');
+  await expect(line('Vine tomatoes').getByRole('searchbox')).toHaveCount(0);
+  await line('Vine tomatoes').getByRole('button').first().click();
+  await expect(line('Vine tomatoes').getByRole('searchbox')).toBeVisible();
+  await line('Vine tomatoes').getByRole('button').first().click();
 
   // Parsley is new: its line is open, with the search ready, and it becomes a product.
   await expect(page.locator('.receipt-line.open')).toHaveCount(1);
-  await line('Peterli glatt').getByRole('searchbox').fill('Petersilie');
-  await line('Peterli glatt').locator('summary').click();
-  await line('Peterli glatt').getByRole('button', { name: 'Obst & Gemüse' }).click();
-  await expect(line('Peterli glatt')).toContainText('Petersilie');
+  await line('Flat parsley').getByRole('searchbox').fill('Parsley');
+  await line('Flat parsley').locator('summary').click();
+  await line('Flat parsley').getByRole('button', { name: 'Obst & Gemüse' }).click();
+  await expect(line('Flat parsley')).toContainText('Parsley');
   await expect(page.locator('.receipt-line.open')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Preise übernehmen' }).click();

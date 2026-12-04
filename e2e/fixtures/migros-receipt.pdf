@@ -9,15 +9,15 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
 endobj
 4 0 obj
-<< /Length 349 >>
+<< /Length 335 >>
 stream
 BT /F1 10 Tf 40 800 Td 12 TL
-(GENOSSENSCHAFT MIGROS BEISPIEL) Tj T*
-(MM Musterhausen) Tj T*
+(MIGROS EXAMPLE) Tj T*
+(MM Exampletown) Tj T*
 (Artikelbezeichnung Menge Preis Gespart Total #) Tj T*
-(Rispentomaten 0.512 4.50 2.30 1) Tj T*
-(Gurke 1 1.10 1.10 1) Tj T*
-(Peterli glatt 1 1.60 1.60 1) Tj T*
+(Vine tomatoes 0.512 4.50 2.30 1) Tj T*
+(Cucumber 1 1.10 1.10 1) Tj T*
+(Flat parsley 1 1.60 1.60 1) Tj T*
 (Zwischentotal 5.00) Tj T*
 (Total CHF 5.00) Tj T*
 (BUCHUNG Visa) Tj T*
@@ -35,9 +35,9 @@ xref
 0000000058 00000 n 
 0000000115 00000 n 
 0000000241 00000 n 
-0000000641 00000 n 
+0000000626 00000 n 
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-738
+723
 %%EOF

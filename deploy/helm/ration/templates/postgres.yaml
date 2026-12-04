@@ -1,0 +1,41 @@
+{{- if .Values.postgres.enabled }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}-db
+  labels:
+    {{- include "ration.labels" . | nindent 4 }}
+spec:
+  instances: {{ .Values.postgres.instances }}
+  {{- if gt (int .Values.postgres.instances) 1 }}
+  affinity:
+    podAntiAffinityType: required
+  primaryUpdateMethod: switchover
+  {{- else }}
+  enablePDB: false
+  {{- end }}
+  {{- with .Values.postgres.imageName }}
+  imageName: {{ . }}
+  {{- end }}
+  {{- with .Values.postgres.imageCatalogRef }}
+  imageCatalogRef:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.postgres.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  storage:
+    size: {{ .Values.postgres.storage.size }}
+    {{- with .Values.postgres.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  bootstrap:
+    initdb:
+      database: {{ .Values.postgres.database }}
+      owner: {{ .Values.postgres.owner }}
+      {{- with .Values.postgres.existingSecret }}
+      secret:
+        name: {{ . }}
+      {{- end }}
+{{- end }}

@@ -6,6 +6,8 @@ const port = 8081;
 
 export default defineConfig({
   testDir: '.',
+  // The README's screenshots are taken only by `make screenshots`.
+  testIgnore: process.env.SCREENSHOTS ? [] : ['screenshots.spec.js'],
   // The tests share one database, so they run one after the other.
   workers: 1,
   forbidOnly: !!process.env.CI,

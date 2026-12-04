@@ -1,0 +1,88 @@
+image:
+  repository: ghcr.io/lopii19/ration
+  # The chart's appVersion when empty.
+  tag: ""
+  # Pins the image, such as sha256:…; the tag alone when empty.
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Replicas share live updates through Postgres, so any number works. More than one adds a PodDisruptionBudget.
+replicas: 1
+
+# Plain settings, see the configuration in deploy/README.md. RATION_URL is the address people open.
+env:
+  RATION_URL: https://shopping.example.com
+
+# Secrets as environment variables: DATABASE_URL (or the PG* variables) without postgres.enabled, OIDC_CLIENT_SECRET,
+# RATION_LLM_KEY.
+envFrom: []
+#  - secretRef:
+#      name: ration
+
+# A CloudNativePG cluster named <release>-db for the app, which needs the CloudNativePG operator in the cluster. The
+# app connects to it as the owner through the PG* variables; leave DATABASE_URL unset.
+postgres:
+  enabled: false
+  instances: 1
+  database: ration
+  owner: ration
+  # A kubernetes.io/basic-auth secret with the owner's username and password. Empty: CloudNativePG generates
+  # <release>-db-app.
+  existingSecret: ""
+  # The operator's default image unless one of these is set.
+  imageName: ""
+  imageCatalogRef: {}
+  #  apiGroup: postgresql.cnpg.io
+  #  kind: ClusterImageCatalog
+  #  name: postgresql
+  #  major: 18
+  storage:
+    size: 5Gi
+    # The cluster's default storage class when empty.
+    storageClass: ""
+  resources: {}
+
+service:
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: shopping.example.com
+  # The TLS secret for the host; none when empty.
+  tlsSecretName: ""
+
+# A Gateway API HTTPRoute, as an alternative to the Ingress.
+httpRoute:
+  enabled: false
+  annotations: {}
+  parentRefs: []
+  #  - name: gateway
+  #    namespace: gateway
+  hostnames: []
+  #  - shopping.example.com
+
+# A NetworkPolicy: the app's port from ingressFrom (from anywhere when empty); out to DNS, Postgres on 5432, and HTTP
+# and HTTPS anywhere. Add egress rules for an OpenID Connect provider, a language model or a database on other ports.
+networkPolicy:
+  enabled: false
+  ingressFrom: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: ingress-nginx
+  extraEgress: []
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 256Mi
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+# Templated, so a labelSelector can use the chart's labels: app.kubernetes.io/instance: "{{ .Release.Name }}".
+topologySpreadConstraints: []

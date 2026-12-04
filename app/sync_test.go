@@ -468,10 +468,10 @@ func TestDevSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	resp := request(t, h, "POST", "/login", localLoginForm("ben", "ben"))
-	d := phone{t, h, householdID(t, "Muster"), cookieNamed(resp, sessionCookie)}.pull(-1)
+	d := phone{t, h, householdID(t, "Smith"), cookieNamed(resp, sessionCookie)}.pull(-1)
 	oatAtCoop := false
 	for _, p := range d.Products {
-		oatAtCoop = oatAtCoop || p.Name == "Haferdrink" && len(p.StoreIDs) == 1
+		oatAtCoop = oatAtCoop || p.Name == "Oat drink" && len(p.StoreIDs) == 1
 	}
 	if len(d.Stores) != 4 || len(d.Items) < 10 || !oatAtCoop {
 		t.Errorf("seeded %d stores, %d items, products %+v", len(d.Stores), len(d.Items), d.Products)
