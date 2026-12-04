@@ -488,7 +488,8 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
   text-align: right;
 }
 .row-field > input { flex: 1; max-width: 60%; }
-.row-field a { color: var(--text); text-decoration: none; padding: 10px 0; }
+.row-field a, .row-field > button.grow { color: var(--text); text-decoration: none; padding: 10px 0; }
+.row-field > button.grow { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .row-field svg { color: var(--muted); }
 .inputs { display: flex; gap: 8px; align-items: center; }
 .inputs .amount { width: 5.5em; }
@@ -576,7 +577,7 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .sheet .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
 .sheet .field .swatches { justify-content: space-between; padding: 4px; }
 .sheet .field .swatch { width: 44px; height: 44px; }
-.sheet label.field input { color: var(--text); }
+.sheet .field input { color: var(--text); }
 
 /* The sheet that adds a recipe sits at the bottom, with the recipe a link brings shown before it is kept. So do the
    sheets of the households. */
@@ -606,6 +607,20 @@ dialog.new-recipe, dialog.bottom { width: 100%; max-width: 36rem; margin: auto a
 .fields { display: flex; flex-direction: column; gap: var(--gap); }
 .fields .button, .door > .button { height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; box-shadow: none; }
 .door .value { font-weight: 600; padding-right: 8px; }
+/* Whoever signed in on this browser last is greeted with their circle, asked only for their password, and can be
+   someone else instead. */
+.avatar.big { width: 88px; height: 88px; border-radius: 44px; font-size: 38px; }
+.door .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.door .field input { width: 100%; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 14px; font-size: 17px; color: var(--text); }
+.door .other { align-self: center; padding: 12px; font-size: 15px; color: var(--soft); text-decoration: none; }
+.door .other span { color: var(--accent-ink); font-weight: 600; }
+/* A password field with the button that shows it as typed. */
+.reveal { position: relative; display: block; }
+.reveal input { width: 100%; padding-right: 48px; }
+.reveal .icon { position: absolute; right: 2px; top: 2px; color: var(--muted); }
+.reveal .icon[aria-pressed="true"] { color: var(--accent-ink); }
+.sheet .length { display: flex; align-items: center; gap: 6px; }
+.sheet .length.ok { color: var(--ok); }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -716,7 +731,7 @@ a.thumb { position: relative; }
 [data-who="2"] { --swatch: #bf5af2; }
 [data-who="3"] { --swatch: #30d158; }
 .by, .avatar.who { background: var(--swatch); color: #000; }
-:is(.by, .avatar.who)[style] { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
+:is(.by, .avatar.who):is([style], [data-colour]) { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
 /* A picture's place: the photo over an icon of what it is, which shows when there is no photo. The place keeps its
    shape and the photo is cut to it: without the fixed row, a portrait photo makes it as tall as itself. */
 .cover { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; place-items: center; background: var(--raised); color: var(--muted); }

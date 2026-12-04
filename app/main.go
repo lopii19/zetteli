@@ -119,8 +119,6 @@ func (a *app) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /join/{token}", a.joinPage)
 	mux.HandleFunc("POST /join/{token}", a.join)
-	mux.HandleFunc("GET /password", a.requireUser(a.passwordPage))
-	mux.HandleFunc("POST /password", a.requireUser(a.changePassword))
 	mux.HandleFunc("GET /instance", a.requireInstanceAdmin(a.instance))
 	mux.HandleFunc("GET /instance/households/{id}", a.requireInstanceAdmin(a.instance))
 	mux.HandleFunc("GET /instance/users", a.requireInstanceAdmin(a.instance))
@@ -140,6 +138,7 @@ func (a *app) routes() http.Handler {
 	}))
 	mux.HandleFunc("GET /api/me", a.apiUser(a.me))
 	mux.HandleFunc("PUT /api/me", a.apiUser(a.updateMe))
+	mux.HandleFunc("PUT /api/me/password", a.apiUser(a.changePassword))
 	mux.HandleFunc("POST /api/households", a.apiUser(a.addHousehold))
 
 	// What belongs to one household, under /api/households/{household}; inHousehold takes that off the path.

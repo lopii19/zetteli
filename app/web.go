@@ -27,7 +27,6 @@ var (
 	translations = loadTranslations()
 	pages        = map[string]*template.Template{
 		"login":     parsePage("login"),
-		"password":  parsePage("password"),
 		"loggedout": parsePage("loggedout"),
 		"instance":  parsePage("instance"),
 		"join":      parsePage("join"),

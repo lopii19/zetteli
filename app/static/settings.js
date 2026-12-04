@@ -623,12 +623,60 @@ function account() {
         // A switch the server refused goes back to where it was.
         onchange: (e) => api('PUT', '/api/me', { left_handed: e.target.checked }).then(() => refreshMe(), (err) => { fail(err); render(); }),
       })),
-    state.me.local && h('li', { class: 'row-field' }, h('a', { class: 'grow', href: '/password' }, t('password.title')), icon('chevron', 18)),
+    state.me.local && h('li', { class: 'row-field' }, h('button', { type: 'button', class: 'grow', onclick: passwordSheet }, t('password.title')), icon('chevron', 18)),
     // With single sign-on the password is the provider's, which changes it on a page of its own.
     host && h('li', { class: 'row-field' },
       h('a', { class: 'grow lines', href: state.me.account_url, target: '_blank', rel: 'noopener' },
         t('password.title'), h('span', { class: 'sub' }, t('settings.password_at', { host }))),
       icon('external', 18)));
+}
+
+// The shortest password the server takes, its minPassword.
+const minPassword = 10;
+
+// passwordSheet changes the user's own password, for their current one. The new one shows as typed on a tap, and
+// says while it is typed whether it is long enough. The server signs the user's other sessions out.
+function passwordSheet() {
+  const error = h('p', { class: 'error', role: 'alert' });
+  const length = h('p', { class: 'hint length' });
+  const counted = () => {
+    const n = input.value.length;
+    length.classList.toggle('ok', n >= minPassword);
+    length.replaceChildren(...(n >= minPassword ? [icon('check', 16)] : []), t('password.length', { n, min: minPassword }));
+  };
+  const input = h('input', { id: 'new-password', name: 'password', type: 'password', required: true, minlength: minPassword, autocomplete: 'new-password', oninput: counted });
+  const reveal = h('button', {
+    type: 'button', class: 'icon', 'aria-label': t('password.show'), 'aria-pressed': 'false',
+    onclick: () => {
+      input.type = input.type === 'password' ? 'text' : 'password';
+      reveal.setAttribute('aria-pressed', String(input.type === 'text'));
+    },
+  }, icon('eye', 22));
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('PUT', '/api/me/password', { current: form.current.value, password: input.value });
+        dialog.close();
+        toast(t('password.changed'));
+      } catch (err) {
+        error.textContent = reason(err);
+      }
+    },
+  },
+  h('h2', {}, t('password.title')),
+  h('label', { class: 'field' }, t('field.password_current'), h('input', { name: 'current', type: 'password', required: true, autocomplete: 'current-password', autofocus: true })),
+  h('div', { class: 'field' }, h('label', { for: 'new-password' }, t('field.password_new')), h('span', { class: 'reveal' }, input, reveal)),
+  length,
+  h('p', { class: 'hint' }, t('password.hint')),
+  error,
+  h('div', { class: 'buttons' },
+    h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
+    h('button', { class: 'primary' }, t('password.change'))));
+  counted();
+  const dialog = h('dialog', { class: 'sheet bottom' }, form);
+  dialog.addEventListener('close', () => dialog.remove());
+  openSheet(dialog);
 }
 
 // forget drops what the phone keeps before signing out, so the next person to sign in on it sees none of it. Changes

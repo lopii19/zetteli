@@ -119,7 +119,7 @@ Dark, after Grocery: black background, cards in dark grey, yellow accent, large 
 | Part | Choice | Why |
 | --- | --- | --- |
 | Server | Go, `net/http` with `ServeMux` patterns | As in commonwealth: one static binary, stdlib routing |
-| UI | Plain JavaScript rendered in the browser from a JSON API under `/api`, a service worker, no build chain. Only the sign-in, the password change and the instance's administration are server-rendered Go templates | The app must run offline, which rules out commonwealth's server-rendered htmx. The other pages need the server anyway and are ported from commonwealth as they are |
+| UI | Plain JavaScript rendered in the browser from a JSON API under `/api`, a service worker, no build chain. Only the sign-in, a stay's link and the instance's administration are server-rendered Go templates | The app must run offline, which rules out commonwealth's server-rendered htmx. The other pages need the server anyway and are ported from commonwealth as they are |
 | Local data | IndexedDB | The browser's database for structured data on the phone |
 | Live updates | Server-sent events | One-way push is enough: phones send changes with ordinary requests |
 | Database | Postgres via CloudNativePG, driver `pgx/v5`, row-level security on `household_id` | Homelab already runs CNPG; same isolation as commonwealth |

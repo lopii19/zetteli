@@ -80,8 +80,9 @@ func TestLocalUsers(t *testing.T) {
 	}
 
 	// Carla changes her password: the old one stops working.
-	expect(t, request(t, h, "POST", "/password", url.Values{"current": {"not it"}, "password": {"carlas second password"}}, carla), http.StatusUnprocessableEntity, de["error.login"])
-	expect(t, request(t, h, "POST", "/password", url.Values{"current": {"carlas first password"}, "password": {"carlas second password"}}, carla), http.StatusSeeOther, "")
+	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"not it","password":"carlas second password"}`, carla), http.StatusUnprocessableEntity, "error.login")
+	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"carlas first password","password":"short"}`, carla), http.StatusUnprocessableEntity, "error.password_short")
+	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"carlas first password","password":"carlas second password"}`, carla), http.StatusNoContent, "")
 	expect(t, request(t, h, "POST", "/login", localLoginForm("Carla", "carlas first password")), http.StatusUnauthorized, de["error.login"])
 	signIn("Carla", "carlas second password")
 
@@ -135,6 +136,11 @@ func TestLocalUsers(t *testing.T) {
 	if device == nil || device.Value == cookieNamed(created, deviceCookie).Value {
 		t.Fatalf("device cookie not renewed: %v", device)
 	}
+	// That browser greets her and asks only for her password, unless someone else signs in; a new one asks for a name.
+	expect(t, request(t, h, "GET", "/login", nil, device), http.StatusOK, de["login.welcome"]+", Anna")
+	expect(t, request(t, h, "GET", "/login", nil, device), http.StatusOK, `<input type="hidden" name="name" value="anna">`)
+	expect(t, request(t, h, "GET", "/login?other", nil, device), http.StatusOK, `autocomplete="username"`)
+	expect(t, request(t, h, "GET", "/login", nil), http.StatusOK, `autocomplete="username"`)
 	for i := range maxFailures {
 		expect(t, request(t, h, "POST", "/login", localLoginForm("Anna", fmt.Sprint("guess ", i)), device), http.StatusUnauthorized, de["error.login"])
 	}
@@ -149,12 +155,13 @@ func TestSingleSignOnLeavesUsersToTheProvider(t *testing.T) {
 	a.oidc = &oidcLogin{}
 	h := a.routes()
 	anna := loginAs(t, a, "Anna", true)
-	for _, path := range []string{"/instance/users", "/instance/users/1", "/instance/users/1/delete", "/login", "/password"} {
+	for _, path := range []string{"/instance/users", "/instance/users/1", "/instance/users/1/delete", "/login"} {
 		if resp := request(t, h, "POST", path, url.Values{"name": {"Eve"}, "password": {"a long password"}, "admin": {"1"}}, anna); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("POST %s: %d, want 404", path, resp.StatusCode)
 		}
 	}
 	expect(t, request(t, h, "GET", "/instance/users/1", nil, anna), http.StatusNotFound, "")
+	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"","password":"a long password"}`, anna), http.StatusNotFound, "")
 	// The instance's page shows who signed in, without anything to change.
 	page := request(t, h, "GET", "/instance/users", nil, anna).body
 	if !strings.Contains(page, `<span class="name">Anna</span>`) || strings.Contains(page, `href="/instance/users/`) || strings.Contains(page, `action="/instance/users`) {

@@ -77,7 +77,7 @@ test('an admin invites guests for a stay, a guest joins by its link without a lo
   await signIn(page, 'anna');
   await page.goto('/#/settings/members');
   const sheet = page.locator('dialog.sheet');
-  await page.getByRole('button', { name: 'Gäste einladen' }).click();
+  await page.getByRole('button', { name: 'Gäste für einen Aufenthalt einladen' }).click();
   await sheet.getByLabel('Wofür').fill('Skiwoche');
   await sheet.getByRole('button', { name: 'Link erstellen' }).click();
   await expect(sheet.getByRole('button', { name: 'Teilen' })).toBeVisible();
@@ -94,10 +94,10 @@ test('an admin invites guests for a stay, a guest joins by its link without a lo
   await guest.getByLabel('Dein Name').fill('Mara');
   await guest.getByRole('button', { name: 'Beitreten' }).click();
   await expect(guest.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
-  await expect(guest.locator('.household-name')).toContainText('Gast bis');
+  await expect(guest.locator('.household-name')).toContainText('Gast · noch 7 Tage');
   await guest.goto(`${new URL(link).origin}/#/settings/members`);
   await expect(guest.locator('.row', { hasText: 'Mara' })).toContainText('Gast');
-  await expect(guest.getByRole('button', { name: 'Gäste einladen' })).toHaveCount(0);
+  await expect(guest.getByRole('button', { name: /Gäste.*einladen/ })).toHaveCount(0);
 
   await page.reload();
   await expect(stay).toContainText('Mara');
@@ -106,5 +106,43 @@ test('an admin invites guests for a stay, a guest joins by its link without a lo
   await expect(stay).toHaveCount(0);
   await guest.goto(link);
   await expect(guest.getByRole('heading', { name: 'Dieser Link öffnet keinen Haushalt mehr.' })).toBeVisible();
+  await context.close();
+});
+
+test('a user changes their password in a sheet, and their phone greets them when they sign in again', async ({ page, browser }) => {
+  await signIn(page, 'anna');
+  expect((await page.request.post('/instance/users', { form: { name: 'Dora', password: 'doras first password' } })).ok()).toBe(true);
+  expect((await page.request.post('/api/households/1/members', { data: { login: 'Dora', role: 'member' } })).ok()).toBe(true);
+  const context = await browser.newContext({ locale: 'de-CH' });
+  const dora = await context.newPage();
+  await dora.goto('/login');
+  await dora.getByLabel('Name').fill('Dora');
+  await dora.getByLabel('Passwort').fill('doras first password');
+  await dora.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(dora.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+
+  await dora.goto('/#/settings/account');
+  await dora.getByRole('button', { name: 'Passwort ändern' }).click();
+  const sheet = dora.locator('dialog.sheet');
+  await sheet.getByLabel('Aktuelles Passwort').fill('doras first password');
+  await sheet.getByLabel('Neues Passwort').fill('short');
+  await expect(sheet).toContainText('5 von mindestens 10 Zeichen');
+  await sheet.getByLabel('Neues Passwort').fill('doras second password');
+  await sheet.getByRole('button', { name: 'Passwort zeigen' }).click();
+  await expect(sheet.getByLabel('Neues Passwort')).toHaveAttribute('type', 'text');
+  await sheet.getByRole('button', { name: 'Ändern' }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Signed out, the phone greets her and asks only for her password.
+  await context.clearCookies({ name: 'session' });
+  await dora.goto('/login');
+  await expect(dora.getByRole('heading', { name: 'Willkommen zurück, Dora' })).toBeVisible();
+  await dora.getByLabel('Passwort', { exact: true }).fill('doras second password');
+  await dora.getByRole('button', { name: 'Anmelden' }).click();
+  await expect(dora.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
+
+  // She leaves, so that the tests after this one find the household as the seed has it.
+  const { id } = await (await dora.request.get('/api/me')).json();
+  expect((await dora.request.delete(`/api/households/1/members/${id}`)).ok()).toBe(true);
   await context.close();
 });

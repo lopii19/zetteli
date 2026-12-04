@@ -22,7 +22,7 @@
   {{with $.Guests}}
   <form class="again" method="post">
     <h2>{{t $.Lang "join.again"}}</h2>
-    <div class="guests">{{range $g := .}}<button class="pill" name="name" value="{{.Name}}"><span class="avatar who" {{with .Colour}}{{if eq (slice . 0 1) "#"}}style="--swatch: {{.}}"{{else}}data-swatch="{{.}}"{{end}}{{else}}data-who="{{$g.Who}}"{{end}} aria-hidden="true">{{initial .Name}}</span>{{.Name}}</button>{{end}}</div>
+    <div class="guests">{{range $g := .}}<button class="pill" name="name" value="{{.Name}}"><span class="avatar who" {{with .Colour}}{{if eq (slice . 0 1) "#"}}data-colour="{{.}}"{{else}}data-swatch="{{.}}"{{end}}{{else}}data-who="{{$g.Who}}"{{end}} aria-hidden="true">{{initial .Name}}</span>{{.Name}}</button>{{end}}</div>
   </form>
   {{end}}
   {{end}}

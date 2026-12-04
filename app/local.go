@@ -98,8 +98,39 @@ func (a *app) renderLogin(w http.ResponseWriter, r *http.Request, errKey string,
 	if status != 0 {
 		w.WriteHeader(status)
 	}
-	a.render(w, r, "login", map[string]any{"Error": errKey, "Setup": !users, "Name": r.PostFormValue("name"), "MinPassword": minPassword})
+	other := r.URL.Query().Has("other")
+	data := map[string]any{"Error": errKey, "Setup": !users, "Name": r.PostFormValue("name"), "MinPassword": minPassword, "Other": other}
+	if users && !other {
+		known, err := a.knownUser(r)
+		if err != nil {
+			serverError(w, err)
+			return
+		}
+		data["Known"] = known
+	}
+	a.render(w, r, "login", data)
 }
+
+// knownUser is who last signed in on this browser, by its device cookie: the sign-in greets them and asks only for
+// their password. Nil if nobody did, or they can no longer sign in.
+func (a *app) knownUser(r *http.Request) (*knownUser, error) {
+	c, err := r.Cookie(deviceCookie)
+	if err != nil {
+		return nil, nil
+	}
+	hash := sha256.Sum256([]byte(c.Value))
+	var k knownUser
+	err = a.db.QueryRow(r.Context(), `
+		SELECT u.name, u.subject, coalesce(u.colour, '') FROM devices d JOIN users u ON u.id = d.user_id
+		WHERE d.token_hash = $1 AND u.active AND u.password IS NOT NULL`, hash[:]).Scan(&k.Name, &k.Login, &k.Colour)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	k.Login = strings.TrimPrefix(k.Login, "local:")
+	return &k, err
+}
+
+type knownUser struct{ Name, Login, Colour string }
 
 // localLogin signs a user in, or creates the first one as the admin of an instance that has none.
 func (a *app) localLogin(w http.ResponseWriter, r *http.Request) {
@@ -379,34 +410,30 @@ func keepAnAdmin(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-func (a *app) passwordPage(w http.ResponseWriter, r *http.Request, u *user) {
-	if !a.local() {
-		http.NotFound(w, r)
-		return
-	}
-	a.render(w, r, "password", map[string]any{"User": u, "MinPassword": minPassword, "Changed": r.URL.Query().Has("changed")})
-}
-
 // changePassword sets the signed-in user's own password, for their current one.
 func (a *app) changePassword(w http.ResponseWriter, r *http.Request, u *user) {
 	if !a.local() {
 		http.NotFound(w, r)
 		return
 	}
-	fail := func(key string) {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		a.render(w, r, "password", map[string]any{"User": u, "Error": key, "MinPassword": minPassword})
+	var in struct {
+		Current  string `json:"current"`
+		Password string `json:"password"`
 	}
+	if !decodeBody(w, r, &in) {
+		return
+	}
+	fail := func(key string) { writeError(w, http.StatusUnprocessableEntity, key) }
 	var hash, salt []byte
 	if err := a.db.QueryRow(r.Context(), "SELECT password, salt FROM users WHERE id = $1", u.ID).Scan(&hash, &salt); err != nil {
 		serverError(w, err)
 		return
 	}
-	if hash == nil || subtle.ConstantTimeCompare(hashPassword(r.PostFormValue("current"), salt), hash) != 1 {
+	if hash == nil || subtle.ConstantTimeCompare(hashPassword(in.Current, salt), hash) != 1 {
 		fail("error.login")
 		return
 	}
-	hash, salt, err := newPassword(r.PostFormValue("password"))
+	hash, salt, err := newPassword(in.Password)
 	if err != nil {
 		fail("error.password_short")
 		return
@@ -422,5 +449,5 @@ func (a *app) changePassword(w http.ResponseWriter, r *http.Request, u *user) {
 		serverError(w, err)
 		return
 	}
-	http.Redirect(w, r, "/password?changed", http.StatusSeeOther)
+	w.WriteHeader(http.StatusNoContent)
 }
