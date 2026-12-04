@@ -126,7 +126,9 @@ Dark, after Grocery: black background, cards in dark grey, yellow accent, large 
 
 ## Hosting
 
-The app runs at `shopping.example.com` in the homelab Kubernetes cluster as `k8s/workloads/ration` on the in-repo `workload` chart, with a CNPG database. It is behind the Authentik proxy like commonwealth, with the proxy's session also set to 30 days. When a sync request is redirected to the sign-in page, the app shows a sign-in prompt and keeps working on its local copy.
+The app runs at `shopping.example.com` in the homelab Kubernetes cluster as `k8s/workloads/ration` on the in-repo `workload` chart, with a CNPG database. The gateway sends requests straight to the app, without the Authentik proxy that commonwealth has in front. The app signs people in through Authentik itself, and Authentik admits only `family` and `admins`. Without a session, the app answers only its sign-in and static files; the API answers 401, and the app shows a sign-in prompt and keeps working on its local copy.
+
+The proxy was in front at first. Its own sign-in stopped the iPhone app on a blank page: after the password, the proxy's callback came back without the proxy's cookie and answered 400. Removing it costs a layer: a bug in the app's sign-in code is reachable from the internet. Someone disabled in Authentik keeps their app session until it ends, unless an admin removes them in Ration.
 
 Code lives in `lopii19/ration`, private during development and public later. GitHub Actions runs the tests and pushes the image to `ghcr.io/lopii19/ration`. Recipe-book stays a static site: Ration reads it and needs no change there.
 
@@ -136,6 +138,5 @@ Inventory, best-before dates, a learned item order, barcode scanning, migrating 
 
 ## Open questions
 
-- Whether the service worker and the server-sent events stream behave behind the Authentik proxy, especially when the proxy's session has expired.
 - The homelab pins egress per domain. Importing a recipe from any URL needs either open HTTPS egress for Ration or one entry per recipe site.
 - The license.

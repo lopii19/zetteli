@@ -46,10 +46,6 @@ func TestLogout(t *testing.T) {
 		t.Errorf("old session after logout: %d to %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	expect(t, request(t, h, "GET", "/logged-out", nil), http.StatusOK, translations["de"]["loggedout.message"])
-	// A proxy's sign-in sends the form's POST back as a GET, which once was a 405.
-	if resp := request(t, h, "GET", "/logout", nil, anna); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
-		t.Errorf("GET /logout: %d to %q", resp.StatusCode, resp.Header.Get("Location"))
-	}
 }
 
 // The language follows the browser until the user picks one, which applies on every device.
