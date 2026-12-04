@@ -111,7 +111,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /auth/callback", a.callback)
 	mux.HandleFunc("POST /logout", a.logout)
 	mux.HandleFunc("GET /logged-out", func(w http.ResponseWriter, r *http.Request) {
-		data := map[string]any{}
+		data := map[string]any{"SignedOut": true}
 		if a.oidc != nil {
 			data["Provider"] = a.oidc.host
 		}

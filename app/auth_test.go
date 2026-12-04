@@ -98,8 +98,11 @@ func TestOIDCLogin(t *testing.T) {
 	}
 	h := a.routes()
 
+	// The sign-in page names the provider; its button starts the redirect.
+	expect(t, request(t, h, "GET", "/login", nil), http.StatusOK, `href="/login?go"`)
+
 	start := func() (url.Values, *http.Cookie) {
-		resp := request(t, h, "GET", "/login", nil)
+		resp := request(t, h, "GET", "/login?go", nil)
 		loc, _ := url.Parse(resp.Header.Get("Location"))
 		if resp.StatusCode != http.StatusFound || !strings.HasPrefix(loc.String(), idp.URL+"/authorize") {
 			t.Fatalf("login: %d to %s", resp.StatusCode, loc)

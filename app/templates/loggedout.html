@@ -2,9 +2,9 @@
 <div class="screen door">
   <div class="brand">
     <img src="/static/icon.svg" alt="" width="64" height="64">
-    <h1 class="small">{{t .Lang "loggedout.message"}}</h1>
+    <h1 class="small">{{if .SignedOut}}{{t .Lang "loggedout.message"}}{{else}}{{t .Lang "login.title"}}{{end}}</h1>
   </div>
   {{with .Provider}}<div class="card rows"><div class="row-field"><span>{{t $.Lang "login.via"}}</span><span class="value">{{.}}</span></div></div>{{end}}
-  <a class="button primary" href="/login">{{t .Lang "nav.login"}}</a>
+  <a class="button primary" href="/login{{if .Provider}}?go{{end}}">{{t .Lang "nav.login"}}</a>
 </div>
 {{end}}
