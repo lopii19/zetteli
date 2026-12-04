@@ -994,7 +994,7 @@ details.away summary::-webkit-details-marker { display: none; }
 .recipe .name { font-size: 15px; line-height: 1.25; height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .recipe .sub { height: 1.35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recipe .corner { position: absolute; top: 8px; right: 8px; }
-.recipe .planned { height: 28px; padding: 0 10px 0 8px; border-radius: 14px; background: rgb(0 0 0 / 0.72); color: var(--ok); display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
+.recipe .planned { height: 36px; padding: 0 14px 0 12px; border-radius: 18px; background: rgb(0 0 0 / 0.72); color: var(--ok); display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; }
 .hero { width: calc(100% + 40px); margin: 0 -20px; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised); }
 
 /* Own recipes and lists, notes, staples */
