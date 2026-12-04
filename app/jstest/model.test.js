@@ -301,6 +301,24 @@ test('a recipe costs what its amounts cost at the cheapest unit price, without w
   assert.equal(six.portion.toFixed(2), '1.85');
 });
 
+test("a piece's weight bridges pieces and kilograms, and a line without an amount costs a hundredth of a package", () => {
+  const d = { ...shop(), ingredient_mappings: [] };
+  d.products.push({ id: 'salt', name: 'Salz', category_id: 'fruit', store_ids: [], staple: true }, { id: 'pepper', name: 'Pfeffer', category_id: 'fruit', store_ids: [], staple: true });
+  d.prices.push({ id: 's', product_id: 'salt', store_id: 'coop', price: 0.8, package_amount: 1, package_unit: 'kg', source: 'entered', at: '2026-11-20' });
+  const recipe = { portions: 2, ingredients: ['3 Apfel', '500 g Gurke', 'Salz', 'Pfeffer'] };
+  // Grams of cucumber have only a price per piece to go by; salt's kilogram is 0.80, pepper has no price.
+  const without = recipeCost(d, { ...recipe, ingredients: ['2 Gurke', '500 g Gurke', 'Salz', 'Pfeffer'] }, 'CHF');
+  assert.deepEqual(without.lines.map((x) => x?.toFixed(3)), ['2.200', undefined, '0.008', '0.000']);
+  assert.deepEqual([without.other[1], without.missing], ['pc', 1]);
+  // A cucumber of 400 g makes 500 g 1.25 pieces at 1.10. Apples keep Migros' 0.60 a piece: a price in the line's own
+  // dimension comes first.
+  d.products.find((p) => p.id === 'p1').piece_grams = 400;
+  d.products.find((p) => p.id === 'p5').piece_grams = 200;
+  const c = recipeCost(d, recipe, 'CHF');
+  assert.deepEqual(c.lines.map((x) => x?.toFixed(3)), ['1.800', '1.375', '0.008', '0.000']);
+  assert.equal(c.missing, 0);
+});
+
 test('recipes not in the plan are suggested, the draw of a day with what speaks for them first', () => {
   const recipes = Array.from({ length: 8 }, (_, i) => ({ id: `r${i}`, name: `R${i}`, minutes: 60, ingredients: [] }));
   recipes[5].minutes = 20;

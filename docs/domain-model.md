@@ -11,7 +11,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 | Stay | A household's invitation to guests, such as for a holiday: a name, a last day and the token of its link. Whoever opens the link becomes a guest by typing a name. The stay and its guests are deleted when an admin ends it or its last day is over. |
 | Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories, a currency, by default the household's, and a switch for whether its prices are followed. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
 | Category | An aisle or area, such as fruit and vegetables. Belongs to the household, or to one store as an aisle only it has, with a default order for the "All" view. A new household starts with a default set it can edit. Has a VAT rate, reduced or standard. |
-| Product | Something the household buys: a name, a category, zero or more stores (none means any store), how often it was put on the list, a usual package (amount and unit, such as 500 g), a staple flag and a VAT rate (reduced or standard, by default from its category). |
+| Product | Something the household buys: a name, a category, zero or more stores (none means any store), how often it was put on the list, a usual package (amount and unit, such as 500 g), a staple flag, a VAT rate (reduced or standard, by default from its category) and what one piece weighs, if known. |
 | Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
 | List item | A product on the list, once at most: amount and unit (g, kg, ml, l or pieces), a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
 | Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source: entered, recorded with a trip, or from a receipt. |
@@ -50,6 +50,8 @@ estimated total  = Σ items: price here (or the cheapest when there is none here
 A price without VAT is `price / (1 + rate)`, with the reduced or standard rate of the store, chosen by the product's VAT rate.
 
 Unit prices compare only within one dimension: weight, volume or count. A product with a price in grams and another in pieces shows no hint. Packages are one per item, or the item's amount divided by the package amount when both have the same unit, rounded up.
+
+A recipe's cost is an estimate: each line's amount at the product's cheapest unit price in that line's dimension. A line in pieces whose product is priced only per kilogram, or the other way round, is converted with the product's weight per piece; without one it shows "price per kg" (or "per piece") and leads to the product. A line without an amount, such as salt or a spoon of oil, costs a hundredth of the product's package. A staple without any price costs nothing and is not missing.
 
 ## Plan states
 

@@ -450,24 +450,40 @@ export function productFor(data, name) {
 }
 
 // recipeCost is what the amounts a recipe uses cost for so many portions, at each product's cheapest latest price in
-// the household's currency: each line's cost, or null where it has no amount, no product, or no price in its
-// dimension; their sum; that per portion, when the recipe says how many it makes; and how many lines are missing.
-// What is never bought, such as water, costs nothing and is not missing. An estimate: it is not what a trip costs,
-// which buys whole packages.
+// the household's currency: each line's cost, or null where it has no product or no price to reckon it from; their
+// sum; that per portion, when the recipe says how many it makes; how many lines are missing; and, for a line in pieces
+// with a price only per kilogram or the other way round, that dimension, which the product's weight per piece bridges.
+// A line without an amount, such as salt or a spoon of oil, costs a hundredth of its product's package. What is never
+// bought, such as water, and a staple without a price cost nothing and are not missing. An estimate: it is not what a
+// trip costs, which buys whole packages.
 export function recipeCost(data, recipe, householdCurrency, portions = recipe.portions) {
   const pricing = prices(data, householdCurrency);
   const factor = portions && recipe.portions ? portions / recipe.portions : 1;
-  const lines = (recipe.ingredients ?? []).map((text) => {
+  const other = [];
+  const lines = (recipe.ingredients ?? []).map((text, i) => {
     const ing = ingredient(text);
     const product = productFor(data, ing.name);
     if (product === null) return 0;
-    if (!product || ing.amount == null) return null;
+    if (!product) return null;
+    const any = pricing.cheapest(product);
+    if (!any) return isStaple(data, product) ? 0 : null;
+    if (ing.amount == null) return (any.unit * any.row.package_amount * base[any.row.package_unit][1] * factor) / 100;
     const unit = ing.unit || 'pc';
-    const best = pricing.cheapest(product, { package_unit: unit });
-    return best ? best.unit * ing.amount * base[unit][1] * factor : null;
+    const amount = ing.amount * base[unit][1] * factor;
+    const same = pricing.cheapest(product, { package_unit: unit });
+    if (same) return same.unit * amount;
+    const across = { pc: 'kg', kg: 'pc' }[base[unit][0]];
+    const there = across && pricing.cheapest(product, { package_unit: across });
+    if (!there) return null;
+    const kilos = product.piece_grams / 1000;
+    if (!kilos) {
+      other[i] = across;
+      return null;
+    }
+    return across === 'kg' ? there.unit * amount * kilos : (there.unit * amount) / kilos;
   });
   const total = lines.reduce((sum, c) => sum + (c ?? 0), 0);
-  return { lines, total, portion: recipe.portions ? total / factor / recipe.portions : null, missing: lines.filter((c) => c == null).length };
+  return { lines, total, portion: recipe.portions ? total / factor / recipe.portions : null, missing: lines.filter((c) => c == null).length, other };
 }
 
 // bought is how far an entry's shopping is: of the products its ingredients put on the list, how many are no longer on it.
