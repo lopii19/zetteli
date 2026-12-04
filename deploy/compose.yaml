@@ -7,7 +7,7 @@
 # `docker compose logs ration`.
 services:
   ration:
-    image: ghcr.io/lopii19/ration:1.29.0
+    image: ghcr.io/lopii19/ration:1.0.0
     environment:
       DATABASE_URL: postgres://ration:${RATION_DB_PASSWORD:?}@db/ration
       # The address people open. With https://, cookies are sent over HTTPS only.
