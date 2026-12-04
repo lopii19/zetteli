@@ -1,0 +1,46 @@
+# Ration and its database on one machine. Put the two passwords into a .env file next to this one:
+#
+#   POSTGRES_PASSWORD=<the database superuser's>
+#   RATION_DB_PASSWORD=<the app's>
+#
+# then run `docker compose up -d` and open http://localhost:8080. The first sign-in asks for a setup code, which is in
+# `docker compose logs ration`.
+services:
+  ration:
+    image: ghcr.io/lopii19/ration:1.29.0
+    environment:
+      DATABASE_URL: postgres://ration:${RATION_DB_PASSWORD:?}@db/ration
+      # The address people open. With https://, cookies are sent over HTTPS only.
+      RATION_URL: http://localhost:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    configs:
+      # The app refuses a superuser, which row-level security does not bind: it connects as a plain role that owns
+      # its database.
+      - source: init
+        target: /docker-entrypoint-initdb.d/ration.sql
+    volumes:
+      - db:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U postgres -d ration
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+configs:
+  init:
+    content: |
+      CREATE ROLE ration LOGIN PASSWORD '${RATION_DB_PASSWORD:?}';
+      CREATE DATABASE ration OWNER ration;
+
+volumes:
+  db:

@@ -8,7 +8,7 @@ export RATION_DEV_SEED = dev/seed.sql
 export RATION_NO_FETCH = 1
 WATCH = watchexec --exts go,html,json,sql,css,js
 
-.PHONY: dev test e2e watch-test db reset
+.PHONY: dev test e2e e2e-db screenshots watch-test db reset
 
 # App on http://localhost:8080, restarted on every change. The first start logs the setup code for the first user.
 dev: db
@@ -19,9 +19,15 @@ test: db
 	node --test app/jstest/
 
 # The app in WebKit as an iPhone, on a new database with the seed.
-e2e: db
-	$(PSQL) -qc 'DROP DATABASE IF EXISTS ration_e2e WITH (FORCE)' -c 'CREATE DATABASE ration_e2e OWNER ration_app'
+e2e: e2e-db
 	cd e2e && npm ci --silent && npx playwright test
+
+# The README's screenshots in docs/screenshots, taken the same way.
+screenshots: e2e-db
+	cd e2e && npm ci --silent && SCREENSHOTS=1 npx playwright test screenshots.spec.js
+
+e2e-db: db
+	$(PSQL) -qc 'DROP DATABASE IF EXISTS ration_e2e WITH (FORCE)' -c 'CREATE DATABASE ration_e2e OWNER ration_app'
 
 watch-test: db
 	$(WATCH) --clear -- go test ./...

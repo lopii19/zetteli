@@ -19,19 +19,19 @@ test('a store shows its aisles in order and done shopping takes what was checked
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einkaufsliste');
   await expect(page.getByRole('button', { name: 'Coop' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.group h2')).toHaveText(['Obst & Gemüse', 'Milchprodukte & Eier', 'Fleisch & Fisch', 'Vorrat', 'Getränke', 'Haushalt']);
-  await expect(item(page, 'Haferdrink')).toBeVisible();
-  await expect(item(page, 'Teelichter')).toHaveCount(0);
+  await expect(item(page, 'Oat drink')).toBeVisible();
+  await expect(item(page, 'Tea lights')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Abhaken: Zwiebeln rot' }).click();
-  await expect(item(page, 'Zwiebeln rot')).toHaveClass(/checked/);
+  await page.getByRole('button', { name: 'Abhaken: Red onions' }).click();
+  await expect(item(page, 'Red onions')).toHaveClass(/checked/);
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
   // The sheet says what the trip was, and closes with Done.
   const trip = page.getByRole('dialog', { name: 'Einkauf bei Coop' });
-  await expect(trip).toContainText('Zwiebeln rot');
+  await expect(trip).toContainText('Red onions');
   await trip.getByRole('button', { name: 'Fertig' }).click();
   await expect(trip).toHaveCount(0);
-  await expect(item(page, 'Zwiebeln rot')).toHaveCount(0);
-  await expect(item(page, 'Tomaten')).toHaveCount(0);
+  await expect(item(page, 'Red onions')).toHaveCount(0);
+  await expect(item(page, 'Tomatoes')).toHaveCount(0);
 
   // The view is remembered.
   await page.reload();
@@ -46,14 +46,14 @@ test('quick add reads the amount and the note, with the field across the screen'
   expect((await field.boundingBox()).width).toBeGreaterThan(250);
 
   // The keyboard once went away while typing: the field was built anew when the line for a new product came or went.
-  await page.keyboard.type('Zitronen');
+  await page.keyboard.type('Lemons');
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue('Zitronen');
+  await expect(field).toHaveValue('Lemons');
 
-  await field.fill('3 Zitronen gelb');
-  await expect(page.locator('.quick .name')).toHaveText(['Zitronen']);
+  await field.fill('3 lemons unwaxed');
+  await expect(page.locator('.quick .name')).toHaveText(['Lemons']);
   await field.press('Enter');
-  await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Zitronen (3)');
+  await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Lemons (3)');
   await expect(field).toHaveValue('');
   await expect(page.locator('body')).not.toContainText('false');
 
@@ -69,7 +69,7 @@ test('quick add reads the amount and the note, with the field across the screen'
   await expect(page.getByRole('textbox', { name: 'Menge' })).toHaveValue('');
 
   await page.getByRole('button', { name: 'Fertig' }).click();
-  await expect(item(page, 'Zitronen')).toContainText('3 · gelb');
+  await expect(item(page, 'Lemons')).toContainText('3 · unwaxed');
 });
 
 test('the add sheet rises by the height the keyboard had last time, and comes down when none shows', async ({ page }) => {
@@ -161,30 +161,30 @@ test('categories are ordered, renamed and marked as usually at home on one page'
 });
 
 test('done shopping and a removed item are taken back from the toast', async ({ page }) => {
-  await page.getByRole('button', { name: 'Abhaken: Teelichter' }).click();
+  await page.getByRole('button', { name: 'Abhaken: Tea lights' }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+  await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
   await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Weiter einkaufen' }).click();
-  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+  await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
   // A tap beside the sheet takes the trip back too.
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
-  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+  await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
   await page.locator('.backdrop').click({ position: { x: 10, y: 10 } });
-  await expect(item(page, 'Teelichter')).toHaveClass(/checked/);
+  await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
 
-  await item(page, 'Teelichter').locator('.label').click();
-  await page.getByRole('dialog', { name: 'Teelichter' }).getByRole('button', { name: 'Von der Liste entfernen' }).click();
-  await expect(item(page, 'Teelichter')).toHaveCount(0);
-  await expect(page.locator('.toast span')).toHaveText('Teelichter entfernt');
+  await item(page, 'Tea lights').locator('.label').click();
+  await page.getByRole('dialog', { name: 'Tea lights' }).getByRole('button', { name: 'Von der Liste entfernen' }).click();
+  await expect(item(page, 'Tea lights')).toHaveCount(0);
+  await expect(page.locator('.toast span')).toHaveText('Tea lights entfernt');
   await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
-  await expect(item(page, 'Teelichter')).toBeVisible();
+  await expect(item(page, 'Tea lights')).toBeVisible();
   // Taken back before it left the phone, so the server never had it: after a reload it is still there.
   await page.reload();
-  await expect(item(page, 'Teelichter')).toBeVisible();
+  await expect(item(page, 'Tea lights')).toBeVisible();
 });
 
 test('a row pushed to the left shows Remove, and a tap on the row puts it back', async ({ page }) => {
-  const row = item(page, 'Abwaschmittel');
+  const row = item(page, 'Dish soap');
   const swipe = async () => {
     // hover waits until the row takes the pointer: while a new screen fades in, it does not.
     await row.hover();
@@ -197,9 +197,9 @@ test('a row pushed to the left shows Remove, and a tap on the row puts it back',
   await expect(row).toHaveClass(/open/);
   await row.locator('.label').click();
   await expect(row).not.toHaveClass(/open/);
-  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Abwaschmittel');
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Dish soap');
   await swipe();
-  await page.getByRole('button', { name: 'Entfernen: Abwaschmittel' }).click();
+  await page.getByRole('button', { name: 'Entfernen: Dish soap' }).click();
   await expect(row).toHaveCount(0);
   await page.reload();
   await expect(row).toHaveCount(0);
@@ -213,7 +213,7 @@ test('left-handed, the circle leads the row and Remove comes out from the left',
   // The hand goes with the user, so the tests after this one get theirs back.
   await page.request.put('/api/me', { data: { left_handed: false } });
   await page.goto('/#/');
-  const row = item(page, 'Teelichter');
+  const row = item(page, 'Tea lights');
   await row.hover();
   const box = await row.boundingBox();
   expect((await row.locator('.check').boundingBox()).x).toBeLessThan(box.x + 10);
@@ -224,7 +224,7 @@ test('left-handed, the circle leads the row and Remove comes out from the left',
   await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2, { steps: 10 });
   await page.mouse.up();
   await expect(row).toHaveClass(/open/);
-  await page.getByRole('button', { name: 'Entfernen: Teelichter' }).click();
+  await page.getByRole('button', { name: 'Entfernen: Tea lights' }).click();
   await expect(row).toHaveCount(0);
 });
 
@@ -250,14 +250,14 @@ test('an instance admin in no household finds the instance page', async ({ page 
 });
 
 test('the gear opens the settings, whose sheet switches households', async ({ page }) => {
-  await expect(page.locator('.household-name')).toHaveText('Muster');
+  await expect(page.locator('.household-name')).toHaveText('Smith');
   expect(await page.locator('nav.tabs a').evaluateAll((as) => as.map((a) => a.getAttribute('aria-label')))).toEqual(['Rezepte', 'Plan', 'Einkaufsliste']);
   await page.getByRole('link', { name: 'Einstellungen' }).click();
   await page.getByRole('button', { name: 'Wechseln' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Haushalte' })).toBeVisible();
-  await expect(sheet.locator('li[aria-current]')).toContainText('Muster');
-  await sheet.getByRole('button', { name: /^Muster/ }).click();
+  await expect(sheet.locator('li[aria-current]')).toContainText('Smith');
+  await sheet.getByRole('button', { name: /^Smith/ }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Instanz' }).click();

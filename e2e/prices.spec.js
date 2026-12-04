@@ -6,12 +6,12 @@ test.afterEach(({ page }) => sent(page));
 
 test('a price entered while shopping shows on the list, with a hint where another store is cheaper', async ({ page }) => {
   await page.getByRole('button', { name: 'Migros', exact: true }).click();
-  // Mehl: 1.80 at Migros, 0.79 EUR at Kaufland, which is cheaper even with the VAT refunded and in francs.
-  await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/1[.,]80/);
-  await expect(item(page, 'Mehl').locator('.price .hint')).toContainText('Kaufland');
+  // Flour: 1.80 at Migros, 0.79 EUR at Kaufland, which is cheaper even with the VAT refunded and in francs.
+  await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/1[.,]80/);
+  await expect(item(page, 'Flour').locator('.price .hint')).toContainText('Kaufland');
 
-  await item(page, 'Mehl').locator('.label').click();
-  const sheet = page.getByRole('dialog', { name: 'Mehl' });
+  await item(page, 'Flour').locator('.label').click();
+  const sheet = page.getByRole('dialog', { name: 'Flour' });
   await expect(sheet.getByLabel('Heute bei')).toHaveValue(/.+/);
   await sheet.getByLabel('Preis', { exact: true }).fill('0.50');
   await sheet.getByLabel('Preis', { exact: true }).press('Enter');
@@ -20,13 +20,13 @@ test('a price entered while shopping shows on the list, with a hint where anothe
   await expect(page.locator('.product-sheet summary')).toContainText('bei Migros');
   await page.locator('.product-sheet').getByRole('button', { name: 'Abbrechen' }).click();
   await sheet.getByRole('button', { name: 'Fertig' }).click();
-  await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/0[.,]50/);
-  await expect(item(page, 'Mehl').locator('.price .hint')).toHaveCount(0);
+  await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/0[.,]50/);
+  await expect(item(page, 'Flour').locator('.price .hint')).toHaveCount(0);
 });
 
 test('a store abroad shows its currency, and the total without VAT for the refund', async ({ page }) => {
   await page.getByRole('button', { name: 'Kaufland' }).click();
-  await expect(item(page, 'Hackfleisch').locator('.price .amount')).toHaveText(/4[.,]99\s*(€|EUR)|(€|EUR)\s*4[.,]99/);
+  await expect(item(page, 'Minced meat').locator('.price .amount')).toHaveText(/4[.,]99\s*(€|EUR)|(€|EUR)\s*4[.,]99/);
   await expect(page.locator('.totals')).toContainText(/Ohne MwSt \(ab .*50[.,]01/);
   await expect(page.locator('.totals')).not.toContainText('Rückerstattung');
 });
@@ -67,23 +67,23 @@ test('a store without prices shows none in its view, and a household without pri
 
   await storePrices('Migros', false);
   await page.getByRole('button', { name: 'Migros', exact: true }).click();
-  await expect(item(page, 'Mehl')).toBeVisible();
+  await expect(item(page, 'Flour')).toBeVisible();
   await expect(page.locator('.price')).toHaveCount(0);
-  await item(page, 'Mehl').locator('.label').click();
+  await item(page, 'Flour').locator('.label').click();
   await expect(page.locator('.item-sheet')).toBeVisible();
   await expect(page.locator('.price-box')).toHaveCount(0);
   await page.locator('.backdrop').click();
   // Elsewhere the other stores' prices still show, without a hint at the one that has none.
   await page.getByRole('button', { name: 'Kaufland' }).click();
-  await expect(item(page, 'Mehl').locator('.price .amount')).toHaveText(/0[.,]79/);
+  await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/0[.,]79/);
   await storePrices('Migros', true);
   await page.getByRole('button', { name: 'Migros', exact: true }).click();
-  await expect(item(page, 'Mehl').locator('.price .amount')).toBeVisible();
+  await expect(item(page, 'Flour').locator('.price .amount')).toBeVisible();
 
   await householdPrices(false);
   await page.getByRole('button', { name: 'Alle' }).click();
-  await expect(item(page, 'Mehl')).toBeVisible();
+  await expect(item(page, 'Flour')).toBeVisible();
   await expect(page.locator('.price')).toHaveCount(0);
   await householdPrices(true);
-  await expect(item(page, 'Mehl').locator('.price .amount')).toBeVisible();
+  await expect(item(page, 'Flour').locator('.price .amount')).toBeVisible();
 });

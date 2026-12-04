@@ -12,7 +12,7 @@ test('a user creates a household in its colour, hides it, archives it and brings
   await expect(sheet).toBeFocused();
   await sheet.getByRole('button', { name: 'Neuer Haushalt' }).click();
   await over.getByLabel('Name').fill('Zeltlager');
-  // Muster is yellow, so the new household starts with the next accent.
+  // Smith is yellow, so the new household starts with the next accent.
   await expect(over.getByRole('radio', { name: 'Orange' })).toHaveAttribute('aria-checked', 'true');
   await over.getByRole('radio', { name: 'Violett' }).click();
   await over.getByRole('button', { name: 'Hinzufügen und wechseln' }).click();
@@ -26,7 +26,7 @@ test('a user creates a household in its colour, hides it, archives it and brings
     await sheet.getByRole('button', { name: 'Mehr zu Zeltlager' }).click();
     await sheet.getByRole('button', { name: button }).click();
     await over.getByRole('button', { name: button }).click();
-    await expect(shown).toContainText('Muster');
+    await expect(shown).toContainText('Smith');
     await expect(page.locator('html')).toHaveAttribute('data-accent', 'yellow');
     await sheet.locator('details.away summary').click();
   };
@@ -90,7 +90,7 @@ test('an admin invites guests for a stay, a guest joins by its link without a lo
   const context = await browser.newContext({ locale: 'de-CH' });
   const guest = await context.newPage();
   await guest.goto(link);
-  await expect(guest.getByRole('heading', { name: 'Muster' })).toBeVisible();
+  await expect(guest.getByRole('heading', { name: 'Smith' })).toBeVisible();
   await guest.getByLabel('Dein Name').fill('Mara');
   await guest.getByRole('button', { name: 'Beitreten' }).click();
   await expect(guest.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();

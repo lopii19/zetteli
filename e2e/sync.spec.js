@@ -21,8 +21,8 @@ async function twoPhones(browser) {
 
 test('a change on one phone shows on the other at once', async ({ browser }) => {
   const [anna, ben] = await twoPhones(browser);
-  await anna.page.getByRole('button', { name: 'Abhaken: Schnittlauch' }).click();
-  await expect(item(ben.page, 'Schnittlauch')).toHaveClass(/checked/);
+  await anna.page.getByRole('button', { name: 'Abhaken: Chives' }).click();
+  await expect(item(ben.page, 'Chives')).toHaveClass(/checked/);
   // For a moment, each phone says what the last exchange did.
   await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live · Gespeichert/);
   await expect(ben.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live · Von einem anderen Telefon aktualisiert/);
@@ -33,43 +33,43 @@ test('changes made offline stay through a reload and reach the other phone once 
   await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live/);
 
   await anna.context.setOffline(true);
-  await anna.page.getByRole('button', { name: 'Abhaken: Gurke' }).click();
+  await anna.page.getByRole('button', { name: 'Abhaken: Cucumber' }).click();
   await anna.page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
-  await anna.page.getByRole('searchbox').fill('2 Eier');
+  await anna.page.getByRole('searchbox').fill('2 eggs');
   await anna.page.getByRole('searchbox').press('Enter');
   await anna.page.getByRole('button', { name: 'Fertig' }).click();
   await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Offline · zuletzt verbunden \d\d:\d\d · 2 Änderungen warten/);
 
   // The app starts without the network, from what the phone keeps.
   await anna.page.reload();
-  await expect(item(anna.page, 'Gurke')).toHaveClass(/checked/);
-  await expect(item(anna.page, 'Eier')).toContainText('2');
-  await expect(item(ben.page, 'Gurke')).not.toHaveClass(/checked/);
-  await expect(item(ben.page, 'Eier')).toHaveCount(0);
+  await expect(item(anna.page, 'Cucumber')).toHaveClass(/checked/);
+  await expect(item(anna.page, 'Eggs')).toContainText('2');
+  await expect(item(ben.page, 'Cucumber')).not.toHaveClass(/checked/);
+  await expect(item(ben.page, 'Eggs')).toHaveCount(0);
 
   await anna.context.setOffline(false);
-  await expect(item(ben.page, 'Gurke')).toHaveClass(/checked/);
-  await expect(item(ben.page, 'Eier')).toContainText('2');
+  await expect(item(ben.page, 'Cucumber')).toHaveClass(/checked/);
+  await expect(item(ben.page, 'Eggs')).toContainText('2');
   await expect(anna.page.getByRole('status', { name: 'Verbindung' })).toHaveText(/Live · Gespeichert/);
 });
 
 test('with the session gone, changes stay on the phone and go to the server after signing in again', async ({ browser }) => {
   const [anna, ben] = await twoPhones(browser);
   await anna.context.clearCookies();
-  await anna.page.getByRole('button', { name: 'Abhaken: Mehl' }).click();
+  await anna.page.getByRole('button', { name: 'Abhaken: Flour' }).click();
   const status = anna.page.getByRole('status', { name: 'Verbindung' });
   await expect(status).toContainText('Abgemeldet');
-  await expect(item(anna.page, 'Mehl')).toHaveClass(/checked/);
+  await expect(item(anna.page, 'Flour')).toHaveClass(/checked/);
   // The app still starts, from the phone.
   await anna.page.reload();
-  await expect(item(anna.page, 'Mehl')).toHaveClass(/checked/);
-  await expect(item(ben.page, 'Mehl')).not.toHaveClass(/checked/);
+  await expect(item(anna.page, 'Flour')).toHaveClass(/checked/);
+  await expect(item(ben.page, 'Flour')).not.toHaveClass(/checked/);
 
   await status.getByRole('link', { name: 'Anmelden' }).click();
   await anna.page.getByLabel('Name').fill('anna');
   await anna.page.getByLabel('Passwort').fill('anna');
   await anna.page.getByRole('button', { name: 'Anmelden' }).click();
-  await expect(item(ben.page, 'Mehl')).toHaveClass(/checked/);
+  await expect(item(ben.page, 'Flour')).toHaveClass(/checked/);
 });
 
 test('a change from the other phone shows while a field is being typed in, and takes nothing from it', async ({ browser }) => {
