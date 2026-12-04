@@ -1,10 +1,16 @@
 // Receipts: the PDF from the Migros, Coop or Kaufland app, read on the server, and confirmed here line by line. The
 // prices go into the store's prices, and each confirmed line is remembered for the next receipt.
 
-import { day, formatAmount, h, icon, money, t, tn, toast } from './ui.js';
-import { change, path, render, state, sync } from './state.js';
+import { day, formatAmount, h, icon, money, parseNumber, t, tn, toast } from './ui.js';
+import { change, path, render, state, sync, undoable } from './state.js';
 import { productPicker } from './picker.js';
 import { dayTile } from './plan.js';
+import { unitSelect } from './item.js';
+import { units } from './model.js';
+
+// lineUnit is what a receipt line's quantity counts: the unit a member set, else kilograms for a weighed line and
+// pieces for the rest.
+export const lineUnit = (l) => l.unit || (l.weighed ? 'kg' : 'pc');
 
 // importReceipts sends PDFs to the server, which reads them, and gives the ids of the receipts they became; a file that
 // fails says so in a toast.
@@ -25,27 +31,32 @@ export async function importReceipts(files) {
   return ids;
 }
 
-// setReceiptLine says which product line i of a receipt means, or that it is ignored.
+// setReceiptLine says which product line i of a receipt means, or that it is ignored, or how much it is. A receipt
+// already done is to review again, and saving it then replaces the prices it saved.
 export function setReceiptLine(r, i, fields) {
-  change({ entity: 'receipts', entity_id: r.id, fields: { lines: r.lines.map((l, j) => (j === i ? { ...l, ...fields } : l)) } });
+  change({ entity: 'receipts', entity_id: r.id, fields: { lines: r.lines.map((l, j) => (j === i ? { ...l, ...fields } : l)), state: 'review' } });
 }
 
-// receiptChanges are the changes that close a receipt: the prices of its matched lines for its store, each line's match
-// to remember, and its state. saved is how many prices that is.
+// receiptChanges are the changes that close a receipt: the prices of its matched lines for its store in place of those
+// it saved before, each line's match to remember, and its state. saved is how many prices that is.
 export function receiptChanges(r) {
   const products = new Map(state.data.products.map((p) => [p.id, p]));
-  const changes = [];
+  const matches = new Map(state.data.receipt_matches.map((m) => [m.text, m.id]));
+  // ponytail: a receipt's prices are those from a receipt at its time; a receipt_id on prices if two ever share it.
+  const changes = state.data.prices.filter((p) => p.source === 'receipt' && Date.parse(p.at) === Date.parse(r.at))
+    .map((p) => ({ entity: 'prices', entity_id: p.id, delete: true }));
   let saved = 0;
   for (const l of r.lines) {
     const product = l.product_id && products.get(l.product_id);
     if (product && !l.ignored && l.quantity > 0) {
-      const per = l.weighed ? { price: l.total, package_amount: l.quantity, package_unit: 'kg' }
+      const unit = lineUnit(l);
+      const per = unit !== 'pc' ? { price: l.total, package_amount: l.quantity, package_unit: unit }
         : { price: Math.round((l.total / l.quantity) * 100) / 100, package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
       changes.push({ entity: 'prices', entity_id: crypto.randomUUID(), fields: { product_id: product.id, store_id: r.store_id, source: 'receipt', at: r.at, ...per } });
       saved++;
     }
     if ((product || l.ignored) && l.by !== 'memory') {
-      changes.push({ entity: 'receipt_matches', entity_id: crypto.randomUUID(), fields: { text: l.text.toLowerCase(), product_id: l.ignored ? null : product.id } });
+      changes.push({ entity: 'receipt_matches', entity_id: matches.get(l.text.toLowerCase()) ?? crypto.randomUUID(), fields: { text: l.text.toLowerCase(), product_id: l.ignored ? null : product.id } });
     }
   }
   changes.push({ entity: 'receipts', entity_id: r.id, fields: { state: 'done' } });
@@ -110,16 +121,30 @@ export function receiptScreen(id, kept) {
   // A line shows what the receipt says and what it costs. One without a product has the search open; one with a
   // product, or ignored, is a row to tap when it is wrong.
   const line = ({ l, i, product }) => {
-    const amount = l.weighed ? formatAmount(l.quantity, 'kg') : l.quantity !== 1 ? `${formatAmount(l.quantity, '')} ×` : '';
+    const unit = lineUnit(l);
+    const amount = unit !== 'pc' ? formatAmount(l.quantity, unit) : l.quantity !== 1 ? `${formatAmount(l.quantity, '')} ×` : '';
     const raw = h('span', { class: 'raw' }, l.text, amount && ` ${amount}`);
     const total = h('span', { class: 'total' }, money(l.total, r.currency));
-    const picking = !done && (kept.picking === i || (!product && !l.ignored));
+    const picking = kept.picking === i || (!done && !product && !l.ignored);
     return h('li', { class: product || l.ignored ? 'receipt-line' : 'receipt-line open', 'data-id': i },
       product || l.ignored
-        ? h('button', { class: 'line-head', disabled: done, 'aria-expanded': String(picking), onclick: () => { kept.picking = kept.picking === i ? null : i; render(); } },
+        ? h('button', { class: 'line-head', 'aria-expanded': String(picking), onclick: () => { kept.picking = kept.picking === i ? null : i; render(); } },
           h('span', { class: 'lines' }, h('span', { class: l.ignored ? 'product-name ignored' : 'product-name' }, product?.name ?? t('receipts.ignored_line')), raw),
-          total, !done && icon('chevron', 16))
+          total, icon('chevron', 16))
         : h('div', { class: 'line-head' }, h('span', { class: 'lines' }, raw), total),
+      // How much was bought, when the receipt reads it wrong or counts what is sold by weight: the price saved is for that.
+      picking && !l.ignored && h('div', { class: 'row-field line-amount' },
+        h('label', { for: `quantity-${i}` }, t('receipts.quantity')),
+        h('span', { class: 'inputs' },
+          h('input', {
+            id: `quantity-${i}`, type: 'text', inputmode: 'decimal', class: 'amount', value: formatAmount(l.quantity, ''),
+            onchange: (e) => {
+              const q = parseNumber(e.target.value);
+              if (q > 0) setLine(i, { quantity: q });
+              else e.target.value = formatAmount(l.quantity, '');
+            },
+          }),
+          unitSelect({ 'aria-label': t('item.package_unit'), onchange: (e) => setLine(i, { unit: e.target.value }) }, unit, units.filter(Boolean)))),
       picking && productPicker({
         kept: (kept.lines ??= {})[i] ??= {},
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),
@@ -140,7 +165,16 @@ export function receiptScreen(id, kept) {
   };
 
   return h('div', { class: 'screen receipt' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/receipts' }, icon('back', 22), t('receipts.title'))),
+    h('div', { class: 'topbar' },
+      h('a', { class: 'pill back', href: '#/receipts' }, icon('back', 22), t('receipts.title')),
+      // The prices it saved stay.
+      h('button', {
+        class: 'round danger', 'aria-label': t('receipts.delete'),
+        onclick: () => {
+          location.hash = '#/receipts';
+          undoable(t('undo.deleted', { name: store?.name ?? r.chain }), { entity: 'receipts', entity_id: r.id, delete: true });
+        },
+      }, icon('trash', 20))),
     h('header', {},
       h('h1', {}, store?.name ?? r.chain),
       h('p', { class: 'hint' }, [day(r.at), money(r.total, r.currency)].join(' · ')),
