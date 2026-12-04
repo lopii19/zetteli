@@ -1,6 +1,7 @@
 // The page of a recipe or a plan entry, and the sheet that puts a recipe's ingredients on the list.
 
 import { addToList, apply, ingredient, isChecked, isStaple, productFor, quickAdd, readyChanges, recipeCost, scale } from './model.js';
+import { productSheet } from './item.js';
 import { productPicker } from './picker.js';
 import { day, formatAmount, h, icon, locale, money, parseNumber, sure, t, tn, toast } from './ui.js';
 import { change, render, state, undoable } from './state.js';
@@ -101,10 +102,13 @@ function page(recipe, entry, back, backTitle, edit) {
     return h('li', { class: 'row-field' },
       h('span', { class: 'amount' }, formatAmount(scale(ing.amount, recipe.portions, portions), ing.unit)),
       h('span', { class: 'grow' }, ing.name),
-      cost.lines[i] > 0 && h('span', { class: 'line-cost' }, cost.lines[i].toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
-      // What the cost leaves out says so on its own line.
-      cost.total > 0 && cost.lines[i] == null && h('span', { class: 'tag off' }, t('entry.tag_no_price')),
-      tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`)));
+      h('span', { class: 'tags' },
+        cost.lines[i] >= 0.005 && h('span', { class: 'line-cost' }, cost.lines[i].toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })),
+        // What the cost leaves out says so on its own line, and a price in the other dimension leads to the product's
+        // weight per piece.
+        cost.other[i] && h('button', { type: 'button', class: 'tag off', onclick: () => productSheet(product.id) }, t(`entry.tag_per_${cost.other[i]}`)),
+        cost.total > 0 && cost.lines[i] == null && !cost.other[i] && h('span', { class: 'tag off' }, t('entry.tag_no_price')),
+        tag && h('span', { class: `tag ${tag}` }, t(`entry.tag_${tag}`))));
   }));
   const stepList = () => h('ol', { class: 'steps' }, recipe.steps.map((step) => h('li', {}, step)));
 

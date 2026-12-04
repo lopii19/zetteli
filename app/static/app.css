@@ -850,6 +850,10 @@ progress::-moz-progress-bar { background: var(--accent); }
 .tile input.value { width: 100%; min-width: 0; height: 32px; border: 0; border-radius: 8px; background: var(--raised); text-align: center; }
 .tile .sub { font-size: 12px; }
 .tiles + .hint { margin-top: -12px; }
+/* When a row is tight its tags go onto a second line before its name breaks: their large shrink keeps even a
+   fraction of a pixel from the name until they are as narrow as they get, which would hyphenate a word that fits. */
+.ingredients .grow { flex: 1 1 auto; overflow-wrap: anywhere; hyphens: auto; }
+.ingredients .tags { flex: 0 1000 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 12px; }
 .ingredients .amount { width: 64px; flex: none; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tag { font-size: 12px; font-weight: 600; border-radius: 6px; padding: 3px 7px; background: var(--raised); color: var(--soft); white-space: nowrap; }
 .tag.never { background: none; color: var(--muted); }
