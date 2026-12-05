@@ -109,7 +109,7 @@ export function newRecipe(shown, text = '') {
   const folderRow = h('div', { class: 'chips wrap', role: 'group', 'aria-labelledby': 'new-recipe-folder' });
   const folderSection = h('div', { class: 'folders' }, h('span', { class: 'hint', id: 'new-recipe-folder' }, t('recipes.in_folder')), folderRow);
   const buttons = h('div', { class: 'buttons' });
-  const dialog = h('dialog', { class: 'sheet new-recipe' },
+  const dialog = h('dialog', { class: 'sheet bottom new-recipe' },
     h('form', { onsubmit: (e) => { e.preventDefault(); save(false); } },
       h('div', { class: 'sheet-head' },
         h('h2', {}, t('recipes.new_title')),

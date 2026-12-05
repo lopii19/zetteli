@@ -437,13 +437,12 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 @keyframes pop { from { transform: scale(0.3); } 60% { transform: scale(1.35); } }
 @keyframes lit { from { background: var(--strong-line); } }
 
-dialog.sheet[open] { animation: rise 0.2s ease-out; }
+dialog.sheet:not(.bottom)[open] { animation: rise 0.2s ease-out; }
 dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
-dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 ::view-transition-group(*) { animation-duration: 0.2s; }
 
 @media (prefers-reduced-motion: reduce) {
-  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, .item-sheet, .quick li, .quick svg { animation: none; }
+  .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, dialog.bottom, .item-sheet, .quick li, .quick svg { animation: none; }
   .items li, li.entry { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
@@ -495,6 +494,7 @@ dialog.new-recipe[open] { animation: slide-up 0.25s ease-out; }
 .row-field a, .row-field > button.grow { color: var(--text); text-decoration: none; padding: 10px 0; }
 .row-field > button.grow { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .row-field svg { color: var(--muted); }
+.row-field .danger svg { color: inherit; }
 .inputs { display: flex; gap: 8px; align-items: center; }
 .inputs .amount { width: 5.5em; }
 
@@ -553,11 +553,6 @@ section { display: flex; flex-direction: column; gap: 10px; }
   justify-content: center;
 }
 
-form.inline { display: flex; flex-wrap: wrap; gap: 8px; }
-form.inline input { flex: 1; min-width: 10rem; }
-form.inline input, form.inline select { height: 44px; border: 0; border-radius: 10px; background: var(--card); padding: 0 12px; }
-form.inline button { height: 44px; border: 0; border-radius: 22px; padding: 0 18px; font-weight: 600; }
-
 .sheet {
   width: min(28rem, calc(100% - 32px));
   border: 0;
@@ -593,9 +588,9 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .sheet .field .swatch { width: 44px; height: 44px; }
 .sheet .field input { color: var(--text); }
 
-/* The sheet that adds a recipe sits at the bottom, with the recipe a link brings shown before it is kept. So do the
-   sheets of the households. */
-dialog.new-recipe, dialog.bottom { width: 100%; max-width: 36rem; margin: auto auto 0; border-radius: 22px 22px 0 0; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+/* A sheet from the bottom looks and rises the same, whether it is a dialog or drawn with the screen (.item-sheet). */
+dialog.bottom, .item-sheet { width: 100%; max-width: 36rem; border-radius: 22px 22px 0 0; background: var(--card); padding-bottom: max(20px, env(safe-area-inset-bottom)); animation: slide-up 0.25s ease-out; }
+dialog.bottom { margin: auto auto 0; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; }
 .sheet-head .link { min-height: 0; }
 .new-recipe label.hint { margin-bottom: -10px; }
@@ -647,8 +642,7 @@ dialog.new-recipe, dialog.bottom { width: 100%; max-width: 36rem; margin: auto a
 .product-sheet details.more li { border-color: var(--strong-line); }
 .product-sheet details.more .hint { padding: 0 16px 12px; }
 .product-sheet li.gone > span { text-decoration: line-through; opacity: 0.5; }
-.product-sheet li .icon { color: var(--muted); margin-right: -12px; }
-.product-sheet li .icon[aria-pressed="true"] { color: var(--danger); }
+.product-sheet li .icon { margin-right: -12px; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; }
@@ -675,15 +669,12 @@ td.actions { display: flex; gap: 8px; }
   right: 0;
   bottom: var(--kb, 0px);
   z-index: 2;
-  max-width: 36rem;
   margin: 0 auto;
-  padding: 18px 20px max(20px, env(safe-area-inset-bottom));
-  border-radius: 22px 22px 0 0;
-  background: var(--card);
+  padding-top: 18px;
+  padding-inline: 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: slide-up 0.25s ease-out;
 }
 .keyboard .item-sheet { padding-bottom: 12px; }
 /* The sheet's colour runs on behind the bars an iPhone floats over its keyboard, so that no band of the page shows. */
@@ -846,9 +837,6 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 /* An entry of the plan */
 
-.segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--card); border-radius: 12px; padding: 4px; }
-.segmented button { height: 40px; border: 0; border-radius: 9px; background: none; font-size: 15px; font-weight: 600; }
-.segmented button[aria-checked="true"] { background: var(--strong-line); color: var(--accent-ink); }
 .tiles { display: grid; gap: 8px; }
 .tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tile { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
@@ -962,11 +950,14 @@ progress::-moz-progress-bar { background: var(--accent); }
 .card.household .row-field { border-top: 1px solid var(--line); }
 .card.household .swatch { width: 44px; height: 44px; }
 
-/* The user's page: the language and the look are each a row of small buttons, the chosen one raised */
+/* A choice of a few: the language and the look on the user's page, each a row of small buttons, the chosen one raised;
+   in a sheet, such as a member's role, it is as wide as the sheet. */
 .choice { display: flex; gap: 2px; padding: 3px; border-radius: 22px; background: var(--raised); }
-.choice button { min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.choice button { min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; color: var(--text); display: grid; place-items: center; font-size: 15px; font-weight: 600; }
 .choice button[aria-checked="true"] { background: var(--strong-line); color: var(--accent-ink); }
 .row-field .choice svg { color: inherit; }
+.sheet .choice button { flex: 1; }
+.choice button:disabled { opacity: 0.4; }
 
 /* The households, each in its colour: in the sheet that switches between them and on a screen of their own */
 dialog.households { padding: 0; }
@@ -1014,7 +1005,6 @@ details.away summary::-webkit-details-marker { display: none; }
 .screen.staples { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .screen.recipes { --gap: 16px; padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .screen.recipes .search { height: 48px; }
-.segmented.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* A recipe's facts, a compact row each: an icon and a name, and the value or the field that changes it. */
 .facts .row-field { min-height: 46px; padding: 4px 8px 4px 16px; }
 .facts .fact { display: inline-flex; align-items: center; gap: 10px; }
@@ -1050,9 +1040,6 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .tag.last { background: color-mix(in srgb, #ff9f0a 22%, var(--card)); color: #ff9f0a; }
 :root[data-theme="light"] .tag.last { color: #b35c00; }
 .tag.off { background: none; border: 1px solid var(--strong-line); color: var(--muted); }
-.dimmed { opacity: 0.5; }
-.segmented a { height: 40px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none; }
-.segmented a[aria-current] { background: var(--strong-line); color: var(--accent-ink); }
 .screen.with-bar { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 .row-field input:read-only { color: var(--muted); }
 .overlay { display: none; position: fixed; inset: 0; z-index: 2; padding: 16px; align-items: center; justify-content: center; background: rgb(0 0 0 / 0.55); }
@@ -1124,18 +1111,12 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 button.row { cursor: pointer; font: inherit; }
 .screen > header { gap: 6px; }
 .screen > header .hint { font-size: 15px; }
-.sheet .segmented { background: var(--raised); }
-.segmented button { color: var(--text); }
-.segmented button:disabled { opacity: 0.4; }
 .sheet .error:empty { display: none; }
 .sheet-head .name-line { gap: 12px; flex-wrap: nowrap; }
 .sheet-head .name-line h2 { font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
 .rows .colour { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; }
 .colour .swatches { justify-content: space-between; }
 .colour .swatch { width: 44px; height: 44px; }
-.segmented a { gap: 6px; }
-.segmented .meta { font-weight: 400; }
-.segmented a[aria-current] .meta { color: var(--soft); }
 .row-field.fixed { padding-right: 16px; }
 .row-field.fixed .meta { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; color: var(--soft); }
 .row-field form { display: flex; margin: 0; }

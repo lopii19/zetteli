@@ -34,7 +34,7 @@ export function entryName(entry, recipe) {
 }
 
 // cookedLine says how often a recipe was cooked and when last: "3× gekocht, zuletzt Mo 2. Nov.".
-export function cookedLine(recipe) {
+function cookedLine(recipe) {
   const dates = state.data.cooked.filter((c) => c.recipe_id === recipe.id).map((c) => c.date).sort();
   return dates.length ? t('plan.cooked_times', { n: dates.length, last: day(dates.at(-1)) }) : null;
 }

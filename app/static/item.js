@@ -204,7 +204,7 @@ function recorded(product, gone) {
         latest.length > 1 && x.id === cheapest.row.id && h('span', { class: 'tag on_list' }, t('item.cheapest')),
         h('span', { class: 'amount' }, money(x.price, p.currencyOf(stores.get(x.store_id)))),
         h('button', {
-          type: 'button', class: 'icon', 'aria-pressed': 'false', 'aria-label': t('item.delete_price'),
+          type: 'button', class: 'icon danger', 'aria-pressed': 'false', 'aria-label': t('item.delete_price'),
           onclick: (e) => {
             const on = !gone.delete(x.id);
             if (on) gone.add(x.id);
