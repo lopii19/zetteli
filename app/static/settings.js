@@ -506,7 +506,7 @@ function linkSheet(s) {
 // roleChoice offers the two roles, with what the chosen one may do below. fixed keeps the role as it is: the
 // household's only admin stays one.
 const roleChoice = (role, pick, fixed = false) => [
-  h('div', { class: 'segmented two', role: 'radiogroup', 'aria-label': t('field.role') }, ['member', 'admin'].map((r) => h('button', {
+  h('div', { class: 'choice', role: 'radiogroup', 'aria-label': t('field.role') }, ['member', 'admin'].map((r) => h('button', {
     type: 'button', role: 'radio', 'aria-checked': String(r === role), disabled: fixed && r !== role, onclick: () => pick(r),
   }, t(`role.${r}`)))),
   h('p', { class: 'hint' }, fixed ? t('error.last_admin') : t(`role.${role}_hint`)),

@@ -131,7 +131,7 @@ export function undoable(text, ...changes) {
 // held makes changes as change does, which wait on the phone for ms, and so do the changes queued after them. Until
 // then undo takes them back, by dropping them from the queue, and release sends them at once; waiting says whether
 // they still can be taken back.
-export function held(ms, ...changes) {
+function held(ms, ...changes) {
   const ids = new Set(queue(changes, ms).map((o) => o.id));
   return {
     waiting: () => state.queue.some((o) => ids.has(o.id)),

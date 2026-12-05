@@ -185,7 +185,7 @@ test.describe(() => {
     // The seed's Paella has ingredients and no steps, which the sheet says.
     await expect(page.locator('.new-recipe')).toContainText('Es wurden keine Schritte gefunden.');
     await page.locator('.new-recipe').getByRole('button', { name: 'Neuer Ordner' }).click();
-    await page.locator('dialog.bottom').getByLabel('Name').fill('Spanien');
+    await page.locator('dialog.sheet').last().getByLabel('Name').fill('Spanien');
     await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
     await expect(page.locator('.new-recipe').getByRole('button', { name: 'Spanien' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Speichern und planen' }).click();
@@ -220,7 +220,7 @@ test.describe(() => {
 
     // A folder named in the sheet is made only when the recipe is kept.
     await sheet.getByRole('button', { name: 'Neuer Ordner' }).click();
-    await page.locator('dialog.bottom').getByLabel('Name').fill('Verworfen');
+    await page.locator('dialog.sheet').last().getByLabel('Name').fill('Verworfen');
     await page.locator('dialog.sheet').last().getByRole('button', { name: 'Hinzufügen' }).click();
     await expect(sheet.getByRole('button', { name: 'Verworfen' })).toHaveAttribute('aria-pressed', 'true');
     await sheet.getByRole('button', { name: 'Abbrechen' }).click();
