@@ -191,6 +191,13 @@ export function parseNumber(s) {
 // its first button an iPhone would ring that one until the next tap.
 export function openSheet(dialog) {
   dialog.tabIndex = -1;
+  // A tap beside the sheet cancels it, as Escape does: through the cancel event, which a sheet may take over.
+  dialog.addEventListener('click', (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+  });
   document.body.append(dialog);
   dialog.showModal();
   if (!dialog.querySelector('[autofocus]')) dialog.focus();
@@ -215,17 +222,15 @@ export function sure({ title, detail, ok = t('action.delete') }) {
   });
 }
 
-// ask shows a dialog with a text field and resolves to {action, value}: "ok", "delete" or "cancel". What deletes is
-// the red bin at the top, as on every screen.
-export function ask({ title, value = '', placeholder = '', ok = t('action.save'), del }) {
+// ask shows a sheet from the bottom that asks for a name, and resolves to {action, value}: "ok" or "cancel". refuse
+// says why a name cannot be had, or nothing.
+export function ask({ title, value = '', placeholder = '', ok = t('action.save'), refuse = () => '' }) {
   return new Promise((resolve) => {
-    const input = h('input', { value, placeholder, required: true, autocomplete: 'off', 'aria-label': title });
-    const dialog = h('dialog', { class: 'sheet' },
+    const input = h('input', { value, placeholder, required: true, autocomplete: 'off', oninput: () => input.setCustomValidity(refuse(input.value.trim())) });
+    const dialog = h('dialog', { class: 'sheet bottom' },
       h('form', { method: 'dialog' },
-        h('div', { class: 'sheet-head' },
-          h('h2', {}, title),
-          del && h('button', { value: 'delete', class: 'round small danger', formnovalidate: true, 'aria-label': del }, icon('trash', 20))),
-        input,
+        h('h2', {}, title),
+        h('label', { class: 'field' }, t('field.name'), input),
         h('div', { class: 'buttons' },
           h('button', { value: 'cancel', formnovalidate: true }, t('action.cancel')),
           h('button', { value: 'ok', class: 'primary' }, ok))));

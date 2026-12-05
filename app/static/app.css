@@ -524,8 +524,12 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .order .name { flex: 1; min-width: 0; font-weight: 400; }
 /* A name changed in its row, as a recipe's facts are; the row below the last adds one. */
 .order input.name, .row-field > input.name { height: 40px; max-width: none; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 16px; text-align: left; }
-.add-row { display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 0; padding: 0 8px 0 16px; color: var(--accent-ink); }
-.add-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; padding: 0; font-size: 17px; color: var(--text); }
+/* Its text lines up with the names around it that cannot be changed. */
+.order input.name { margin-left: -8px; padding-left: 8px; }
+/* Laid out as a row of .order, the plus in place of the handle and the field as a name being changed. */
+.add-row { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 2px 4px 2px 12px; }
+.add-row button { display: flex; padding: 12px 4px; border: 0; background: none; color: var(--accent-ink); }
+.add-row input { flex: 1; min-width: 0; height: 40px; border: 0; border-radius: 10px; background: var(--raised); margin-left: -8px; padding: 0 12px 0 8px; font-size: 16px; color: var(--text); }
 .order + .add-row { border-top: 1px solid var(--line); }
 .meta.count { min-width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
 .order .icon { width: 38px; }

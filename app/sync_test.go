@@ -348,9 +348,46 @@ func TestSync(t *testing.T) {
 			t.Errorf("prices of %s: %v", s.Name, s.Prices)
 		}
 	}
+	// Another store's aisle and a category may have the aisle's name; the store's own aisles may not share one.
+	otto, ottoGarden, fruitName := newUUID(), newUUID(), start.Categories[0].Name
+	if r := bens.send(set("stores", otto, 13500, map[string]any{"name": "Otto", "position": 4, "category_order": []string{}}),
+		set("categories", ottoGarden, 13500, map[string]any{"name": "garten", "position": 21, "store_id": otto}),
+		set("categories", newUUID(), 13500, map[string]any{"name": fruitName, "position": 22, "store_id": otto})); len(r.Refused) != 0 {
+		t.Fatalf("aisles of names others have refused: %+v", r)
+	}
+	twice := newUUID()
+	bens.send(set("categories", twice, 13600, map[string]any{"name": "GARTEN", "position": 23, "store_id": otto}))
+	for _, c := range bens.pull(-1).Categories {
+		if c.ID == twice {
+			t.Errorf("a second aisle of one name in a store: %+v", c)
+		}
+	}
 	bens.send(del("stores", landi, 14000))
-	if after := doras.pull(withStore); len(after.Categories) != 1 || aisle(after) != nil {
+	if after := doras.pull(withStore); aisle(after) != nil {
 		t.Errorf("the aisle of a store that is gone: %+v", after.Categories)
+	}
+	// When a store goes, its aisle of a category's name goes into that category, with its products.
+	ottoFruit := ""
+	for _, c := range bens.pull(-1).Categories {
+		if c.StoreID != nil && *c.StoreID == otto && c.Name == fruitName {
+			ottoFruit = c.ID
+		}
+	}
+	apfel := newUUID()
+	bens.send(set("products", apfel, 14500, map[string]any{"name": "Apfel", "category_id": ottoFruit, "store_ids": []string{}}))
+	if r := bens.send(del("stores", otto, 15000)); len(r.Refused) != 0 {
+		t.Fatalf("a store with an aisle of a category's name not deleted: %+v", r)
+	}
+	afterOtto := bens.pull(-1)
+	for _, c := range afterOtto.Categories {
+		if c.ID == ottoFruit {
+			t.Errorf("the aisle stayed: %+v", c)
+		}
+	}
+	for _, p := range afterOtto.Products {
+		if p.ID == apfel && p.CategoryID != fruit {
+			t.Errorf("Apfel is in %s, not in %s", p.CategoryID, fruit)
+		}
 	}
 }
 

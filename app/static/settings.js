@@ -33,8 +33,8 @@ export async function settingsScreen(arg, kept) {
   const [title, ...content] = pages[page]();
   const [back, backTitle] = store ? ['#/settings/stores', t('settings.stores_aisles')] : ['#/settings', t('settings.title')];
   return h('div', { class: 'screen settings' },
-    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle), page === 'account' && logout()),
-    h('h1', {}, title),
+    h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: back }, icon('back', 22), backTitle), page === 'account' && logout(), store && admin && deleteStore(store)),
+    store && admin ? storeName(store) : h('h1', {}, title),
     content);
 }
 
@@ -117,18 +117,21 @@ function categories(admin) {
     h('p', { class: 'hint' }, t('settings.categories_hint')));
 }
 
+// categoryTaken is whether another category of the household, or aisle of the same store, has the name; a store's
+// aisle may have the name of one of the household's or of another store's.
+const categoryTaken = (name, storeID, except) => state.data.categories.some((c) => c.id !== except?.id
+  && (c.store_id ?? null) === (storeID ?? null) && normalize(c.name) === normalize(name));
+
 // addCategory makes a category of the household, or an aisle only store has, which goes last in the store's order.
-// ponytail: a name is the household's, so two stores cannot each have an aisle of one name; key categories by store and
-// name on the server if that is wanted.
 function addCategory(name, store = null) {
-  if (state.data.categories.some((c) => c.name.toLowerCase() === name.toLowerCase())) return toast(t('error.duplicate'), 'error');
+  if (categoryTaken(name, store?.id)) return toast(t('error.duplicate'), 'error');
   const id = crypto.randomUUID();
   const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
   return change({ entity: 'categories', entity_id: id, fields: { name, position, store_id: store?.id ?? null } },
     ...(store?.category_order.length ? [{ entity: 'stores', entity_id: store.id, fields: { category_order: [...store.category_order, id] } }] : []));
 }
 
-// addRow is the last row of a list: what is typed into it is added with Enter.
+// addRow is the last row of a list: what is typed into it is added with Enter or the plus.
 const addRow = (label, add, placeholder = label) => h('form', {
   class: 'add-row',
   onsubmit: (e) => {
@@ -139,7 +142,7 @@ const addRow = (label, add, placeholder = label) => h('form', {
     input.value = '';
     add(name);
   },
-}, icon('plus', 18), h('input', { name: 'added', autocomplete: 'off', enterkeyhint: 'done', placeholder, 'aria-label': label }));
+}, h('button', { 'aria-label': label }, icon('plus', 18)), h('input', { name: 'added', autocomplete: 'off', enterkeyhint: 'done', placeholder, 'aria-label': label }));
 
 const bin = (name, remove) => h('button', { class: 'icon danger', 'aria-label': t('settings.delete', { name }), onclick: remove }, icon('trash', 18));
 
@@ -159,8 +162,10 @@ function orderList(order, admin, saveOrder, { own = () => true, extra = () => nu
   };
   const rename = (c, e) => {
     const name = e.target.value.trim();
+    const taken = name && categoryTaken(name, c.store_id, c);
+    if (taken) toast(t('error.duplicate'), 'error');
     // A default category shows in the member's language: left unchanged it keeps the name the household has.
-    if (name && name !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name } });
+    if (name && !taken && name !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name } });
     else e.target.value = c.name;
   };
   // The server refuses a category with products, so the phone says so before.
@@ -197,6 +202,7 @@ function products() {
         h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
       icon('chevron', 16))))),
     state.data.products.length === 0 && h('p', { class: 'hint' }, t('products.empty')),
+    h('button', { class: 'row dashed', onclick: () => productSheet(null, productQuery.trim()) }, icon('plus', 20), h('span', { class: 'name' }, t('products.new'))),
   ];
 }
 
@@ -211,16 +217,16 @@ function storeList(admin) {
       h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, sub(x))),
       icon('chevron', 16))))),
     admin && h('button', {
-      class: 'pill',
+      class: 'row dashed',
       onclick: async () => {
-        const r = await ask({ title: t('settings.add_store'), placeholder: t('settings.store_placeholder'), ok: t('action.add') });
+        const r = await ask({ title: t('settings.add_store'), placeholder: t('settings.store_placeholder'), ok: t('action.add'), refuse: (name) => (storeTaken(name) ? t('settings.store_taken') : '') });
         if (r.action !== 'ok' || !r.value) return;
         const id = crypto.randomUUID();
         const position = Math.max(0, ...state.data.stores.map((x) => x.position)) + 1;
         change({ entity: 'stores', entity_id: id, fields: { name: r.value, position, category_order: [] } });
         location.hash = `#/settings/stores/${id}`;
       },
-    }, icon('plus', 18), t('settings.add_store')),
+    }, icon('plus', 20), h('span', { class: 'name' }, t('settings.add_store'))),
   ];
 }
 
@@ -238,27 +244,38 @@ function storePage(store, admin) {
         admin && h('span', { class: 'hint' }, t('settings.drag'))),
       orderList(order, admin, saveOrder, {
         own: (c) => c.store_id,
-        extra: (c) => c.store_id && h('span', { class: 'tag' }, t('settings.only_here')),
         add: t('settings.add_aisle', { store: store.name }),
         addName: (name) => addCategory(name, store),
       }),
       h('p', { class: 'hint' }, t('settings.aisles_hint'))),
     admin && state.household.prices !== false && storeSettings(store),
-    admin && h('div', { class: 'buttons' },
-      h('button', {
-        class: 'pill',
-        onclick: async () => {
-          const r = await ask({ title: t('settings.rename_store'), value: store.name, del: t('action.delete') });
-          if (r.action === 'ok' && r.value) change({ entity: 'stores', entity_id: store.id, fields: { name: r.value } });
-          if (r.action !== 'delete') return;
-          // The list leaves a store that is gone: items checked off there would name it.
-          if (state.view === store.id) setView('');
-          location.hash = '#/settings/stores';
-          undoable(t('undo.deleted', { name: store.name }), { entity: 'stores', entity_id: store.id, delete: true });
-        },
-      }, t('settings.rename_store'))),
   ];
 }
+
+// storeTaken is whether a store other than except has the name: two of one name could not be told apart in the views.
+const storeTaken = (name, except) => state.data.stores.some((s) => s.id !== except?.id && normalize(s.name) === normalize(name));
+
+// storeName is a store's name to change in place of the title, for its admins, and deleteStore the red bin above it.
+const storeName = (store) => h('input', {
+  class: 'title-field', value: store.name, required: true, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('settings.name_of', { name: store.name }),
+  onchange: (e) => {
+    const name = e.target.value.trim();
+    const taken = name && storeTaken(name, store);
+    if (taken) toast(t('settings.store_taken'), 'error');
+    if (name && !taken && name !== store.name) change({ entity: 'stores', entity_id: store.id, fields: { name } });
+    else e.target.value = store.name;
+  },
+});
+
+const deleteStore = (store) => h('button', {
+  class: 'round danger', 'aria-label': t('action.delete'),
+  onclick: () => {
+    // The list leaves a store that is gone: items checked off there would name it.
+    if (state.view === store.id) setView('');
+    location.hash = '#/settings/stores';
+    undoable(t('undo.deleted', { name: store.name }), { entity: 'stores', entity_id: store.id, delete: true });
+  },
+}, icon('trash', 20));
 
 // storeSettings are whether a store has prices, and its currency and VAT refund: a store abroad has its own currency,
 // and where the VAT can be claimed back, prices compare without it.
@@ -474,7 +491,7 @@ function linkSheet(s) {
     },
   }, icon('copy', 20));
   const share = () => (navigator.share ? navigator.share({ title: `${state.household.name}: ${s.name}`, url }).catch(() => {}) : copy.click());
-  const dialog = h('dialog', { class: 'sheet bottom', onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+  const dialog = h('dialog', { class: 'sheet bottom' },
     h('form', { method: 'dialog' },
       h('div', { class: 'lines' }, h('h2', {}, s.name), h('span', { class: 'sub' }, `${state.household.name} · ${t('stays.until', { day: day(s.last_day) })}`)),
       h('div', { class: 'link-field' }, h('input', { readonly: true, 'aria-label': t('stays.link'), value: url }), copy),
@@ -499,7 +516,7 @@ const roleChoice = (role, pick, fixed = false) => [
 // the red button that removes them, or with which the admin leaves.
 function memberSheet(id) {
   const error = h('p', { class: 'error', role: 'alert' });
-  const dialog = h('dialog', { class: 'sheet bottom', onclick: (e) => { if (e.target === dialog) dialog.close(); } });
+  const dialog = h('dialog', { class: 'sheet bottom' });
   const save = async (method, body) => {
     try {
       await api(method, path(`/members/${id}`), body);
@@ -802,8 +819,7 @@ function householdList(chosen, redraw) {
             },
           },
           h('span', { class: 'dot' }),
-          h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, householdSub(x))),
-          current && icon('check', 20)),
+          h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, householdSub(x)))),
           h('button', {
             class: 'icon', 'aria-label': t('households.more', { name: x.name }), 'aria-expanded': String(more === x.id),
             onclick: () => {
@@ -833,7 +849,7 @@ function householdsSheet() {
   more = null;
   awayOpen = false;
   // A handler that returns false would keep a tap from doing what it does, such as unfolding the hidden households.
-  const dialog = h('dialog', { class: 'sheet bottom households', onclick: (e) => { if (e.target === dialog) dialog.close(); } });
+  const dialog = h('dialog', { class: 'sheet bottom households' });
   const close = () => {
     dialog.close();
     render();
