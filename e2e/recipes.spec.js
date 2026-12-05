@@ -495,6 +495,17 @@ test('a planned entry marked ready takes its ingredients off the list, and a lin
   await expect(item(page, 'Crème fraîche')).toHaveCount(1);
 
   await page.goto('/#/plan');
+  await page.getByRole('link', { name: /^Tarte flambée/ }).click();
+  await page.getByRole('button', { name: 'Zurück zur Idee' }).click();
+  await expect(page.locator('.plan-card')).toContainText('Idee');
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Tarte flambée' })).toBeVisible();
+  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await expect(item(page, 'Crème fraîche')).toHaveCount(0);
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(item(page, 'Crème fraîche')).toHaveCount(1);
+
+  await page.goto('/#/plan');
   await page.getByRole('link', { name: /^example\.com/ }).click();
   await expect(page.getByRole('button', { name: 'Als bereit markieren' })).toBeVisible();
   await page.getByLabel('Unsere Notiz').fill('Mit Cheddar');

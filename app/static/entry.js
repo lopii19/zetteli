@@ -5,7 +5,7 @@ import { productSheet } from './item.js';
 import { productPicker } from './picker.js';
 import { day, formatAmount, h, icon, locale, money, parseNumber, sure, t, tn, toast } from './ui.js';
 import { change, render, state, undoable } from './state.js';
-import { cook, entryName, markReady, nextStep, photo, planRecipe, shopping, when } from './plan.js';
+import { cook, entryName, markReady, nextStep, photo, planRecipe, shopping, stepBack, when } from './plan.js';
 import { folderChips, noteField } from './recipes.js';
 
 
@@ -143,12 +143,15 @@ function page(recipe, entry, back, backTitle, edit) {
         })
           : h('h1', {}, name)),
     edit && folderChips(recipe),
-    // The plan's state moves on its own: the ingredients on the list plan it, the last of them bought makes it ready.
+    // The plan's state moves forward on its own: the ingredients on the list plan it, the last of them bought makes it
+    // ready. Back it moves by hand, a step at a time.
     entry && h('div', { class: 'card rows plan-card' },
       h('div', { class: 'plan-head' },
         when(entry, name),
         h('span', { class: 'lines' }, h('span', { class: 'name' }, t(`entry.${entry.state}`)),
-          progress ?? (entry.state === 'planned' && h('span', { class: 'sub' }, t('plan.nothing_on_list')))))),
+          progress ?? (entry.state === 'planned' && h('span', { class: 'sub' }, t('plan.nothing_on_list'))))),
+      entry.state !== 'idea' && h('div', { class: 'row-field' }, h('button', { class: 'link', onclick: () => stepBack(entry, recipe) },
+        t(entry.state === 'ready' ? 'entry.back_planned' : 'entry.back_idea')))),
     // The recipe's facts, a row each: how long it takes, how many it is for, what it makes, how often it was cooked and
     // what a portion costs.
     recipe && h('div', { class: 'card rows facts' },

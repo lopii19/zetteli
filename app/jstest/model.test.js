@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, aisles, apply, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, readyChanges, recipePicks, scale, translateCategories, shows, suggestions, withoutPrices } from '../static/model.js';
+import { addToList, aisles, apply, backChanges, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, recipeCost, readyChanges, recipePicks, scale, translateCategories, shows, suggestions, withoutPrices } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -354,6 +354,20 @@ test('an entry marked ready takes what it put on the list off it, and only its s
     { entity: 'plan_entries', entity_id: 'e1', fields: { state: 'ready', added: 0 } },
     { entity: 'items', entity_id: 'a', delete: true },
     { entity: 'items', entity_id: 'b', fields: { plan: [{ entry_id: 'e2', amount: 200, unit: 'g' }], amount: 200 } },
+  ]);
+});
+
+test('a ready entry steps back to planned with nothing bought yet, and a planned one to an idea without its day and its list', () => {
+  const items = [
+    { id: 'a', product_id: 'p1', amount: 500, unit: 'g', checked_at: null, plan: [{ entry_id: 'e1', amount: 500, unit: 'g' }] },
+    { id: 'c', product_id: 'p3', amount: 1, unit: 'pc', checked_at: '2026-12-03T10:00:00Z', plan: [{ entry_id: 'e1', amount: 1, unit: 'pc' }] },
+  ];
+  assert.deepEqual(backChanges({ items }, { id: 'e1', state: 'ready' }), [
+    { entity: 'plan_entries', entity_id: 'e1', fields: { state: 'planned', added: 0 } },
+  ]);
+  assert.deepEqual(backChanges({ items }, { id: 'e1', state: 'planned' }), [
+    { entity: 'plan_entries', entity_id: 'e1', fields: { state: 'idea', date: null, added: 0 } },
+    { entity: 'items', entity_id: 'a', delete: true },
   ]);
 });
 
