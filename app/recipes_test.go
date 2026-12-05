@@ -498,7 +498,7 @@ func TestParseRecipeTikTok(t *testing.T) {
 	page := func(caption string) []byte {
 		data, _ := json.Marshal(map[string]any{"__DEFAULT_SCOPE__": map[string]any{"webapp.video-detail": map[string]any{"itemInfo": map[string]any{
 			"itemStruct": map[string]any{"desc": caption, "author": map[string]any{"uniqueId": "koch"}, "video": map[string]any{"cover": "https://img.example/cover.jpg"}}}}}})
-		return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDZETTELI__" type="application/json">` + string(data) + `</script></html>`)
+		return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">` + string(data) + `</script></html>`)
 	}
 	base, _ := url.Parse("https://www.tiktok.com/@koch/video/1")
 
@@ -524,7 +524,7 @@ func TestParseRecipeTikTok(t *testing.T) {
 	if r, _ = parseRecipe(page("#pie"), base); r.Name != "TikTok @koch" {
 		t.Errorf("%+v", r)
 	}
-	if _, err := parseRecipe([]byte(`<script id="__UNIVERSAL_DATA_FOR_REHYDZETTELI__">{}</script>`), base); err != errNoRecipe {
+	if _, err := parseRecipe([]byte(`<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{}</script>`), base); err != errNoRecipe {
 		t.Error(err)
 	}
 }

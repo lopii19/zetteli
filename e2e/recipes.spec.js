@@ -501,4 +501,12 @@ test('a planned entry marked ready takes its ingredients off the list, and a lin
   await page.getByLabel('Unsere Notiz').blur();
   await page.reload();
   await expect(page.getByLabel('Unsere Notiz')).toHaveValue('Mit Cheddar');
+
+  await page.getByLabel('Name').fill('Burger-Video');
+  await page.getByLabel('Name').blur();
+  await page.reload();
+  await expect(page.getByLabel('Name')).toHaveValue('Burger-Video');
+  await page.getByLabel('Name').fill('');
+  await page.getByLabel('Name').blur();
+  await expect(page.getByLabel('Name')).toHaveValue('example.com');
 });
