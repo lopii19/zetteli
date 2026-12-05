@@ -91,7 +91,7 @@ export function receiptsScreen() {
     h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title'))),
     h('h1', {}, t('receipts.title')),
     h('label', { class: 'row dashed', for: 'receipt-file' },
-      h('span', { class: 'round small accent' }, icon('plus', 20)),
+      icon('plus', 20),
       h('span', { class: 'lines' }, h('span', { class: 'name' }, t('receipts.import')), h('span', { class: 'sub' }, t('receipts.import_hint')))),
     input,
     [['review', 'receipts.to_review'], ['done', 'receipts.done']].map(([s, title]) => {

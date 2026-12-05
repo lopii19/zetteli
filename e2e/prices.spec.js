@@ -18,7 +18,9 @@ test('a price entered while shopping shows on the list, with a hint where anothe
   await sheet.getByRole('button', { name: 'Produkt bearbeiten' }).click();
   // The product's sheet says where it is cheapest on the row of its prices.
   await expect(page.locator('.product-sheet summary')).toContainText('bei Migros');
-  await page.locator('.product-sheet').getByRole('button', { name: 'Abbrechen' }).click();
+  // A tap above the sheet cancels it.
+  await page.mouse.click(10, 10);
+  await expect(page.locator('.product-sheet')).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Fertig' }).click();
   await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/0[.,]50/);
   await expect(item(page, 'Flour').locator('.price .hint')).toHaveCount(0);

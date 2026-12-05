@@ -1,7 +1,7 @@
 // An item of the list, in a sheet over it: its amount, its note and what it costs today, which save at once. And a
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
-import { prices, units } from './model.js';
+import { normalize, prices, units } from './model.js';
 import { h, icon, locale, money, openSheet, parseNumber, perUnit, t } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
@@ -92,14 +92,26 @@ export function itemSheet(item, product, kept) {
 }
 
 // productSheet changes a product in a sheet over the screen it is opened from. Nothing is kept until Save, a price
-// taken out neither, and only what was changed is sent: what another phone changed meanwhile stays.
-export function productSheet(id) {
-  const product = state.data.products.find((x) => x.id === id);
+// taken out neither, and only what was changed is sent: what another phone changed meanwhile stays. Without an id it
+// makes a new product, named name.
+export function productSheet(id, name = '') {
+  const fresh = !id;
+  const product = fresh
+    ? { id: crypto.randomUUID(), name, category_id: state.data.categories[0]?.id, package_amount: null, package_unit: '', piece_grams: null, staple: false, store_ids: [] }
+    : state.data.products.find((x) => x.id === id);
   if (!product) return;
   const category = state.data.categories.find((c) => c.id === product.category_id);
   const refund = state.data.stores.some((s) => s.vat_refund);
   const chosen = new Set(product.store_ids);
   const gone = new Set();
+  // Two products of one name would be one to the list and the receipts, so the form refuses a name another has.
+  const nameField = h('input', { name: 'name', value: product.name, required: true, autocomplete: 'off', oninput: () => checkName() });
+  const checkName = () => {
+    const name = normalize(nameField.value);
+    const taken = name && state.data.products.some((x) => x.id !== product.id && normalize(x.name) === name);
+    nameField.setCustomValidity(taken ? t('products.name_taken') : '');
+  };
+  checkName();
 
   const chip = (label, on, pick) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: () => { pick(); drawStores(); } }, label);
   const stores = h('div', { class: 'field' });
@@ -127,7 +139,7 @@ export function productSheet(id) {
       };
       const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
       const sorted = (ids) => [...ids].sort();
-      const fields = Object.fromEntries(Object.entries(next).filter(([k, v]) => !(k === 'store_ids' ? same(sorted(v), sorted(product[k])) : same(v, product[k]))));
+      const fields = fresh ? next : Object.fromEntries(Object.entries(next).filter(([k, v]) => !(k === 'store_ids' ? same(sorted(v), sorted(product[k])) : same(v, product[k]))));
       const changes = [
         ...(Object.keys(fields).length ? [{ entity: 'products', entity_id: product.id, fields }] : []),
         ...[...gone].map((price) => ({ entity: 'prices', entity_id: price, delete: true })),
@@ -137,12 +149,12 @@ export function productSheet(id) {
     },
   },
   h('div', { class: 'sheet-head' },
-    h('h2', {}, t('item.edit_product')),
-    h('button', {
+    h('h2', {}, t(fresh ? 'products.new' : 'item.edit_product')),
+    !fresh && h('button', {
       type: 'button', class: 'round small danger', 'aria-label': t('products.delete'),
       onclick: () => { dialog.close(); undoable(t('undo.deleted', { name: product.name }), { entity: 'products', entity_id: product.id, delete: true }); },
     }, icon('trash', 20))),
-  h('label', { class: 'field' }, t('item.name'), h('input', { name: 'name', value: product.name, required: true, autocomplete: 'off' })),
+  h('label', { class: 'field' }, t('item.name'), nameField),
   h('div', { class: 'pair' },
     h('label', { class: 'field' }, t('field.category'),
       h('select', { name: 'category' }, state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id },

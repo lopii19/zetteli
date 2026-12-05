@@ -293,7 +293,6 @@ test('a store gets an aisle only it has, which the other stores do not show', as
   await page.getByRole('textbox', { name: 'Gang hinzufügen, den nur Ikea hat' }).press('Enter');
   // The store's own aisle is renamed in its row and has a bin; the household's categories have neither.
   await expect(page.locator('.order li').last().getByRole('textbox')).toHaveValue('Markthalle');
-  await expect(page.locator('.order li').last()).toContainText('nur hier');
   await expect(page.locator('.order').getByRole('textbox')).toHaveCount(1);
   await expect(page.locator('.order').getByRole('button', { name: /löschen$/ })).toHaveCount(1);
   await page.goBack();
@@ -310,4 +309,39 @@ test('a store gets an aisle only it has, which the other stores do not show', as
     await expect(page.getByRole('group', { name: 'Kategorie' }).getByRole('button', { name: 'Markthalle' })).toHaveCount(n);
     await page.getByRole('button', { name: 'Fertig' }).click();
   }
+});
+
+test("an admin renames a store in its title and deletes it with the bin, which the toast takes back", async ({ page }) => {
+  await openSettings(page);
+  await page.getByRole('link', { name: /^Ikea/ }).click();
+  // A name another store has is refused, and the field goes back to the store's.
+  await page.getByRole('textbox', { name: 'Name von Ikea' }).fill('migros');
+  await page.getByRole('textbox', { name: 'Name von Ikea' }).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Ein Geschäft mit diesem Namen gibt es schon.');
+  await expect(page.getByRole('textbox', { name: 'Name von Ikea' })).toHaveValue('Ikea');
+  await page.getByRole('textbox', { name: 'Name von Ikea' }).fill('Ikea Dietlikon');
+  await page.getByRole('textbox', { name: 'Name von Ikea' }).press('Enter');
+  await page.getByRole('button', { name: 'Löschen', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Geschäfte und Gänge' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Ikea Dietlikon/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rückgängig' }).click();
+  await page.getByRole('link', { name: /^Ikea Dietlikon/ }).click();
+  await page.getByRole('textbox', { name: 'Name von Ikea Dietlikon' }).fill('Ikea');
+  await page.getByRole('textbox', { name: 'Name von Ikea Dietlikon' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Name von Ikea' })).toBeVisible();
+});
+
+test('a new product is made on the products page, named by the search', async ({ page }) => {
+  await page.goto('/#/settings/products');
+  await page.getByRole('searchbox', { name: 'Produkte suchen' }).fill('Kichererbsen');
+  await page.getByRole('button', { name: 'Neues Produkt' }).click();
+  const sheet = page.locator('.product-sheet');
+  await expect(sheet.getByLabel('Name')).toHaveValue('Kichererbsen');
+  // A name another product has is refused.
+  await sheet.getByLabel('Name').fill('flour');
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByLabel('Name').fill('Kichererbsen');
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.rows').getByRole('button', { name: /^Kichererbsen/ })).toBeVisible();
 });

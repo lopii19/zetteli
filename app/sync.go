@@ -427,8 +427,14 @@ func (s *syncTx) insert(tx pgx.Tx, name string, e entity, id string, fields map[
 		if e.fields[e.key] == "text" {
 			keySQL = "lower(" + e.key + ") = lower(" + cast(1, "text") + ")"
 		}
+		keyArgs := []any{string(fields[e.key])}
+		// A category's name is its own within its store, or among the household's.
+		if name == "categories" {
+			keySQL += " AND store_id IS NOT DISTINCT FROM " + cast(2, "uuid")
+			keyArgs = append(keyArgs, cmp.Or(string(fields["store_id"]), "null"))
+		}
 		var existing string
-		err := tx.QueryRow(s.ctx, "SELECT id FROM "+e.table+" WHERE "+keySQL, string(fields[e.key])).Scan(&existing)
+		err := tx.QueryRow(s.ctx, "SELECT id FROM "+e.table+" WHERE "+keySQL, keyArgs...).Scan(&existing)
 		return existing, err
 	}
 	if err != nil {
@@ -487,6 +493,16 @@ func (s *syncTx) delete(tx pgx.Tx, name, id string) error {
 		return nil
 	case "stores":
 		if _, err := tx.Exec(s.ctx, "UPDATE products SET store_ids = array_remove(store_ids, $1) WHERE $1 = ANY(store_ids)", id); err != nil {
+			return err
+		}
+		// The store's aisles stay as the household's categories, and one with a category's name goes into that one.
+		if _, err := tx.Exec(s.ctx, `UPDATE products p SET category_id = c.id FROM categories a JOIN categories c
+			ON c.household_id = a.household_id AND c.store_id IS NULL AND lower(c.name) = lower(a.name)
+			WHERE a.store_id = $1 AND p.category_id = a.id`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(s.ctx, `DELETE FROM categories a USING categories c
+			WHERE a.store_id = $1 AND c.household_id = a.household_id AND c.store_id IS NULL AND lower(c.name) = lower(a.name)`, id); err != nil {
 			return err
 		}
 	}
