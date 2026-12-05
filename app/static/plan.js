@@ -1,6 +1,6 @@
 // The plan: the week, what the household intends to cook, ready first, its ideas, and what it cooked.
 
-import { bought, cookedByRecipe, normalize, readyChanges, recipeCost, recipePicks } from './model.js';
+import { backChanges, bought, cookedByRecipe, normalize, readyChanges, recipeCost, recipePicks } from './model.js';
 import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, colourOf, path, render, state, undoable } from './state.js';
 import { newRecipe } from './recipes.js';
@@ -20,6 +20,11 @@ export function nextStep(entry, recipe) {
 // markReady makes an entry ready by hand, taking what it put on the list off it, with a toast to take it back.
 export function markReady(entry, recipe) {
   undoable(t('undo.ready', { name: entryName(entry, recipe) }), ...readyChanges(state.data, entry));
+}
+
+// stepBack moves an entry a step back, a ready one to planned and a planned one to an idea, with a toast to take it back.
+export function stepBack(entry, recipe) {
+  undoable(t(entry.state === 'ready' ? 'undo.planned' : 'undo.idea', { name: entryName(entry, recipe) }), ...backChanges(state.data, entry));
 }
 
 // entryName is what an entry is called: its recipe's name, its text, or its link's site.

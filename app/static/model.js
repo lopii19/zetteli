@@ -490,7 +490,18 @@ export function recipeCost(data, recipe, householdCurrency, portions = recipe.po
 // readyChanges mark a plan entry ready by hand, for what was at home or bought elsewhere: what it put on the list and is
 // not checked off leaves the list, or, where another entry asked for it too, its share of it.
 export function readyChanges(data, entry) {
-  const changes = [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'ready', added: 0 } }];
+  return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'ready', added: 0 } }, ...offList(data, entry)];
+}
+
+// backChanges move a plan entry a step back: a ready one is planned again, to shop for anew, and a planned one is an
+// idea again, without its day and what it put on the list.
+export function backChanges(data, entry) {
+  if (entry.state === 'ready') return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'planned', added: 0 } }];
+  return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'idea', date: null, added: 0 } }, ...offList(data, entry)];
+}
+
+function offList(data, entry) {
+  const changes = [];
   for (const item of data.items) {
     const link = (item.plan ?? []).find((l) => l.entry_id === entry.id);
     if (!link || isChecked(item)) continue;
