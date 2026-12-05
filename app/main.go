@@ -121,7 +121,6 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /join/{token}", a.join)
 	mux.HandleFunc("GET /instance", a.requireInstanceAdmin(a.instance))
 	mux.HandleFunc("GET /instance/households/{id}", a.requireInstanceAdmin(a.instance))
-	mux.HandleFunc("GET /instance/users", a.requireInstanceAdmin(a.instance))
 	mux.HandleFunc("GET /instance/users/{id}", a.requireLocalAdmin(a.instance))
 	mux.HandleFunc("POST /instance/households", a.requireInstanceAdmin(a.createHousehold))
 	mux.HandleFunc("POST /instance/households/{id}", a.requireInstanceAdmin(a.updateHousehold))

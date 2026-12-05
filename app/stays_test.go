@@ -83,7 +83,7 @@ func TestGuestsJoinAStay(t *testing.T) {
 	expect(t, in("POST", "/stays", `{"name":"Mehr","last_day":"2099-01-01"}`, mara), http.StatusForbidden, "")
 	expect(t, in("POST", "/members", `{"login":"Mara","role":"admin"}`, ben), http.StatusUnprocessableEntity, "error.no_login")
 	expect(t, in("PUT", fmt.Sprintf("/members/%d", maraID), `{"role":"admin"}`, ben), http.StatusNotFound, "")
-	if users := request(t, h, "GET", "/instance/users", nil, anna); users.StatusCode != http.StatusOK || strings.Contains(users.body, "Mara") {
+	if users := request(t, h, "GET", "/instance", nil, anna); users.StatusCode != http.StatusOK || strings.Contains(users.body, "Mara") {
 		t.Errorf("the instance lists a guest:\n%s", users.body)
 	}
 

@@ -334,11 +334,7 @@ func (a *app) instanceResult(w http.ResponseWriter, r *http.Request, u *user, er
 		serverError(w, err)
 		return
 	}
-	back := "/instance"
-	if strings.HasPrefix(r.URL.Path, "/instance/users") {
-		back = "/instance/users"
-	}
-	http.Redirect(w, r, back+"?done", http.StatusSeeOther)
+	http.Redirect(w, r, "/instance?done", http.StatusSeeOther)
 }
 
 func (a *app) adminCreateUser(w http.ResponseWriter, r *http.Request, u *user) {

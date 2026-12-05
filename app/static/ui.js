@@ -133,6 +133,8 @@ const paths = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -224,13 +226,13 @@ export function sure({ title, detail, ok = t('action.delete') }) {
 
 // ask shows a sheet from the bottom that asks for a name, and resolves to {action, value}: "ok" or "cancel". refuse
 // says why a name cannot be had, or nothing.
-export function ask({ title, value = '', placeholder = '', ok = t('action.save'), refuse = () => '' }) {
+export function ask({ title, label = t('field.name'), value = '', placeholder = '', ok = t('action.save'), refuse = () => '' }) {
   return new Promise((resolve) => {
     const input = h('input', { value, placeholder, required: true, autocomplete: 'off', oninput: () => input.setCustomValidity(refuse(input.value.trim())) });
     const dialog = h('dialog', { class: 'sheet bottom' },
       h('form', { method: 'dialog' },
         h('h2', {}, title),
-        h('label', { class: 'field' }, t('field.name'), input),
+        h('label', { class: 'field' }, label, input),
         h('div', { class: 'buttons' },
           h('button', { value: 'cancel', formnovalidate: true }, t('action.cancel')),
           h('button', { value: 'ok', class: 'primary' }, ok))));

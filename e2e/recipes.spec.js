@@ -362,8 +362,9 @@ test('deleting asks nothing, and the toast takes it back', async ({ page }) => {
 
 test('a recipe goes into a folder made in the settings, which are renamed and deleted there', async ({ page }) => {
   await page.goto('/#/settings/recipes');
-  await page.getByRole('textbox', { name: 'Neuer Ordner' }).fill('Gäste');
-  await page.getByRole('textbox', { name: 'Neuer Ordner' }).press('Enter');
+  await page.getByRole('button', { name: 'Neuer Ordner' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Gäste');
+  await page.getByRole('dialog').getByRole('button', { name: 'Hinzufügen' }).click();
 
   await page.goto('/#/recipes');
   await page.getByRole('link', { name: /^Paella/ }).click();
