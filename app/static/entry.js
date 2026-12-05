@@ -132,7 +132,16 @@ function page(recipe, entry, back, backTitle, edit) {
           class: 'title-field', value: name, required: true, 'aria-label': t('own.name'),
           onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
         })
-        : h('h1', {}, name)),
+        // A link or a note is named in place: a link without a name of its own shows its site.
+        : !recipe ? h('input', {
+          class: 'title-field', value: name, required: !entry.url, 'aria-label': t('own.name'),
+          onchange: (e) => {
+            const text = e.target.value.trim();
+            if (text || entry.url) plan({ text: text || null });
+            else render();
+          },
+        })
+          : h('h1', {}, name)),
     edit && folderChips(recipe),
     // The plan's state moves on its own: the ingredients on the list plan it, the last of them bought makes it ready.
     entry && h('div', { class: 'card rows plan-card' },

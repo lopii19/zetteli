@@ -152,7 +152,7 @@ func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
 }
 
 var (
-	tiktokData = regexp.MustCompile(`(?is)<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDZETTELI__"[^>]*>(.*?)</script>`)
+	tiktokData = regexp.MustCompile(`(?is)<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>(.*?)</script>`)
 	hashtag    = regexp.MustCompile(`#[\pL\pN_]+`)
 	// ponytail: the headings of captions in English and German; add a language when its captions come.
 	captionHeading = regexp.MustCompile(`(?i)(?:^|\s)(zutaten|ingredients|zubereitung|anleitung|instructions|directions|method|steps|nährwerte|nutrition|macros)\b(:?)`)
