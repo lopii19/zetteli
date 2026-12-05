@@ -22,29 +22,24 @@
   <div class="topbar"><a class="pill back" href="/#/settings">{{template "back"}}{{t .Lang "settings.title"}}</a></div>
   <h1>{{t .Lang "instance.title"}}</h1>
   {{template "messages" .}}
-  <nav class="segmented two" aria-label="{{t .Lang "instance.title"}}">
-    <a href="/instance"{{if eq .View "households"}} aria-current="page"{{end}}>{{t .Lang "instance.households"}} <span class="meta">{{len .Households}}</span></a>
-    <a href="/instance/users"{{if eq .View "users"}} aria-current="page"{{end}}>{{t .Lang "instance.users"}} <span class="meta">{{len .Users}}</span></a>
-  </nav>
-  {{if eq .View "households"}}
-  <ul class="cards">{{range .Households}}
-    <li><a class="row card" href="/instance/households/{{.ID}}">
-      <span class="glyph{{if .Archived}} off{{end}}">{{template "home"}}</span>
-      <span class="lines">
-        <span class="name-line"><span class="name">{{.Name}}</span>{{if .Archived}}<span class="tag off">{{t $.Lang "households.archived"}}</span>{{end}}</span>
-        <span class="sub">{{tn $.Lang "households.members" .Members}} · {{.Currency}} · {{.TimeZone}}</span>
-        <span class="sub soft">{{t $.Lang "field.admins"}}: {{join .Admins ", "}}</span>
-      </span>
-      {{template "chevron"}}
-    </a></li>{{end}}
-  </ul>
-  <a class="row dashed" href="#new-household">{{template "plus"}}{{t .Lang "instance.add_household"}}</a>
-  <p class="hint">{{t .Lang "instance.households_hint"}}</p>
-  {{template "zones" .}}
-  {{template "new-household" .}}
-  {{else}}
-  {{range .UserGroups}}{{if .Users}}<section>
-    {{if .Inactive}}<h2>{{t $.Lang "instance.inactive"}}</h2>{{end}}
+  <section>
+    <h2>{{t .Lang "instance.households"}}</h2>
+    <ul class="cards">{{range .Households}}
+      <li><a class="row card" href="/instance/households/{{.ID}}">
+        <span class="glyph{{if .Archived}} off{{end}}">{{template "home"}}</span>
+        <span class="lines">
+          <span class="name-line"><span class="name">{{.Name}}</span>{{if .Archived}}<span class="tag off">{{t $.Lang "households.archived"}}</span>{{end}}</span>
+          <span class="sub">{{tn $.Lang "households.members" .Members}} · {{.Currency}} · {{.TimeZone}}</span>
+          <span class="sub soft">{{t $.Lang "field.admins"}}: {{join .Admins ", "}}</span>
+        </span>
+        {{template "chevron"}}
+      </a></li>{{end}}
+    </ul>
+    <a class="row dashed" href="#new-household">{{template "plus"}}{{t .Lang "instance.add_household"}}</a>
+    <p class="hint">{{t .Lang "instance.households_hint"}}</p>
+  </section>
+  <section>
+    <h2>{{t .Lang "instance.users"}}</h2>
     <ul class="card rows">{{range .Users}}
       <li>{{if and $.Local .Local}}<a class="row" href="/instance/users/{{.ID}}">{{else}}<div class="row">{{end}}
         <span class="avatar small {{if .Active}}plain{{else}}off{{end}}" aria-hidden="true">{{initial .Name}}</span>
@@ -53,13 +48,15 @@
           {{with .Email}}<span class="sub">{{.}}</span>{{end}}
         </span>
         {{if .Admin}}<span class="tag accent">{{t $.Lang "field.instance_admin"}}</span>{{end}}
+        {{if not .Active}}<span class="tag off">{{t $.Lang "instance.inactive"}}</span>{{end}}
       {{if and $.Local .Local}}{{template "chevron"}}</a>{{else}}</div>{{end}}</li>{{end}}
     </ul>
-  </section>{{end}}{{end}}
-  {{if .Local}}<a class="row dashed" href="#new-user">{{template "plus"}}{{t .Lang "instance.add_user"}}</a>{{end}}
-  <p class="hint">{{if .Local}}{{t .Lang "instance.users_local_hint"}}{{else}}{{t .Lang "instance.users_sso_hint"}}{{end}}</p>
+    {{if .Local}}<a class="row dashed" href="#new-user">{{template "plus"}}{{t .Lang "instance.add_user"}}</a>{{end}}
+    <p class="hint">{{if .Local}}{{t .Lang "instance.users_local_hint"}}{{else}}{{t .Lang "instance.users_sso_hint"}}{{end}}</p>
+  </section>
+  {{template "zones" .}}
+  {{template "new-household" .}}
   {{if .Local}}{{template "new-user" .}}{{end}}
-  {{end}}
 </div>
 {{end}}
 
@@ -89,7 +86,7 @@
     <label>{{t .Lang "field.password"}}<input type="password" name="password" required minlength="{{.MinPassword}}" autocomplete="new-password"></label>
     <label class="row-field switch"><span class="grow">{{t .Lang "field.instance_admin"}}</span><input type="checkbox" role="switch" name="admin" value="1"{{if .Form.Get "admin"}} checked{{end}}></label>
     <div class="buttons">
-      <a href="/instance/users">{{t .Lang "action.cancel"}}</a>
+      <a href="/instance">{{t .Lang "action.cancel"}}</a>
       <button class="primary">{{t .Lang "action.add"}}</button>
     </div>
   </form>
@@ -140,7 +137,7 @@
 
 {{define "user"}}{{with .Selected}}
 <div class="screen with-bar">
-  <div class="topbar"><a class="pill back" href="/instance/users">{{template "back"}}{{t $.Lang "instance.users"}}</a><a class="round danger" href="#delete-user" aria-label="{{t $.Lang "instance.delete_user"}}">{{template "trash"}}</a></div>
+  <div class="topbar"><a class="pill back" href="/instance">{{template "back"}}{{t $.Lang "instance.title"}}</a><a class="round danger" href="#delete-user" aria-label="{{t $.Lang "instance.delete_user"}}">{{template "trash"}}</a></div>
   <header>
     <h1>{{.Name}}</h1>
     {{with .Email}}<p class="hint">{{.}}</p>{{end}}

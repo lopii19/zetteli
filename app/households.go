@@ -418,39 +418,25 @@ func (a *app) renderInstance(w http.ResponseWriter, r *http.Request, u *user, er
 		Name, Email          string
 		Admin, Local, Active bool
 	}
-	rows, _ = a.db.Query(r.Context(), "SELECT id, name, email, admin, password IS NOT NULL, active FROM users WHERE stay_id IS NULL ORDER BY name")
+	rows, _ = a.db.Query(r.Context(), "SELECT id, name, email, admin, password IS NOT NULL, active FROM users WHERE stay_id IS NULL ORDER BY active DESC, name")
 	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[userRow])
 	if err != nil {
 		serverError(w, err)
 		return
 	}
-	// Those who can sign in come first, the others in a group of their own.
-	type userGroup struct {
-		Inactive bool
-		Users    []userRow
-	}
-	groups := []userGroup{{}, {Inactive: true}}
-	for _, x := range users {
-		g := &groups[0]
-		if !x.Active {
-			g = &groups[1]
-		}
-		g.Users = append(g.Users, x)
-	}
 	data := map[string]any{
-		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users, "UserGroups": groups,
+		"User": u, "Error": errKey, "Done": r.URL.Query().Has("done"), "Households": households, "Users": users,
 		"MinPassword": minPassword, "Form": r.PostForm, "Open": "",
 	}
 	view := "households"
 	if strings.HasPrefix(r.URL.Path, "/instance/users") {
 		view = "users"
-	} else {
-		// The time zones Postgres knows, to choose a household's from.
-		rows, _ = a.db.Query(r.Context(), "SELECT name FROM pg_timezone_names WHERE name !~ '^(posix|right)/' ORDER BY name")
-		if data["TimeZones"], err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
-			serverError(w, err)
-			return
-		}
+	}
+	// The time zones Postgres knows, to choose a household's from.
+	rows, _ = a.db.Query(r.Context(), "SELECT name FROM pg_timezone_names WHERE name !~ '^(posix|right)/' ORDER BY name")
+	if data["TimeZones"], err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		serverError(w, err)
+		return
 	}
 	if id := r.PathValue("id"); id != "" {
 		var selected any

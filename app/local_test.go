@@ -163,7 +163,7 @@ func TestSingleSignOnLeavesUsersToTheProvider(t *testing.T) {
 	expect(t, request(t, h, "GET", "/instance/users/1", nil, anna), http.StatusNotFound, "")
 	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"","password":"a long password"}`, anna), http.StatusNotFound, "")
 	// The instance's page shows who signed in, without anything to change.
-	page := request(t, h, "GET", "/instance/users", nil, anna).body
+	page := request(t, h, "GET", "/instance", nil, anna).body
 	if !strings.Contains(page, `<span class="name">Anna</span>`) || strings.Contains(page, `href="/instance/users/`) || strings.Contains(page, `action="/instance/users`) {
 		t.Errorf("logins with single sign-on:\n%s", page)
 	}

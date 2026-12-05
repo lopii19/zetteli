@@ -2,7 +2,7 @@
 
 import { aisles, categoryOrder, normalize } from './model.js';
 import { productSheet } from './item.js';
-import { accents, api, ask, day, fail, h, icon, languages, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
+import { accents, api, ask, day, fail, h, icon, languages, locale, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 
 // The members and, for an admin, the stays that let guests in, fetched when settings open: they change seldom and only
@@ -25,7 +25,7 @@ export async function settingsScreen(arg, kept) {
     stores: () => (store ? [store.name, storePage(store, admin)] : [t('settings.stores_aisles'), storeList(admin)]),
     categories: () => [t('settings.categories'), categories(admin)],
     products: () => [t('products.title'), products()],
-    recipes: () => [t('recipes.title'), recipeFolders(), admin && state.data.sources.length > 0 && sourcesSection()],
+    recipes: () => [t('recipes.title'), recipeFolders(), admin && sourcesSection()],
     members: () => [t('members.title'), membersSection(admin)],
     account: () => [state.me.name, account()],
   };
@@ -329,42 +329,58 @@ function recipeFolders() {
   };
   return h('section', {},
     h('h2', {}, t('recipes.folders')),
-    h('ul', { class: 'card rows' },
-      folders.map((f) => h('li', { class: 'row-field', 'data-id': f.id },
-        h('input', { class: 'name', value: f.name, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('settings.name_of', { name: f.name }), onchange: (e) => rename(f, e) }),
-        h('span', { class: 'meta count' }, tn('recipes.source_recipes', count(f))),
-        bin(f.name, () => undoable(t('undo.deleted', { name: f.name }), { entity: 'folders', entity_id: f.id, delete: true })))),
-      h('li', { id: 'add-folder' }, addRow(t('recipes.new_folder'), (name) => change({ entity: 'folders', entity_id: crypto.randomUUID(), fields: { name } }), t('recipes.folder_placeholder')))),
+    folders.length > 0 && h('ul', { class: 'card rows' },
+      folders.map((f) => h('li', { class: 'row', 'data-id': f.id },
+        h('span', { class: 'glyph' }, icon('folder', 18)),
+        h('span', { class: 'lines' },
+          h('input', { class: 'name', value: f.name, autocomplete: 'off', enterkeyhint: 'done', 'aria-label': t('settings.name_of', { name: f.name }), onchange: (e) => rename(f, e) }),
+          h('span', { class: 'sub' }, tn('recipes.source_recipes', count(f)))),
+        bin(f.name, () => undoable(t('undo.deleted', { name: f.name }), { entity: 'folders', entity_id: f.id, delete: true }))))),
+    h('button', {
+      class: 'row dashed',
+      onclick: async () => {
+        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+        if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: crypto.randomUUID(), fields: { name: r.value } });
+      },
+    }, icon('plus', 20), h('span', { class: 'name' }, t('recipes.new_folder'))),
     h('p', { class: 'hint' }, t('recipes.folders_hint')));
 }
 
-// sourcesSection lists the recipe sites whose recipes the household sees, to read again or remove. They are added on
-// the recipes screen.
+// sourcesSection lists the recipe sites whose recipes the household sees, to add one, read one again or remove it.
 function sourcesSection() {
-  const count = (source) => state.data.recipes.filter((r) => r.source_id === source.id).length;
+  const count = (id) => state.data.recipes.filter((r) => r.source_id === id).length;
   const name = (s) => s.url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const ago = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const read = (s) => s.fetched_at && t('recipes.source_read', { when: ago.format(-Math.floor((Date.now() - new Date(s.fetched_at)) / 864e5), 'day') });
+  // load reads a site's recipes, a new site's or a known one's again, and says how many it has.
+  const load = async (request) => {
+    toast(t('recipes.source_loading'));
+    try {
+      const { id } = await request();
+      await sync();
+      toast(tn('recipes.source_added', count(id)));
+    } catch (e) {
+      fail(e);
+    }
+  };
   return h('section', {},
     h('h2', {}, t('recipes.sources')),
-    h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row-field' },
-      h('span', { class: 'grow source' }, name(s)),
-      h('span', { class: 'meta count' }, tn('recipes.source_recipes', count(s))),
+    state.data.sources.length > 0 && h('ul', { class: 'card rows' }, state.data.sources.map((s) => h('li', { class: 'row' },
+      h('span', { class: 'glyph' }, icon('globe', 18)),
+      h('span', { class: 'lines' },
+        h('span', { class: 'name source' }, name(s)),
+        h('span', { class: 'sub' }, [tn('recipes.source_recipes', count(s.id)), read(s)].filter(Boolean).join(' · '))),
       h('button', {
         class: 'icon', 'aria-label': t('recipes.refresh_source'),
-        onclick: async () => {
-          toast(t('recipes.source_loading'));
-          try {
-            await api('POST', path(`/sources/${s.id}/refresh`));
-            await sync();
-            toast(tn('recipes.source_added', count(s)));
-          } catch (e) {
-            fail(e);
-          }
-        },
+        onclick: () => load(async () => {
+          await api('POST', path(`/sources/${s.id}/refresh`));
+          return s;
+        }),
       }, icon('refresh', 18)),
       h('button', {
         class: 'icon danger', 'aria-label': t('recipes.delete_source'),
         onclick: async () => {
-          if (!await sure({ title: `${t('recipes.delete_source')}: ${name(s)}`, detail: tn('recipes.delete_source_confirm', count(s)) })) return;
+          if (!await sure({ title: `${t('recipes.delete_source')}: ${name(s)}`, detail: tn('recipes.delete_source_confirm', count(s.id)) })) return;
           try {
             await api('DELETE', path(`/sources/${s.id}`));
             await sync();
@@ -373,6 +389,13 @@ function sourcesSection() {
           }
         },
       }, icon('trash', 18))))),
+    h('button', {
+      class: 'row dashed',
+      onclick: async () => {
+        const r = await ask({ title: t('recipes.add_source'), label: t('recipes.source_address'), placeholder: 'https://', ok: t('action.add') });
+        if (r.action === 'ok' && r.value) load(() => api('POST', path('/sources'), { url: r.value }));
+      },
+    }, icon('plus', 20), h('span', { class: 'name' }, t('recipes.add_source'))),
     h('p', { class: 'hint' }, t('recipes.sources_hint')));
 }
 
