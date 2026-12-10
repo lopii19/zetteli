@@ -484,6 +484,18 @@ func (a *app) addReceipt(w http.ResponseWriter, r *http.Request, m *member) {
 
 func (a *app) importReceipt(ctx context.Context, m *member, rc *receipt) (string, error) {
 	day := rc.At.Format(time.DateOnly)
+	// The same receipt sent again is the one the household has.
+	var known string
+	err := a.db.QueryRow(ctx, `
+		SELECT r.id::text FROM receipts r JOIN households h ON h.id = r.household_id
+		WHERE r.chain = $1 AND r.at = $2::timestamp AT TIME ZONE h.time_zone AND r.total = $3 AND jsonb_array_length(r.lines) = $4 LIMIT 1`,
+		rc.Chain, rc.At.Format("2006-01-02 15:04"), rc.Total, len(rc.Lines)).Scan(&known)
+	if err == nil {
+		return known, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
 	// The store is the household's of the chain's name, "Coop City" for Coop; the member can choose another.
 	var store *string
 	if err := a.db.QueryRow(ctx, "SELECT id::text FROM stores WHERE strpos(lower(name), lower($1)) > 0 ORDER BY position LIMIT 1", rc.Chain).Scan(&store); err != nil && !errors.Is(err, pgx.ErrNoRows) {

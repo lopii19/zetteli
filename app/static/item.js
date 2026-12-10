@@ -2,7 +2,7 @@
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
 import { normalize, prices, units } from './model.js';
-import { h, icon, locale, money, openSheet, parseNumber, perUnit, t } from './ui.js';
+import { h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
 const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
@@ -38,7 +38,7 @@ export function itemSheet(item, product, kept) {
     e.preventDefault();
     const f = e.target.elements;
     const [value, size] = [parseNumber(f.price.value), parseNumber(f.size.value)];
-    if (value == null || value < 0 || !(size > 0)) return;
+    if (value == null || value < 0 || !(size > 0)) return toast(t('error.invalid'), 'error');
     const changes = [{ entity: 'prices', entity_id: crypto.randomUUID(),
       fields: { product_id: product.id, store_id: at.id, price: value, package_amount: size, package_unit: f.unit.value, source: 'entered', at: new Date().toISOString() } }];
     if (product.package_amount == null) changes.push({ entity: 'products', entity_id: product.id, fields: { package_amount: size, package_unit: f.unit.value } });
@@ -61,8 +61,15 @@ export function itemSheet(item, product, kept) {
       h('div', { class: 'stepper-row' },
         h('button', { class: 'round small', 'aria-label': t('item.less'), onclick: () => bump(-1) }, icon('minus', 18)),
         h('input', {
-          id: 'amount', type: 'text', inputmode: 'decimal', value: item.amount ?? '', placeholder: '–', 'aria-label': t('field.amount'),
-          onchange: (e) => save({ amount: parseNumber(e.target.value) }),
+          id: 'amount', type: 'text', inputmode: 'decimal', value: plain(item.amount), placeholder: '–', 'aria-label': t('field.amount'),
+          // Emptied or zero, the item has no amount; what is no amount is refused, and the field shows the old one again.
+          onchange: (e) => {
+            const n = parseNumber(e.target.value);
+            if (e.target.value.trim() && (n == null || n < 0)) {
+              e.target.value = plain(item.amount);
+              toast(t('error.invalid'), 'error');
+            } else save({ amount: n || null });
+          },
         }),
         unitSelect({ 'aria-label': t('field.unit'), onchange: (e) => save({ unit: e.target.value }) }, item.unit),
         h('button', { class: 'round small', 'aria-label': t('item.more'), onclick: () => bump(1) }, icon('plus', 18))),
@@ -79,7 +86,7 @@ export function itemSheet(item, product, kept) {
             placeholder: last ? money(last.price, p.currencyOf(at)) : p.currencyOf(at),
           }),
           h('span', {}, t('item.for')),
-          h('input', { name: 'size', type: 'text', inputmode: 'decimal', class: 'size', value: last?.package_amount ?? product.package_amount ?? 1, 'aria-label': t('item.package') }),
+          h('input', { name: 'size', type: 'text', inputmode: 'decimal', class: 'size', value: plain(last?.package_amount ?? product.package_amount ?? 1), 'aria-label': t('item.package') }),
           unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, last?.package_unit || product.package_unit || 'pc', units.filter(Boolean)),
           h('button', { class: 'round small accent', 'aria-label': t('action.save') }, icon('check', 20))),
         h('span', { class: 'sub' }, last
@@ -130,7 +137,7 @@ export function productSheet(id, name = '') {
       const next = {
         name: f.name.value.trim() || product.name,
         category_id: f.category.value,
-        package_amount: parseNumber(f.package.value) ?? null,
+        package_amount: parseNumber(f.package.value) > 0 ? parseNumber(f.package.value) : null,
         package_unit: f.unit.value,
         piece_grams: parseNumber(f.piece.value) > 0 ? parseNumber(f.piece.value) : null,
         staple: f.staple.checked,
@@ -161,10 +168,10 @@ export function productSheet(id, name = '') {
         c.store_id ? `${c.name} (${state.data.stores.find((s) => s.id === c.store_id)?.name})` : c.name)))),
     h('div', { class: 'field' }, h('label', { for: 'package' }, t('item.package')),
       h('span', { class: 'inputs' },
-        h('input', { id: 'package', name: 'package', type: 'text', inputmode: 'decimal', value: product.package_amount ?? '', placeholder: '–' }),
+        h('input', { id: 'package', name: 'package', type: 'text', inputmode: 'decimal', value: plain(product.package_amount), placeholder: '–' }),
         unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit)))),
   h('label', { class: 'field' }, t('item.piece_grams'),
-    h('input', { name: 'piece', type: 'text', inputmode: 'decimal', value: product.piece_grams ?? '', placeholder: '–' })),
+    h('input', { name: 'piece', type: 'text', inputmode: 'decimal', value: plain(product.piece_grams), placeholder: '–' })),
   state.data.stores.length > 0 && stores,
   h('label', { class: 'switch-row' }, t('item.staple'), h('input', { name: 'staple', type: 'checkbox', role: 'switch', checked: product.staple })),
   refund && h('label', { class: 'field' }, t('item.vat'),

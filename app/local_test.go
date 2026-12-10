@@ -80,11 +80,17 @@ func TestLocalUsers(t *testing.T) {
 	}
 
 	// Carla changes her password: the old one stops working.
-	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"not it","password":"carlas second password"}`, carla), http.StatusUnprocessableEntity, "error.login")
+	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"not it","password":"carlas second password"}`, carla), http.StatusUnprocessableEntity, "error.password_wrong")
 	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"carlas first password","password":"short"}`, carla), http.StatusUnprocessableEntity, "error.password_short")
 	expect(t, requestJSON(t, h, "PUT", "/api/me/password", `{"current":"carlas first password","password":"carlas second password"}`, carla), http.StatusNoContent, "")
 	expect(t, request(t, h, "POST", "/login", localLoginForm("Carla", "carlas first password")), http.StatusUnauthorized, de["error.login"])
 	signIn("Carla", "carlas second password")
+	// She changes her name, and signs in by the new one from then on.
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"name":"Anna"}`, carla), http.StatusUnprocessableEntity, "error.duplicate")
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"name":"Carla M"}`, carla), http.StatusNoContent, "")
+	expect(t, request(t, h, "POST", "/login", localLoginForm("Carla", "carlas second password")), http.StatusUnauthorized, de["error.login"])
+	signIn("carla m", "carlas second password")
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"name":"Carla"}`, carla), http.StatusNoContent, "")
 
 	// Anna makes her an admin of the instance, gives her a new password, which signs her out, and takes her access away.
 	update := func(form url.Values) response {

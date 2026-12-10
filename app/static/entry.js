@@ -26,7 +26,10 @@ export function recipeScreen(id) {
     location.replace('#/recipes');
     return h('div');
   }
-  return page(recipe, state.data.plan_entries.find((e) => e.recipe_id === id), '#/recipes', t('recipes.title'), true);
+  const entry = state.data.plan_entries.find((e) => e.recipe_id === id);
+  // Opened from its plan entry's page, the recipe leads back there.
+  const fromPlan = entry && state.from === `#/entry/${entry.id}`;
+  return page(recipe, entry, fromPlan ? state.from : '#/recipes', t(fromPlan ? 'plan.title' : 'recipes.title'), true);
 }
 
 // editingLines is the recipe field being edited as text, as "<recipe id>:<field>".
@@ -130,7 +133,11 @@ function page(recipe, entry, back, backTitle, edit) {
       edit
         ? h('input', {
           class: 'title-field', value: name, required: true, 'aria-label': t('own.name'),
-          onchange: (e) => e.target.value.trim() && save({ name: e.target.value.trim() }),
+          // A recipe keeps a name: emptied, the field shows the one it has.
+          onchange: (e) => {
+            if (e.target.value.trim()) save({ name: e.target.value.trim() });
+            else e.target.value = name;
+          },
         })
         // A link or a note is named in place: a link without a name of its own shows its site.
         : !recipe ? h('input', {
@@ -159,7 +166,13 @@ function page(recipe, entry, back, backTitle, edit) {
         ? h('span', { class: 'inputs' },
           h('input', {
             id: 'minutes', type: 'text', inputmode: 'numeric', class: 'amount', value: recipe.minutes ?? '', placeholder: '–',
-            onchange: (e) => save({ minutes: Math.round(parseNumber(e.target.value)) || null }),
+            onchange: (e) => {
+              const n = Math.round(parseNumber(e.target.value));
+              if (e.target.value.trim() && !(n > 0)) {
+                e.target.value = recipe.minutes ?? '';
+                toast(t('error.invalid'), 'error');
+              } else save({ minutes: n || null });
+            },
           }), h('span', { class: 'suffix' }, t('unit.min')))
         : h('span', { class: 'value' }, t('plan.minutes', { n: recipe.minutes })), edit && 'minutes'),
       fact('users', t('entry.portions'), edit
@@ -339,5 +352,8 @@ export function ingredientsScreen(id, sheet) {
       entry && chosen.length > 0 && h('button', { class: 'button', onclick: () => add(true) }, t('entry.ready')),
       entry && chosen.length === 0
         ? h('button', { class: 'button primary', onclick: () => add(true) }, icon('check', 20), t('ingredients.mark_ready'))
-        : h('button', { class: 'button primary', disabled: chosen.length === 0, onclick: () => add(false) }, tn('ingredients.add', chosen.length))));
+        // Every ingredient is matched, said never to be bought or skipped before the rest goes on the list: none is
+        // left out unseen.
+        : h('button', { class: 'button primary', disabled: chosen.length === 0 || open.length > 0, onclick: () => add(false) },
+          open.length ? tn('ingredients.open_left', open.length) : tn('ingredients.add', chosen.length))));
 }

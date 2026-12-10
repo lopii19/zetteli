@@ -326,6 +326,8 @@ test('recipes not in the plan are suggested, the draw of a day with what speaks 
   const picks = recipePicks(d, 'CHF', '2026-12-01');
   assert.equal(picks.length, 3);
   assert.ok(!picks.some((p) => p.recipe.id === 'r0'));
+  // r7 was cooked the day before.
+  assert.ok(!picks.some((p) => p.recipe.id === 'r7'));
   assert.deepEqual(picks.slice(0, 2).map((p) => p.recipe.id).sort(), ['r5', 'r6']);
   assert.ok(picks.find((p) => p.recipe.id === 'r5').quick);
   assert.deepEqual([picks.find((p) => p.recipe.id === 'r6').days, picks.find((p) => p.recipe.id === 'r6').due], [61, true]);

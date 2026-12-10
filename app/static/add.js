@@ -65,7 +65,9 @@ export function composer(kept) {
 
   // What the fields below say counts before what was typed with the product, "2 Zitronen gelb".
   function add(product, typed) {
-    const fields = { amount: parseNumber(kept.amount) ?? typed.amount, unit: kept.unit || typed.unit, note: kept.note.trim() || typed.note };
+    // An amount that is none, such as one below zero, is left out: the server would refuse the item with it.
+    const amount = parseNumber(kept.amount) > 0 ? parseNumber(kept.amount) : typed.amount;
+    const fields = { amount: amount > 0 ? amount : null, unit: kept.unit || typed.unit, note: kept.note.trim() || typed.note };
     kept.added.add(product.id);
     set('add-amount', 'amount', '');
     set('add-unit', 'unit', '');
@@ -79,8 +81,8 @@ export function composer(kept) {
       li.animate([{ height: 0, minHeight: 0, marginBottom: `-${getComputedStyle(li.parentElement).rowGap}`, opacity: 0, overflow: 'hidden' }, { height: `${li.offsetHeight}px`, overflow: 'hidden' }],
         { duration: motion(260), easing: 'ease-out' });
     }
-    const amount = formatAmount(fields.amount, fields.unit);
-    toast(t('add.added', { name: amount ? `${product.name} (${amount})` : product.name }));
+    const said = formatAmount(fields.amount, fields.unit);
+    toast(t('add.added', { name: said ? `${product.name} (${said})` : product.name }));
   }
 
   function create(category) {
@@ -138,6 +140,9 @@ export function composer(kept) {
             lift();
             clear();
             add(parsed.product, parsed);
+          } else {
+            // A product the household does not have is made by its category, above the field.
+            toast(t('add.choose_category', { name: text }));
           }
         },
       },

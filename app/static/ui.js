@@ -183,6 +183,9 @@ export function perUnit(amount, per) {
   return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}/${t(`unit.${per}`)}`;
 }
 
+// plain is a number as a field shows it: written as the language does, without the grouping parseNumber cannot read.
+export const plain = (n) => (n == null ? '' : new Intl.NumberFormat(locale, { maximumFractionDigits: 3, useGrouping: false }).format(n));
+
 // parseNumber reads a number as typed, with a decimal comma or point, or null for nothing or no number.
 export function parseNumber(s) {
   const n = Number(String(s).trim().replace(',', '.'));
@@ -234,7 +237,8 @@ export function ask({ title, label = t('field.name'), value = '', placeholder = 
         h('h2', {}, title),
         h('label', { class: 'field' }, label, input),
         h('div', { class: 'buttons' },
-          h('button', { value: 'cancel', formnovalidate: true }, t('action.cancel')),
+          // Not a submit button: Enter in the field takes the form's first one, which is the one that saves.
+          h('button', { type: 'button', onclick: () => dialog.close('cancel') }, t('action.cancel')),
           h('button', { value: 'ok', class: 'primary' }, ok))));
     dialog.addEventListener('close', () => {
       resolve({ action: dialog.returnValue || 'cancel', value: input.value.trim() });
@@ -255,7 +259,10 @@ export function toast(text, kind = 'done', action = null, ms = 3500) {
   document.querySelector('.toast')?.remove();
   const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, kind === 'done' && icon('check', 20), h('span', {}, text),
     action && h('button', { class: 'undo', onclick: () => { el.remove(); action.run(); } }, action.label));
-  document.body.append(el);
+  // A sheet that is a dialog lies over everything else on the page, so its toast is drawn in it, and stays when it goes.
+  const sheet = [...document.querySelectorAll('dialog[open]')].at(-1);
+  (sheet ?? document.body).append(el);
+  sheet?.addEventListener('close', () => el.parentNode === sheet && document.body.append(el), { once: true });
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.animate([{}, { opacity: 0, transform: 'translateY(12px)' }], motion(200)).onfinish = () => el.remove(); }, ms);
 }

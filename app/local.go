@@ -426,7 +426,7 @@ func (a *app) changePassword(w http.ResponseWriter, r *http.Request, u *user) {
 		return
 	}
 	if hash == nil || subtle.ConstantTimeCompare(hashPassword(in.Current, salt), hash) != 1 {
-		fail("error.login")
+		fail("error.password_wrong")
 		return
 	}
 	hash, salt, err := newPassword(in.Password)

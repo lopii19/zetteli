@@ -3,8 +3,9 @@
   <div class="brand">
     <img src="/static/icon.svg" alt="" width="64" height="64">
     <h1 class="small">{{if .SignedOut}}{{t .Lang "loggedout.message"}}{{else}}{{t .Lang "login.title"}}{{end}}</h1>
+    {{if .Guest}}<p class="hint">{{t .Lang "loggedout.guest"}}</p>{{end}}
   </div>
-  {{with .Provider}}<div class="card rows"><div class="row-field"><span>{{t $.Lang "login.via"}}</span><span class="value">{{.}}</span></div></div>{{end}}
-  <a class="button primary" href="/login{{if .Provider}}?go{{end}}">{{t .Lang "nav.login"}}</a>
+  {{if not .Guest}}{{with .Provider}}<div class="card rows"><div class="row-field"><span>{{t $.Lang "login.via"}}</span><span class="value">{{.}}</span></div></div>{{end}}{{end}}
+  {{if not .Guest}}<a class="button primary" href="/login{{if .Provider}}?go{{end}}">{{t .Lang "nav.login"}}</a>{{end}}
 </div>
 {{end}}

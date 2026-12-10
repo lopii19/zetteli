@@ -202,6 +202,11 @@ func (a *app) logout(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, a.oidc.endSession, http.StatusSeeOther)
 		return
 	}
+	// A guest has nothing to sign in with: the page says what brings them back.
+	if u != nil && u.Stay != 0 {
+		http.Redirect(w, r, "/logged-out?guest", http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, "/logged-out", http.StatusSeeOther)
 }
 

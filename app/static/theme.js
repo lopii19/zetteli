@@ -9,6 +9,11 @@ const onAccent = (hex) => {
 const apply = () => {
   const theme = localStorage.getItem('theme') || 'system';
   document.documentElement.dataset.theme = theme === 'system' ? (dark.matches ? 'dark' : 'light') : theme;
+  // The browser's bars take the colour of the theme the app shows, which may not be the phone's.
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.removeAttribute('media');
+    meta.content = document.documentElement.dataset.theme === 'light' ? '#f2f2f7' : '#000000';
+  }
   // An accent of the phone's own choosing is a colour, "#rrggbb", not a name: the text on it is black or white,
   // whichever reads better.
   const accent = localStorage.getItem('accent') || 'yellow';

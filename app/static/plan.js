@@ -5,7 +5,7 @@ import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, colourOf, path, render, state, undoable } from './state.js';
 import { newRecipe } from './recipes.js';
 import { sink } from './add.js';
-import { addButton, isOut, swipe, swiped } from './list.js';
+import { addButton, isOut, status, swipe, swiped } from './list.js';
 
 // onList is whether some of what an entry asked for is on the list still.
 export const onList = (entry) => state.data.items.some((i) => (i.plan ?? []).some((l) => l.entry_id === entry.id));
@@ -53,18 +53,32 @@ export function photo(recipe, attrs = {}) {
 // tone is one of six backgrounds for a recipe's picture, always the same for its name, which shows without a photo.
 export const tone = (recipe) => recipe && String([...recipe.name].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 6, 0) + 1);
 
-// planRecipe puts a recipe into the plan as an idea.
+// isPlanned is whether the plan has a recipe: it has each once, as the recipe's page shows the one entry it is planned by.
+export const isPlanned = (recipe) => state.data.plan_entries.some((e) => e.recipe_id === recipe.id);
+
+// planRecipe puts a recipe into the plan as an idea, unless it is there, and says whether it did.
 export function planRecipe(recipe) {
+  if (isPlanned(recipe)) return false;
   change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { recipe_id: recipe.id, state: 'idea', portions: recipe.portions, added_by: state.me?.id } });
+  return true;
 }
 
 // planAgain puts what was cooked into the plan again: its recipe, or its name as a note when the recipe is gone.
 function planAgain(cooked) {
   const recipe = state.data.recipes.find((r) => r.id === cooked.recipe_id);
-  if (recipe) planRecipe(recipe);
-  else change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text: cooked.name, state: 'idea', added_by: state.me?.id } });
+  if (recipe ? !planRecipe(recipe) : inPlan(cooked)) return;
+  if (!recipe) change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { text: cooked.name, state: 'idea', added_by: state.me?.id } });
   toast(t('plan.planned_again', { name: cooked.name }));
 }
+
+// inPlan is whether what was cooked is in the plan: its recipe, or its name as a note when the recipe is gone.
+const inPlan = (cooked) => state.data.plan_entries.some((e) => (cooked.recipe_id && state.data.recipes.some((r) => r.id === cooked.recipe_id)
+  ? e.recipe_id === cooked.recipe_id : !e.recipe_id && e.text === cooked.name));
+
+// again is the button that plans what was cooked again, or a mark that it is planned.
+const again = (cooked, name, label) => (inPlan(cooked)
+  ? h('span', { class: 'done-mark', role: 'img', 'aria-label': t('recipes.planned') }, icon('check', 20))
+  : h('button', { class: 'pill', 'aria-label': label, onclick: () => planAgain({ ...cooked, name }) }, t('plan.plan_short')));
 
 export function cook(entry) {
   const recipe = state.data.recipes.find((r) => r.id === entry.recipe_id);
@@ -103,6 +117,7 @@ export function planScreen(arg, kept) {
         h('button', { 'aria-label': t('plan.prev_week'), onclick: () => toWeek((kept.week ?? 0) - 1) }, icon('back', 20)),
         h('button', { class: 'now', disabled: !kept.week, onclick: () => toWeek(0) }, t('plan.today')),
         h('button', { 'aria-label': t('plan.next_week'), onclick: () => toWeek((kept.week ?? 0) + 1) }, icon('chevron', 20)))),
+    status(true),
     h('ol', { class: 'week', 'aria-label': kept.week ? `${longDay(week[0])} – ${longDay(week[6])}` : t('plan.this_week') }, week.map((d) => h('li', { class: d === today() ? 'today' : d < today() ? 'past' : null, 'aria-current': d === today() ? 'date' : null },
       h('button', { 'aria-label': longDay(d), onclick: () => { kept.day = d; render(); } },
         dayTile(d), busy.has(d) && h('span', { class: 'dot', 'aria-label': t('plan.something_planned') }))))),
@@ -120,7 +135,8 @@ export function planScreen(arg, kept) {
       icon('chevron', 18)),
     h('div', { class: 'bottombar' }, addButton(kept)),
     kept.adding && addSheet(kept),
-    kept.day && daySheet(kept.day, entries, ideas, recipes, closeDay));
+    // A day takes the ideas, and what is planned without a day.
+    kept.day && daySheet(kept.day, entries, [...entries.filter((e) => e.state === 'planned' && !e.date), ...ideas], recipes, closeDay));
 }
 
 // addSheet is the sheet the plan's add button opens over it, as the list's does: it suggests recipes, or shows those
@@ -179,7 +195,7 @@ function addSheet(kept) {
         h('button', { class: 'name', onclick: () => { set(r.name); document.getElementById('query').focus(); render(); } }, r.name),
         h('button', {
           class: kept.added.has(r.id) ? 'added' : '',
-          'aria-label': t(kept.added.has(r.id) ? 'recipes.planned' : 'plan.add_recipe', { name: r.name }), onclick: () => kept.added.has(r.id) || plan(r),
+          'aria-label': t(kept.added.has(r.id) ? 'recipes.planned' : 'plan.add_recipe', { name: r.name }), onclick: () => kept.added.has(r.id) || planned.has(r.id) || plan(r),
         }, icon(kept.added.has(r.id) ? 'check' : 'plus', 18))))),
       h('ul', { class: 'cards suggestions' }, found.map((r) => h('li', { class: 'row card result', 'data-id': r.id },
         h('span', { class: 'thumb small' }, thumb({}, r, 18)),
@@ -244,7 +260,7 @@ function cookedRow(c) {
     h('span', { class: 'thumb' }, thumb({}, recipe, 22)),
     h(recipe ? 'a' : 'span', { class: 'lines', href: recipe && `#/recipe/${recipe.id}` },
       h('span', { class: 'name' }, c.name), h('span', { class: 'sub' }, day(c.date))),
-    h('button', { class: 'pill', 'aria-label': t('plan.plan_again', { name: c.name }), onclick: () => planAgain(c) }, t('plan.plan_short')),
+    again(c, c.name, t('plan.plan_again', { name: c.name })),
     h('button', {
       class: 'remove', 'aria-label': t('plan.remove_cooked', { name: c.name }),
       onfocus: (e) => swiped(e.target.closest('li'), true),
@@ -266,7 +282,7 @@ function byRecipe() {
       h('span', { class: 'thumb' }, thumb({}, recipe, 22)),
       h(recipe ? 'a' : 'span', { class: 'lines', href: recipe && `#/recipe/${recipe.id}` },
         h('span', { class: 'name' }, name), h('span', { class: 'sub' }, t('plan.cooked_count', { n: c.n, last }))),
-      h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name }), onclick: () => planAgain(c) }, t('plan.plan_short')));
+      again(c, name, t('plan.add_recipe', { name })));
   };
   return [
     long.length > 0 && h('section', {}, h('h2', {}, t('plan.long_ago')),
@@ -290,7 +306,8 @@ function weekOf(iso, weeks = 0) {
 // dayTile is a date as the plan shows it on its own: the weekday small above the day of the month.
 export function dayTile(iso) {
   const d = new Date(`${iso.slice(0, 10)}T12:00:00`);
-  return [h('span', { class: 'dow' }, d.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '')), h('span', { class: 'dom' }, d.getDate())];
+  // Portuguese writes its short weekdays out, "segunda": three letters fit the tile in every language.
+  return [h('span', { class: 'dow' }, d.toLocaleDateString(locale, { weekday: 'short' }).replace('.', '').slice(0, 3)), h('span', { class: 'dom' }, d.getDate())];
 }
 
 // cost is what an entry's recipe costs for the portions planned, or null while no ingredient has a price.
@@ -331,7 +348,8 @@ export function tile({ href, cover, name, sub, action, id, cls = '' }) {
 // when is a planned entry's day, or an empty one to choose it: tapping it opens the phone's date picker.
 export function when(entry, name) {
   const date = !!entry.date;
-  return h('label', { class: date ? 'when set' : 'when' },
+  // A day that has passed stands out: the entry waits to be cooked or moved.
+  return h('label', { class: date ? (entry.date < today() ? 'when set late' : 'when set') : 'when' },
     date ? dayTile(entry.date) : icon('calendar', 20),
     h('input', {
       type: 'date', value: entry.date ?? '', 'aria-label': t('plan.date_for', { name }),

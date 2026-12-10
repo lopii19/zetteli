@@ -5,7 +5,7 @@ import { itemSheet } from './item.js';
 import { addToList, doneShopping, groups, isChecked, prices } from './model.js';
 import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
-import { thumb } from './plan.js';
+import { dayTile, thumb } from './plan.js';
 import { importReceipts, lineUnit, receiptChanges, setReceiptLine } from './receipts.js';
 import { productPicker } from './picker.js';
 
@@ -18,6 +18,12 @@ export function listScreen(arg, kept) {
   const sum = pricing.total(visible, view);
   const running = pricing.total(checked, view);
   const shown = visible.find((e) => e.item.id === kept.item);
+  // Another phone took the item off the list while its sheet was open here.
+  if (kept.item && !shown) {
+    kept.item = null;
+    toast(t('item.gone'), 'error');
+  }
+  const trips = state.data.trips ?? [];
 
   return h('div', { class: 'screen list' },
     nav('list', state.household),
@@ -42,6 +48,9 @@ export function listScreen(arg, kept) {
       sum.refund && h('p', { class: 'count' },
         h('span', {}, view.vat_minimum > 0 ? t('list.without_vat_above', { minimum: money(view.vat_minimum, sum.currency) }) : t('list.without_vat')),
         h('span', {}, money(sum.refund.withoutVAT, sum.currency)))),
+    trips.length > 0 && h('a', { class: 'row card', href: '#/trips' },
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, t('trips.title')), h('span', { class: 'sub' }, tn('trips.count', trips.length))),
+      icon('chevron', 18)),
     // While the trip's sheet shows there is no bar: the bar has grown into the sheet.
     h('div', { class: 'bottombar' }, trip ? null : checked.length > 0
       ? h('div', { class: 'trip' },
@@ -70,11 +79,14 @@ function since(at) {
 }
 
 // status says whether the phone is in touch with the server, what it has not sent yet, and for a moment what the last
-// exchange did.
-function status() {
+// exchange did. The list always shows it; the other screens only what is wrong, without a connection or a session.
+export function status(quiet = false) {
+  if (quiet && !state.signedOut && state.online) return null;
   const waiting = state.queue.length;
+  // A guest has nothing to sign in with: their invitation's link lets them in again.
+  const guest = state.me?.guest;
   let parts;
-  if (state.signedOut) parts = [t('status.signed_out')];
+  if (state.signedOut) parts = [t(guest ? 'status.guest_out' : 'status.signed_out')];
   else if (!state.online) parts = [t('status.offline'), state.synced && t('status.last_online', { when: since(state.synced) }), waiting && tn('status.waiting', waiting)];
   else if (waiting) parts = [tn('status.sending', waiting)];
   else if (!state.live) parts = [t('status.connecting')];
@@ -83,7 +95,7 @@ function status() {
   const kind = state.signedOut || !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
   return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
     h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
-    state.signedOut && [' · ', h('a', { href: '/login' }, t('nav.login'))]);
+    state.signedOut && !guest && [' · ', h('a', { href: '/login' }, t('nav.login'))]);
 }
 
 function row({ item, product }, pricing, view, kept) {
@@ -233,6 +245,7 @@ function done(view, taken, pricing) {
     // Without prices a receipt has nothing to bring.
     priced: state.household.prices !== false && view?.prices !== false,
     taken: taken.map((e) => ({ ...e, shown: pricing.shown(e.item, e.product, view) })),
+    total: pricing.total(taken, view),
     ready: changes.filter((c) => c.entity === 'plan_entries').map((c) => {
       const entry = state.data.plan_entries.find((e) => e.id === c.entity_id);
       return { entry, recipe: state.data.recipes.find((r) => r.id === entry.recipe_id) };
@@ -284,6 +297,8 @@ function matched(r) {
 // tripSheet says what the trip was: what was bought, the recipes it made ready, and what has no price yet, which a
 // receipt brings. A receipt added here sends the trip, which the server matches it with, and is confirmed in the
 // sheet; done without one sends the trip too; Keep shopping, or a tap beside the sheet, leaves the list as it was.
+// Once a receipt is read the trip is sent, and only the sheet's own buttons close it: a tap beside it would lose what
+// was said about the receipt.
 function tripSheet() {
   const title = trip.store ? t('trip.title', { store: trip.store }) : t('trip.title_plain');
   // The changes are made once: after a receipt that could not be read, the sheet is still open with nothing left to make.
@@ -305,7 +320,7 @@ function tripSheet() {
     });
   };
   const receipt = trip.receipt && state.data.receipts.find((r) => r.id === trip.receipt);
-  if (receipt) return [h('div', { class: 'backdrop', onclick: leave }), receiptSheet(receipt, title, leave)];
+  if (receipt) return [h('div', { class: 'backdrop' }), receiptSheet(receipt, title, leave)];
 
   const input = h('input', {
     type: 'file', accept: 'application/pdf,.pdf', class: 'hidden-file', id: 'trip-receipt',
@@ -328,6 +343,9 @@ function tripSheet() {
     },
   });
   const open = trip.priced ? trip.taken.filter((e) => !e.shown).map((e) => e.product.name) : [];
+  // The receipt is what the sheet is for while something has no price; else it is done.
+  const finish = (primary) => h('button', { class: primary ? 'button primary' : 'button', onclick: close }, t('trip.finish'));
+  const addReceipt = (primary) => h('label', { class: primary ? 'button primary' : 'button', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'));
   return [
     h('div', { class: 'backdrop', onclick: () => trip.reading || (trip.changes.length ? leave() : close()) }),
     h('div', { class: 'item-sheet trip-sheet', role: 'dialog', 'aria-label': title },
@@ -339,14 +357,13 @@ function tripSheet() {
         trip.ready.map(({ entry, recipe }) => h('div', { class: 'row card' },
           h('span', { class: 'thumb' }, thumb(entry, recipe, 22)),
           h('span', { class: 'lines' }, h('span', { class: 'name' }, recipe?.name ?? entry.text ?? entry.url), h('span', { class: 'sub' }, t('trip.ready')))))),
+      trip.total.total > 0 && h('p', { class: 'sum' }, h('span', {}, t('list.total')), h('span', {}, money(trip.total.total, trip.total.currency))),
       trip.reading
         ? h('div', { class: 'row card reading', role: 'status' }, icon('receipt', 24), h('span', { class: 'name' }, t('trip.reading')))
         : [
           open.length > 0 && h('label', { class: 'row dashed', for: 'trip-receipt' },
             h('span', { class: 'lines' }, h('span', { class: 'name' }, tn('trip.open', open.length)), h('span', { class: 'sub' }, t('trip.open_sub', { names: open.join(', ') })))),
-          h('div', { class: 'buttons' },
-            h('button', { class: trip.priced ? 'button' : 'button primary', onclick: close }, t('trip.finish')),
-            trip.priced && h('label', { class: 'button primary', for: 'trip-receipt' }, icon('receipt', 20), t('trip.receipt'))),
+          h('div', { class: 'buttons' }, open.length > 0 ? [finish(false), addReceipt(true)] : [trip.priced && addReceipt(false), finish(true)]),
         ],
       input),
   ];
@@ -397,8 +414,9 @@ function receiptSheet(r, title, leave) {
   }
 
   const { changes, saved } = receiptChanges(r);
-  // save closes the receipt and puts back on the list what was checked off but not bought, which leaves its trip.
-  const save = () => {
+  // putBack are the changes that put back on the list what was checked off but not bought, which leaves its trip.
+  const putBack = () => {
+    const changes = [];
     const back = mine.filter((m) => !m.line && trip.missing[m.product.id] === 'back');
     const ids = new Set(back.map((m) => m.product.id));
     for (const c of trip.sent ?? []) {
@@ -412,8 +430,17 @@ function receiptSheet(r, title, leave) {
       if (item.plan?.length) again.fields.plan = item.plan;
       changes.push(again);
     }
-    change(...changes);
+    return changes;
+  };
+  // save closes the receipt; later leaves it to be checked on its own page, with what was said so far.
+  const save = () => {
+    change(...changes, ...putBack());
     toast(tn('receipts.saved', saved, { store: store.name }));
+    leave();
+  };
+  const later = () => {
+    const back = putBack();
+    if (back.length) change(...back);
     leave();
   };
   const lineRow = ({ l, i, product }, was) => tripRow({
@@ -429,7 +456,7 @@ function receiptSheet(r, title, leave) {
   const changed = ({ shown, line: { l } }) => shown && lineUnit(l) === 'pc' && l.quantity > 0 && Math.abs(shown.price - l.total / l.quantity) >= 0.005;
   const found = mine.filter((m) => m.line);
   return dialog(
-    h('div', { class: 'sheet-head' }, h('h2', {}, title), h('span', { class: 'read' }, icon('check', 16), t('trip.read'))),
+    h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'link', onclick: later }, t('trip.later'))),
     h('p', { class: 'paid' },
       h('span', {}, t('trip.paid'), h('b', {}, cash(r.total))),
       found.length > 0 && h('span', {}, t('trip.of_list'), h('b', {}, cash(found.reduce((sum, m) => sum + m.line.l.total, 0))))),
@@ -452,4 +479,34 @@ function receiptSheet(r, title, leave) {
       ]),
     h('button', { class: 'button primary', onclick: unclear.length ? () => { trip.check = unclear[0]; render(); } : save },
       unclear.length ? tn('trip.check', unclear.length) : tn('trip.save', saved)));
+}
+
+// tripsScreen is what the household bought, a trip a row, newest first: where, by whom, and what was checked off.
+export function tripsScreen() {
+  const products = new Map(state.data.products.map((p) => [p.id, p.name]));
+  const stores = new Map(state.data.stores.map((x) => [x.id, x.name]));
+  const members = new Map(state.data.members.map((m) => [m.id, m.name]));
+  // The Swedish date is the ISO one, on the phone's clock.
+  const dayOf = (at) => new Date(at).toLocaleDateString('sv');
+  const trips = [...(state.data.trips ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+  return h('div', { class: 'screen trips' },
+    h('div', { class: 'topbar' },
+      h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title')),
+      state.household.prices !== false && h('a', { class: 'pill', href: '#/receipts' }, icon('receipt', 18), t('receipts.title'))),
+    h('header', {}, h('h1', {}, t('trips.title')), h('p', { class: 'hint' }, t('trips.hint'))),
+    trips.length === 0 && h('p', { class: 'hint' }, t('trips.empty')),
+    h('ul', { class: 'cards' }, trips.map((tr) => {
+      const receipt = tr.store_id && state.data.receipts.find((r) => r.store_id === tr.store_id && dayOf(r.at) === dayOf(tr.at));
+      return h('li', { 'data-id': tr.id }, h('details', { class: 'more trip-row' },
+        h('summary', {},
+          h('span', { class: 'when set done' }, dayTile(dayOf(tr.at))),
+          h('span', { class: 'lines' },
+            h('span', { class: 'name' }, stores.get(tr.store_id) ?? t('trips.no_store')),
+            h('span', { class: 'sub' }, [tn('list.bought', tr.items.length), members.get(tr.by), receipt && money(receipt.total, receipt.currency)].filter(Boolean).join(' · '))),
+          icon('down', 16)),
+        h('ul', {}, tr.items.map((i) => h('li', {},
+          h('span', { class: 'grow' }, products.get(i.product_id) ?? t('trips.gone')),
+          h('span', {}, formatAmount(i.amount, i.unit))))),
+        receipt && h('a', { class: 'link', href: `#/receipt/${receipt.id}` }, t('trips.receipt'), icon('chevron', 14))));
+    })));
 }

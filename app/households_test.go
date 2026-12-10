@@ -164,6 +164,12 @@ func TestOwnHouseholds(t *testing.T) {
 	expect(t, in("PUT", "/prices", `{"prices":false}`, ben), http.StatusNoContent, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"prices":false`)
 	expect(t, in("PUT", "/prices", `{"prices":true}`, ben), http.StatusNoContent, "")
+	// Only an admin renames the household and changes its time zone, to one there is.
+	expect(t, in("PUT", "/details", `{"name":"WG Nord","time_zone":"Europe/Lisbon"}`, dora), http.StatusForbidden, "")
+	expect(t, in("PUT", "/details", `{"name":"WG Nord","time_zone":"Mars/Olympus"}`, ben), http.StatusUnprocessableEntity, "error.invalid")
+	expect(t, in("PUT", "/details", `{"name":" WG Nord ","time_zone":"Europe/Lisbon"}`, ben), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"name":"WG Nord","currency":"CHF","time_zone":"Europe/Lisbon"`)
+	expect(t, in("PUT", "/details", `{"name":"WG","time_zone":"Europe/Zurich"}`, ben), http.StatusNoContent, "")
 	expect(t, in("PUT", "/accent", `{"accent":"pink"}`, ben), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
 	// Each member changes the household's colour for themselves, to one of the app's accents or one of their own.
 	expect(t, in("PUT", "/accent", `{"accent":"#0b6e4f"}`, dora), http.StatusNoContent, "")
