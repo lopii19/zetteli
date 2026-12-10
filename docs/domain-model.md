@@ -6,7 +6,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 
 | Entity | What it is |
 | --- | --- |
-| Household | What everything below belongs to: a name, a currency, a time zone, whether it follows prices, an accent colour and members, each of whom can see it in a colour of their own. An instance keeps several, each apart from the others. An admin can archive it, and each member can hide it from their own list. |
+| Household | What everything below belongs to: a name, a currency, a time zone, whether it follows prices, an accent colour and members, each of whom can see it in a colour of their own. An instance keeps several, each apart from the others. An admin can archive or delete it, and each member can hide it from their own list. |
 | User | A login (OIDC subject or local user), or a guest of a stay, who has none, with a language, a hand and the colour the others see them in, a member of zero or more households with a role in each (admin or member). A member leaves a household by themselves; an admin removes anyone. |
 | Stay | A household's invitation to guests, such as for a holiday: a name, a last day and the token of its link. Whoever opens the link becomes a guest by typing a name. The stay and its guests are deleted when an admin ends it or its last day is over. |
 | Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories, a currency, by default the household's, and a switch for whether its prices are followed. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
@@ -15,8 +15,8 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 | Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
 | List item | A product on the list, once at most: amount and unit (g, kg, ml, l, pieces or bunches), a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
 | Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source: entered, recorded with a trip, or from a receipt. |
-| Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used. |
-| Trip | One shopping trip, created by "Done shopping" or the morning cleanup, one for each store its items were checked off in (none for the "All" view): store, date, who, and the items bought with the price shown at the time, which is recorded again as the store's price. |
+| Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used, and the phones get it with its day. |
+| Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought, each with the store's own price at the time and what the item cost by it. That price is recorded again as the store's price. "Done shopping" in a store's view makes one trip to that store of what was checked off there or in "All"; in "All" it takes every checked item, to the store chosen in the trip's sheet or to none, and then without prices. The morning cleanup makes one trip for each store its items were checked off in. |
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
 | Recipe folder | A name the household groups recipes under. A recipe in a folder shows there instead of under its book or site; a refresh from the site leaves the folder alone. |
@@ -40,12 +40,18 @@ The "All" view shows every item, in the household's default category order.
 
 ```text
 comparable price = price, without VAT if the store's refund switch is on,
-                   × today's rate from the store's currency to the household's
+                   × the latest rate from the store's currency to the household's
 unit price       = comparable price / package amount, per kg, l or piece
 price here       = latest price of the product at the current store, in the store's currency
 cheapest         = the store whose latest price has the lowest unit price
-estimated total  = Σ items: price here (or the cheapest when there is none here) × packages
+estimated total  = Σ items left to buy: price here (or the cheapest when there is none here) × packages
+hint             = the cheapest store, when the item costs less there: its comparable price × packages,
+                   in the view's currency
 ```
+
+For a store with a VAT refund the total is also shown without VAT; a price estimated from another store counts there as a shelf price with the store's VAT in it. Below the store's minimum per receipt the line says how much is missing, reckoned from what is left to buy and what is checked off for the trip.
+
+A receipt's price is the latest for its product at its store once it is saved: the prices a trip recorded after the receipt was printed are copies of older ones and are removed. A counted line records the price for one, a weighed line the price for the product's usual package if that is a weight, else for a kilogram, and several lines of one product record one price.
 
 A price without VAT is `price / (1 + rate)`, with the reduced or standard rate of the store, chosen by the product's VAT rate.
 
@@ -61,14 +67,16 @@ idea ──plan──▶ planned ──all its list items bought──▶ ready 
 
 - Adding a planned recipe's ingredients to the list links the new list items to its plan entry.
 - When the last linked item is bought on a trip, the entry turns ready. Adding an entry's ingredients with nothing to buy makes it ready at once, and giving an idea a day of the week plans it.
-- Marking an entry ready by hand, for what was at home or bought elsewhere, takes its unchecked list items off the list, or only its share of an item another entry asked for too.
-- Cooking writes the history entry and removes the plan entry.
+- Marking an entry ready by hand, for what was at home or bought elsewhere, takes its unchecked list items off the list, or only its share of an item another entry asked for too. Removing the entry from the plan does the same.
+- An item taken off the list by hand no longer counts for its entry, and with its last item gone the entry is ready.
+- Changing a planned entry's portions changes its share of the items on the list with them.
+- Cooking writes the history entry and removes the plan entry, with what it still has on the list.
 
 ## Sync
 
 ```text
 operation     = id, household, entity, entity id, changed fields or deletion, phone timestamp, user
-apply         = per field, the later phone timestamp wins, capped at the server's time; a deletion wins over an edit
+apply         = per field, the later phone timestamp wins, capped at the server's time; a deletion wins over an edit, which is refused
 change log    = household, sequence number, entity, entity id, deleted; one row per entity, its last change
 phone shows   = the server's copy as last pulled + its queued operations applied
 phone catches up by asking for all changes with a sequence number above the last one it has

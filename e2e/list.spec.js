@@ -88,6 +88,13 @@ test('a new product gets its category and goes on the list', async ({ page }) =>
   await page.getByRole('searchbox').press('Enter');
   await page.getByRole('button', { name: 'Obst & Gemüse' }).click();
   await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Rüebli');
+  // What begins with a product's name may be a product of its own; the very name, however written, is not.
+  await page.getByRole('searchbox').fill('Rüebli gelb');
+  await expect(page.locator('.quick .name')).toHaveText(['Rüebli']);
+  await expect(page.locator('.new-label')).toHaveText('Neues Produkt «Rüebli gelb»');
+  await page.getByRole('searchbox').fill('ruebli');
+  await expect(page.locator('.new-label')).toHaveCount(0);
+  await page.getByRole('searchbox').fill('');
   await page.getByRole('button', { name: 'Fertig' }).click();
   await expect(page.locator('.group', { hasText: 'Obst & Gemüse' }).locator('.items li', { hasText: 'Rüebli' })).toBeVisible();
 });
@@ -164,7 +171,12 @@ test('done shopping and a removed item are taken back from the toast', async ({ 
   await page.getByRole('button', { name: 'Abhaken: Tea lights' }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
   await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
-  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Weiter einkaufen' }).click();
+  // Under "Alle" the sheet asks where the trip was to, and shows what the store's prices make of it.
+  const trip = page.getByRole('dialog', { name: /^Einkauf/ });
+  await expect(trip.locator('.receipt-line', { hasText: 'Tea lights' }).locator('.total')).toHaveCount(0);
+  await trip.getByRole('button', { name: 'Ikea' }).click();
+  await expect(page.getByRole('dialog', { name: 'Einkauf bei Ikea' }).locator('.receipt-line', { hasText: 'Tea lights' })).toContainText(/3[.,]95/);
+  await trip.getByRole('button', { name: 'Weiter einkaufen' }).click();
   await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
   // A tap beside the sheet takes the trip back too.
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
@@ -233,7 +245,7 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await page.getByRole('link', { name: 'Benutzer hinzufügen' }).click();
   const sheet = page.getByRole('dialog', { name: 'Benutzer hinzufügen' });
   await sheet.getByLabel('Name').fill('Clara');
-  await sheet.getByLabel('Passwort').fill('clara-admin');
+  await sheet.getByLabel('Passwort', { exact: true }).fill('clara-admin');
   await sheet.getByLabel('Instanz-Admin').check();
   await sheet.getByRole('button', { name: 'Hinzufügen' }).click();
   await expect(page.getByRole('link', { name: /Clara/ })).toBeVisible();
@@ -241,7 +253,7 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await page.context().clearCookies();
   await page.goto('/login');
   await page.getByLabel('Name').fill('Clara');
-  await page.getByLabel('Passwort').fill('clara-admin');
+  await page.getByLabel('Passwort', { exact: true }).fill('clara-admin');
   await page.getByRole('button', { name: 'Anmelden' }).click();
   await expect(page.getByText('Du bist noch in keinem Haushalt.')).toBeVisible();
   await page.getByRole('link', { name: 'Instanz' }).click();
@@ -341,6 +353,35 @@ test('a new product is made on the products page, named by the search', async ({
   await sheet.getByRole('button', { name: 'Speichern' }).click();
   await expect(sheet).toBeVisible();
   await sheet.getByLabel('Name').fill('Kichererbsen');
+  // Its category is chosen: none is taken for it.
   await sheet.getByRole('button', { name: 'Speichern' }).click();
-  await expect(page.locator('.rows').getByRole('button', { name: /^Kichererbsen/ })).toBeVisible();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Kategorie', exact: true }).selectOption({ label: 'Vorrat' });
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.rows').getByRole('button', { name: /^Kichererbsen Vorrat/ })).toBeVisible();
+});
+
+test('the view of a store that is gone is that of all stores, and checks off', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('view:1', '00000000-0000-0000-0000-000000000000'));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Alle', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Abhaken: Mozzarella', exact: true }).click();
+  await sent(page);
+  // The server once refused the item for the store it named.
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await page.reload();
+  await expect(item(page, 'Mozzarella')).toHaveClass(/checked/);
+  await page.getByRole('button', { name: 'Nicht mehr abhaken: Mozzarella' }).click();
+});
+
+test('one toast takes back all that was removed while it could be', async ({ page }) => {
+  for (const name of ['Rüebli', 'Lemons']) {
+    await item(page, name).locator('.label').click();
+    await page.getByRole('dialog', { name }).getByRole('button', { name: 'Von der Liste entfernen' }).click();
+    await expect(item(page, name)).toHaveCount(0);
+  }
+  await expect(page.locator('.toast span')).toHaveText('Lemons entfernt');
+  await page.locator('.toast').getByRole('button', { name: 'Alle 2 rückgängig' }).click();
+  await expect(item(page, 'Rüebli')).toBeVisible();
+  await expect(item(page, 'Lemons')).toBeVisible();
 });

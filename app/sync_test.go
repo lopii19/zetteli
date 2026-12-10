@@ -284,6 +284,14 @@ func TestSync(t *testing.T) {
 		t.Errorf("unknown entity and field: %+v", r)
 	}
 
+	// A change to what another phone deleted is refused, so its phone can say so; deleting it again is not.
+	lost := newUUID()
+	doras.send(set("products", lost, 8300, map[string]any{"name": "Kresse", "category_id": fruit, "store_ids": []string{}}))
+	bens.send(del("products", lost, 8400))
+	if r := doras.send(set("products", lost, 8500, map[string]any{"name": "Gartenkresse"}), del("products", lost, 8600)); !slices.Equal(refusals(r), []string{"error.gone"}) {
+		t.Errorf("a change and a deletion of a deleted product: %+v", r)
+	}
+
 	// Deleting a store takes it off its products and the items checked off there.
 	seq = bens.pull(-1).Seq
 	bens.send(del("stores", coop, 9000))
@@ -444,6 +452,10 @@ func TestEvents(t *testing.T) {
 		case e := <-events:
 			if e == "0" {
 				t.Errorf("event %q after a change", e)
+			}
+			// What /api/me says of the household changed: its phones are told to ask.
+			expect(t, requestJSON(t, srv.Config.Handler, "PUT", fmt.Sprintf("/api/households/%d/prices", muster), `{"prices":false}`, anna), http.StatusNoContent, "")
+			for next() != "me" {
 			}
 			return
 		case <-time.After(100 * time.Millisecond):

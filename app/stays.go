@@ -168,7 +168,8 @@ func (a *app) renderJoin(w http.ResponseWriter, r *http.Request, inv *invitation
 }
 
 // join signs in whoever sends a name to a stay's link as a guest of that name until the stay's last day: a new guest,
-// or the one the stay has by that name, who lost their session or took another device. The link is all a guest has,
+// unless the household has someone else of that name, or the one the stay has by that name, who lost their session
+// or took another device. The link is all a guest has,
 // so it is all the stay asks for. A user signed in with a login joins as themselves.
 func (a *app) join(w http.ResponseWriter, r *http.Request) {
 	inv, u, err := a.invited(r)
@@ -193,10 +194,20 @@ func (a *app) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
+	errTaken := errors.New("name taken")
 	err = pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, "SELECT id FROM users WHERE stay_id = $1 AND lower(name) = lower($2) ORDER BY id LIMIT 1", inv.ID, name).Scan(&id)
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
+		}
+		// A new guest by the name of someone the household has could not be told from them.
+		var taken bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM household_members m JOIN users u ON u.id = m.user_id WHERE m.household_id = $1 AND lower(u.name) = lower($2))",
+			inv.HouseholdID, name).Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			return errTaken
 		}
 		err = tx.QueryRow(ctx, `
 			INSERT INTO users (subject, name, stay_id)
@@ -210,6 +221,10 @@ func (a *app) join(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		a.renderJoin(w, r, inv, nil, "join.full")
+		return
+	}
+	if errors.Is(err, errTaken) {
+		a.renderJoin(w, r, inv, nil, "error.duplicate")
 		return
 	}
 	if err == nil {

@@ -20,6 +20,11 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match('/static/app.html').then((r) => r ?? fetch(e.request)));
     return;
   }
+  // Without a connection there is no page to sign in on: the app is shown instead, which says that there is none.
+  if (e.request.mode === 'navigate' && url.pathname === '/login') {
+    e.respondWith(fetch(e.request).catch(() => Response.redirect('/')));
+    return;
+  }
   if (url.pathname.startsWith('/static/')) {
     e.respondWith(caches.match(e.request).then((r) => r ?? fetch(e.request)));
   }

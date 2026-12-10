@@ -1,6 +1,6 @@
 // The picker chooses the product something means: one of the household's, a new one, or, where offered, none.
 
-import { aisles, suggestions } from './model.js';
+import { aisles, normalize, suggestions } from './model.js';
 import { h, t } from './ui.js';
 import { change, render, state } from './state.js';
 
@@ -17,7 +17,7 @@ export function productPicker({ kept, name, onChoose, noneLabel }) {
     h('input', { type: 'search', value: kept.search ?? name, 'aria-label': t('add.search'), oninput: (e) => { kept.search = e.target.value; render(); } }),
     h('div', { class: 'picker-results' },
       list.map((p) => h('button', { class: 'chip', onclick: () => choose(p) }, p.name)),
-      q && !list.some((p) => p.name.toLowerCase() === q.toLowerCase()) && h('details', { class: 'new-product-picker' },
+      q && !list.some((p) => normalize(p.name) === normalize(q)) && h('details', { class: 'new-product-picker' },
         h('summary', { class: 'chip dashed-text' }, t('add.new', { name: q })),
         h('div', { class: 'chips wrap' }, aisles(state.data.categories).map((c) => h('button', {
           class: 'chip',

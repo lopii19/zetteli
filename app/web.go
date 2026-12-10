@@ -110,7 +110,10 @@ func requestLang(r *http.Request, u *user) string {
 
 func (a *app) render(w http.ResponseWriter, r *http.Request, page string, data map[string]any) {
 	u, _ := data["User"].(*user)
-	data["Lang"] = requestLang(r, u)
+	// The sign-in sets the language of whoever it greets.
+	if data["Lang"] == nil {
+		data["Lang"] = requestLang(r, u)
+	}
 	data["Local"] = a.local()
 	var buf bytes.Buffer
 	if err := pages[page].ExecuteTemplate(&buf, "layout", data); err != nil {

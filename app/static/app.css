@@ -28,7 +28,7 @@
   --soft: #3a3a3c;
   --muted: #6c6c70;
   --accent: #ffcc00;
-  --accent-ink: #946f00;
+  --accent-ink: #826200;
   --danger: #d70015;
   --ok: #1f7a35;
   --info: #0071a4;
@@ -40,26 +40,28 @@
 :root[data-accent="orange"] { --accent: #ff9f0a; --accent-ink: #ff9f0a; }
 :root[data-accent="blue"] { --accent: #0a84ff; --accent-ink: #4ea1ff; }
 :root[data-accent="purple"] { --accent: #bf5af2; --accent-ink: #cf82f5; }
-:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #b35c00; }
-:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0069dc; }
-:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #9d41cb; }
-/* A colour of the household's own choosing, which theme.js sets with the text on it.
-   ponytail: the ink is a fixed mix, so a very dark colour reads badly on the dark theme; clamp its lightness if that bites. */
-:root[data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, white); }
-:root[data-theme="light"][data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, black); }
+:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #9f5200; }
+:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0063cf; }
+:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #943dbf; }
+/* A colour of the household's own choosing comes from theme.js, with its ink and the text on it. */
 
 * { box-sizing: border-box; }
 
 /* Hidden stays hidden, also on an element whose class sets its display. */
 [hidden] { display: none !important; }
 
-html { -webkit-text-size-adjust: 100%; }
+/* --u is the unit of every text size: one pixel, and on an iPhone more where its user chose larger text, up to 24
+   for the 17 of the body. Smaller than that the text does not get: a field below 16 makes the iPhone zoom in. */
+html { -webkit-text-size-adjust: 100%; --u: 1px; }
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) {
+  html { font: -apple-system-body; --u: calc(clamp(17px, 1rem, 24px) / 17); }
+}
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 17px/1.35 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif;
+  font: calc(17 * var(--u))/1.35 -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -73,12 +75,12 @@ button:disabled { opacity: 0.25; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 dialog:focus-visible { outline: none; }
 
-h1 { margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; overflow-wrap: anywhere; }
-h1.small { font-size: 28px; }
+h1 { margin: 0; font-size: min(calc(40 * var(--u)), 13vw); font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; overflow-wrap: anywhere; }
+h1.small { font-size: calc(28 * var(--u)); }
 
 h2 {
   margin: 0 0 8px;
-  font-size: 14px;
+  font-size: calc(14 * var(--u));
   font-weight: 600;
   letter-spacing: 1.6px;
   text-transform: uppercase;
@@ -86,8 +88,8 @@ h2 {
 }
 
 .hint, .meta { color: var(--muted); }
-.hint { font-size: 13px; line-height: 1.45; margin: 0; }
-.meta { font-size: 13px; white-space: nowrap; }
+.hint { font-size: calc(13 * var(--u)); line-height: 1.45; margin: 0; }
+.meta { font-size: calc(13 * var(--u)); white-space: nowrap; }
 .grow { flex: 1; min-width: 0; }
 .error { color: var(--danger); margin: 0; }
 .notice { color: var(--ok); margin: 0; }
@@ -120,6 +122,8 @@ h2 {
 /* What scrolls under the menu fades into the page's colour towards the top of the screen. */
 .topbar:has(nav.tabs)::before { content: ""; position: absolute; inset: calc(-1 * var(--top)) -20px -24px; z-index: -1; background: linear-gradient(var(--bg) 30%, color-mix(in srgb, var(--bg) 75%, transparent) 65%, transparent); pointer-events: none; }
 .screen:has(#composer) .topbar { z-index: 2; }
+/* Over that backdrop the menu has no page colour behind it: it would be a bright band on the dimmed page. */
+.screen:has(#composer) .topbar::before { display: none; }
 
 header { display: flex; flex-direction: column; gap: 12px; }
 
@@ -149,7 +153,7 @@ header { display: flex; flex-direction: column; gap: 12px; }
   background: var(--card);
   color: var(--accent-ink);
   font-weight: 600;
-  font-size: 16px;
+  font-size: calc(16 * var(--u));
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -169,13 +173,13 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
 
 .chip {
-  height: 38px;
+  height: 44px;
   padding: 0 16px;
   flex: none;
-  border-radius: 19px;
+  border-radius: 22px;
   border: 0;
   background: var(--card);
-  font-size: 15px;
+  font-size: calc(15 * var(--u));
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -184,7 +188,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .chip.dashed.wide { width: auto; padding: 0 14px 0 10px; gap: 4px; }
 .chip.dashed { width: 38px; padding: 0; justify-content: center; background: none; border: 1.5px dashed var(--strong-line); color: var(--accent-ink); }
 
-.status { margin: -4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.status { margin: -4px 0 0; display: flex; align-items: center; gap: 8px; font-size: calc(13 * var(--u)); color: var(--soft); }
 .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
 .status.live .dot { background: var(--ok); }
 .status.busy .dot { background: var(--accent); }
@@ -194,7 +198,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 /* The list */
 
 .group { display: flex; flex-direction: column; }
-.group h2 { margin: 0 0 6px; font-size: 12px; }
+.group h2 { margin: 0 0 6px; font-size: calc(12 * var(--u)); }
 
 /* An item is a card of its own, a little lower than a row elsewhere. A row pushed to the left shows its Remove
    button, which waits just past its right edge, where the list clips it. */
@@ -212,11 +216,18 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 }
 :is(.items li, li.entry).sliding { transition: none; }
 :is(.items li, li.entry).open { transform: translateX(-96px); }
-:is(.items, li.entry) .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
+:is(.items, li.entry) .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: calc(16 * var(--u)); font-weight: 600; }
+/* The name stays where it was while the row is out, so that what Remove takes is still read; the price makes room. */
+.items li .label { transition: padding 0.2s ease-out; }
+.items li.open .label { padding-left: 96px; }
+.items li.open .price { display: none; }
 .items li.checked { opacity: 0.45; }
+/* Remove is not dimmed with the row it is on. */
+.items li.checked.open { opacity: 1; }
 /* Left-handed, what the thumb taps is on the left: the circle leads the row and Remove comes out from the left. */
 :root[data-hand="left"] .items li { flex-direction: row-reverse; padding: 0 16px 0 0; }
 :root[data-hand="left"] :is(.items li, li.entry).open { transform: translateX(96px); }
+:root[data-hand="left"] .items li.open .label { padding: 0 96px 0 0; }
 :root[data-hand="left"] :is(.items, li.entry) .remove { left: auto; right: calc(100% + 8px); }
 :root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
 :root[data-hand="left"] .fab { margin: 0 auto 0 0; }
@@ -278,9 +289,9 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .label .name { font-weight: 500; }
 
 .price { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.price .amount { font-size: 16px; color: var(--soft); }
-.price .unit { font-size: 12px; color: var(--muted); }
-.price .hint { font-size: 12px; color: oklch(from var(--accent-ink) l c calc(h + 180)); display: flex; align-items: center; gap: 2px; }
+.price .amount { font-size: calc(16 * var(--u)); color: var(--soft); }
+.price .unit { font-size: calc(12 * var(--u)); color: var(--muted); }
+.price .hint { font-size: calc(12 * var(--u)); color: oklch(from var(--accent-ink) l c calc(h + 180)); display: flex; align-items: center; gap: 2px; }
 
 .totals { display: flex; flex-direction: column; gap: 10px; }
 .totals .total { margin: 0; display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -296,15 +307,15 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .row.dashed > svg, .row[aria-current] > svg { color: var(--accent-ink); }
 .row[aria-current] { box-shadow: inset 0 0 0 2px var(--accent); }
 .lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
-.name { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
-.sub { font-size: 13px; color: var(--muted); }
+.name { font-size: calc(17 * var(--u)); font-weight: 600; overflow-wrap: anywhere; }
+.sub { font-size: calc(13 * var(--u)); color: var(--muted); }
 /* A row that ends in buttons leaves them the room at its edge; a name changed in it reads as the names around it. */
 .row:has(> .icon) { padding-right: 4px; }
 .row > .icon { color: var(--muted); }
 .lines > input.name { border: 0; background: none; padding: 0; }
 .glyph { width: 34px; height: 34px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--raised); color: var(--accent-ink); }
-.avatar { width: 48px; height: 48px; border-radius: 24px; flex: none; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
-.avatar.small { width: 40px; height: 40px; font-size: 17px; }
+.avatar { width: 48px; height: 48px; border-radius: 24px; flex: none; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: calc(20 * var(--u)); font-weight: 800; }
+.avatar.small { width: 40px; height: 40px; font-size: calc(17 * var(--u)); }
 /* On the instance's pages a user has no colour, and one who cannot sign in only an outline. */
 .avatar.plain { background: var(--raised); color: var(--text); }
 .avatar.off { background: none; border: 1.5px dashed var(--strong-line); color: var(--soft); }
@@ -313,11 +324,12 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .sub.soft { color: var(--soft); }
 .glyph.off { color: var(--muted); }
 
-.count { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
+.count { margin: 0; font-size: calc(14 * var(--u)); font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
 
 .empty { padding: 48px 0; text-align: center; display: flex; flex-direction: column; gap: 6px; }
-.empty p { margin: 0; font-size: 19px; }
-.empty .hint { font-size: 15px; }
+.empty p { margin: 0; font-size: calc(19 * var(--u)); }
+.empty .hint { font-size: calc(15 * var(--u)); }
+.empty .link { align-self: center; display: inline-flex; align-items: center; text-decoration: none; }
 
 .bottombar {
   position: fixed;
@@ -374,7 +386,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   border: 0;
   background: none;
   color: var(--text);
-  font-size: 17px;
+  font-size: calc(17 * var(--u));
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -408,7 +420,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .rows-moving .items .remove { visibility: hidden; }
 @keyframes sink { to { transform: translateY(100%); } }
 .trip .lines { min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
-.trip .sub { font-size: 13px; font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.trip .sub { font-size: calc(13 * var(--u)); font-weight: 400; color: var(--soft); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 
 .toast {
   position: fixed;
@@ -420,7 +432,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   background: var(--raised);
   border-radius: var(--radius);
   padding: 14px 16px;
-  font-size: 15px;
+  font-size: calc(15 * var(--u));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -431,8 +443,9 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 /* Over a sheet or a keyboard the toast would hide what is being done, or lie under it: it shows below the menu. */
 body:has(.item-sheet) > .toast, dialog > .toast, .keyboard .toast { bottom: auto; top: calc(max(16px, env(safe-area-inset-top)) + var(--vv-top, 0px) + 72px); }
 .toast.done svg { color: var(--ok); flex: none; }
-.toast span { flex: 1; }
-.toast .undo { flex: none; min-height: 32px; margin: -6px 0; padding: 0 0 0 8px; border: 0; background: none; color: var(--accent-ink); font-weight: 700; }
+/* A long name takes three lines of the toast at most. */
+.toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.toast .undo { flex: none; min-height: 44px; margin: -12px 0; padding: 0 0 0 8px; border: 0; background: none; color: var(--accent-ink); font-weight: 700; }
 .toast.error { color: var(--danger); }
 
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
@@ -448,7 +461,7 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, dialog.bottom, .item-sheet, .quick li, .quick svg { animation: none; }
-  .items li, li.entry { transition: none; }
+  .items li, .items li .label, li.entry { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
@@ -471,7 +484,7 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
   border: 0;
   background: none;
   outline: none;
-  font-size: 18px;
+  font-size: calc(18 * var(--u));
   color: var(--text);
 }
 .search input::-webkit-search-cancel-button { filter: grayscale(1); }
@@ -483,8 +496,10 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
 .card { background: var(--card); border-radius: var(--radius); margin: 0; padding: 0; list-style: none; }
 .rows > * + * { border-top: 1px solid var(--line); }
 
-.row-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 16px; min-height: 52px; }
+.row-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; padding: 6px 8px 6px 16px; min-height: 52px; }
 .row-field label { flex: none; }
+/* A label gives way down to its longest word; what stands beside it then goes below, as with larger text. */
+.row-field > span.grow { flex: 1 1 auto; min-width: min-content; }
 .row-field input, .row-field select {
   min-width: 0;
   height: 40px;
@@ -492,19 +507,19 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
   border-radius: 10px;
   background: var(--raised);
   padding: 0 12px;
-  font-size: 16px;
+  font-size: calc(16 * var(--u));
   text-align: right;
 }
 .row-field > input { flex: 1; max-width: 60%; }
 .row-field a, .row-field > button.grow { color: var(--text); text-decoration: none; padding: 10px 0; }
-.row-field > button.grow { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.row-field > button.grow { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
 .row-field svg { color: var(--muted); }
 .row-field .danger svg { color: inherit; }
 .inputs { display: flex; gap: 8px; align-items: center; }
 .inputs .amount { width: 5.5em; }
 
-.link { background: none; border: 0; padding: 0; color: var(--accent-ink); font-size: 15px; text-align: left; min-height: 44px; }
-.row-field .link { min-height: 0; padding: 10px 0; font-size: 17px; }
+.link { background: none; border: 0; padding: 0; color: var(--accent-ink); font-size: calc(15 * var(--u)); text-align: left; min-height: 44px; }
+.row-field .link { min-height: 0; padding: 10px 0; font-size: calc(17 * var(--u)); }
 
 .primary { background: var(--accent); color: var(--on-accent); }
 .danger { color: var(--danger); }
@@ -515,6 +530,7 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .stack-l { gap: 14px; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 6px; }
 .section-head h2 { margin: 0; }
+.section-head .hint { flex: none; }
 .buttons { display: flex; gap: 8px; align-items: center; }
 
 .order li {
@@ -532,16 +548,19 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .order .handle { color: var(--muted); display: flex; padding: 13px 4px 13px 16px; margin-left: -12px; border: 0; background: none; touch-action: none; cursor: grab; }
 .order .name { flex: 1; min-width: 0; font-weight: 400; }
 /* A name changed in its row, as a recipe's facts are; the row below the last adds one. */
-.order input.name, .row-field > input.name { height: 40px; max-width: none; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 16px; text-align: left; }
+.order input.name, .row-field > input.name { height: 40px; max-width: none; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: calc(16 * var(--u)); text-align: left; }
 /* Its text lines up with the names around it that cannot be changed. */
 .order input.name { margin-left: -8px; padding-left: 8px; }
 /* Laid out as a row of .order, the plus in place of the handle and the field as a name being changed. */
 .add-row { display: flex; align-items: center; gap: 8px; min-height: 48px; margin: 0; padding: 2px 4px 2px 12px; }
 .add-row button { display: flex; padding: 12px 4px; border: 0; background: none; color: var(--accent-ink); }
-.add-row input { flex: 1; min-width: 0; height: 40px; border: 0; border-radius: 10px; background: var(--raised); margin-left: -8px; padding: 0 12px 0 8px; font-size: 16px; color: var(--text); }
+.add-row input { flex: 1; min-width: 0; height: 40px; border: 0; border-radius: 10px; background: var(--raised); margin-left: -8px; padding: 0 12px 0 8px; font-size: calc(16 * var(--u)); color: var(--text); }
 .order + .add-row { border-top: 1px solid var(--line); }
 .meta.count { min-width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
 .order .icon { width: 38px; }
+/* Narrow so that the name has room; a finger has the gaps beside them too. */
+.order :is(.icon, .handle) { position: relative; }
+.order :is(.icon, .handle)::after { content: ""; position: absolute; inset: 0 -3px; }
 .order li.dragging { background: var(--raised); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); position: relative; z-index: 1; border-radius: 10px; }
 /* The stores, dragged into the order of the list's views: each row leads to its store. */
 .order.stores li { padding: 0; }
@@ -573,12 +592,12 @@ section { display: flex; flex-direction: column; gap: 10px; }
 }
 dialog.sheet::backdrop { background: rgb(0 0 0 / 0.55); }
 dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
-.sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 19px; color: var(--text); }
-.sheet input { height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 14px; font-size: 17px; }
+.sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: calc(19 * var(--u)); color: var(--text); }
+.sheet input { height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 14px; font-size: calc(17 * var(--u)); }
 /* A sheet's buttons: what backs out of it in grey on the left, a third wide, and what the sheet is for on the right,
    two thirds wide and in the accent, or in red when it takes something away. Left-handed, they change sides. What
    deletes or signs out is a round red button at the top of its sheet or screen. */
-.sheet .buttons button, .sheet .buttons a { flex: 1 1 0; min-width: 0; height: 50px; border: 0; border-radius: 25px; padding: 0 16px; font-size: 16px; font-weight: 600; background: var(--raised); }
+.sheet .buttons button, .sheet .buttons a { flex: 1 1 0; min-width: 0; height: 50px; border: 0; border-radius: 25px; padding: 0 16px; font-size: calc(16 * var(--u)); font-weight: 600; background: var(--raised); }
 .sheet .buttons > :last-child { flex-grow: 2; }
 .sheet .buttons .primary { background: var(--accent); }
 .sheet .buttons .danger:last-child { background: var(--danger); color: var(--bg); }
@@ -591,9 +610,9 @@ dialog.sheet form { display: flex; flex-direction: column; gap: 16px; }
 .stay .row > .icon:last-child { margin: 0 -14px; }
 .door .guests { display: flex; flex-wrap: wrap; gap: 8px; }
 .door .guests .pill { padding: 0 18px 0 6px; gap: 10px; color: var(--text); font-weight: 500; }
-.door .guests .avatar { width: 32px; height: 32px; font-size: 14px; }
+.door .guests .avatar { width: 32px; height: 32px; font-size: calc(14 * var(--u)); }
 .door .again { display: flex; flex-direction: column; gap: 10px; }
-.sheet .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.sheet .field { display: flex; flex-direction: column; gap: 6px; font-size: calc(13 * var(--u)); color: var(--muted); }
 .sheet .field .swatches { justify-content: space-between; padding: 4px; }
 .sheet .field .swatch { width: 44px; height: 44px; }
 .sheet .field input { color: var(--text); }
@@ -613,11 +632,11 @@ dialog.bottom { margin: auto auto var(--kb, 0px); max-height: calc(100% - var(--
 .new-recipe .buttons button:disabled { opacity: 0.4; }
 .preview { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: var(--radius); background: var(--raised); }
 .preview .cover { width: 72px; height: 72px; flex: none; border-radius: 12px; overflow: hidden; background: var(--strong-line); }
-.preview .found { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ok); }
-.preview .name { font-size: 15px; line-height: 1.25; }
+.preview .found { display: inline-flex; align-items: center; gap: 4px; font-size: calc(12 * var(--u)); font-weight: 600; color: var(--ok); }
+.preview .name { font-size: calc(15 * var(--u)); line-height: 1.25; }
 .preview + .hint { margin-top: 8px; }
 /* A field or a choice is 16 px at least: an iPhone zooms the page into a smaller one. */
-.preview input.name { width: 100%; height: 36px; padding: 0 10px; background: var(--card); font-size: 16px; }
+.preview input.name { width: 100%; height: 36px; padding: 0 10px; background: var(--card); font-size: calc(16 * var(--u)); }
 
 /* Server-rendered pages: sign-in, password and the instance */
 
@@ -626,27 +645,34 @@ dialog.bottom { margin: auto auto var(--kb, 0px); max-height: calc(100% - var(--
 .brand { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
 .brand img { border-radius: 14px; }
 .fields { display: flex; flex-direction: column; gap: var(--gap); }
-.fields .button, .door > .button { height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; box-shadow: none; }
+.fields .button, .door > .button { height: 50px; border-radius: 25px; font-size: calc(16 * var(--u)); font-weight: 600; box-shadow: none; }
 .door .value { font-weight: 600; padding-right: 8px; }
 /* Whoever signed in on this browser last is greeted with their circle, asked only for their password, and can be
    someone else instead. */
-.avatar.big { width: 88px; height: 88px; border-radius: 44px; font-size: 38px; }
-.door .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
-.door .field input { width: 100%; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 14px; font-size: 17px; color: var(--text); }
-.door .other { align-self: center; padding: 12px; font-size: 15px; color: var(--soft); text-decoration: none; }
+.avatar.big { width: 88px; height: 88px; border-radius: 44px; font-size: calc(38 * var(--u)); }
+.door .field { display: flex; flex-direction: column; gap: 6px; font-size: calc(13 * var(--u)); color: var(--muted); }
+.door .field input { width: 100%; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 14px; font-size: calc(17 * var(--u)); color: var(--text); }
+.door .other { align-self: center; padding: 12px; font-size: calc(15 * var(--u)); color: var(--soft); text-decoration: none; }
 .door .other span { color: var(--accent-ink); font-weight: 600; }
 /* A password field with the button that shows it as typed. */
 .reveal { position: relative; display: block; }
 .reveal input { width: 100%; padding-right: 48px; }
-.reveal .icon { position: absolute; right: 2px; top: 2px; color: var(--muted); }
+.reveal .icon { position: absolute; right: 2px; top: calc(50% - 22px); color: var(--muted); }
 .reveal .icon[aria-pressed="true"] { color: var(--accent-ink); }
+/* In a row, as on the sign-in's own form, the field with its button takes the field's place; a field there is as high
+   as a finger needs. */
+.door .row-field input { height: 44px; }
+.row-field .reveal { flex: 1; max-width: 60%; }
 .sheet .length { display: flex; align-items: center; gap: 6px; }
 .sheet .length.ok { color: var(--ok); }
 .sheet .length.error { color: var(--danger); }
 
 /* A product's sheet: its fields as a sheet's, its prices under one row. */
-.product-sheet .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
-.sheet .field select { min-width: 0; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 17px; color: var(--text); }
+.sheet.product-sheet .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+/* Save stays in reach while a sheet higher than the screen scrolls under it: the buttons lie over the sheet's lower
+   edge and its padding there, which what sticks is otherwise kept out of. */
+.product-sheet .buttons { --below: max(20px, env(safe-area-inset-bottom)); position: sticky; bottom: calc(-1 * var(--below)); margin: -8px -20px calc(-1 * var(--below)); padding: 8px 20px var(--below); background: var(--card); }
+.sheet .field select { min-width: 0; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: calc(17 * var(--u)); color: var(--text); }
 .product-sheet .inputs input { flex: 1; min-width: 0; width: 0; }
 .product-sheet .chip:not([aria-pressed="true"]) { background: var(--raised); }
 .product-sheet .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; }
@@ -657,20 +683,20 @@ dialog.bottom { margin: auto auto var(--kb, 0px); max-height: calc(100% - var(--
 .product-sheet li .icon { margin-right: -12px; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
-th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; }
+th { text-align: left; font-size: calc(13 * var(--u)); color: var(--muted); font-weight: 600; }
 th, td { padding: 6px 8px 6px 0; }
 td input { width: 100%; }
 td.actions { display: flex; gap: 8px; }
 
 /* A product: its name, the amount and note of its item, prices as tiles, and the details closed */
 
-.chip-select { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); color: var(--soft); font-size: 14px; font-weight: 600; }
-.chip-select select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; padding: 0; }
+.chip-select { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); color: var(--soft); font-size: calc(14 * var(--u)); font-weight: 600; }
+.chip-select select { appearance: none; -webkit-appearance: none; border: 0; background: none; color: inherit; font: inherit; font-size: calc(16 * var(--u)); padding: 0; }
 .stepper-row { display: flex; align-items: center; gap: 8px; }
 .stepper-row .round { background: var(--raised); flex: none; }
-.stepper-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: 20px; font-weight: 700; text-align: center; }
-.stepper-row select { height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 16px; }
-.note-field { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 17px; }
+.stepper-row input { flex: 1; min-width: 0; height: 44px; border: 0; background: none; font-size: calc(20 * var(--u)); font-weight: 700; text-align: center; }
+.stepper-row select { height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: calc(16 * var(--u)); }
+.note-field { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: calc(17 * var(--u)); }
 
 /* The sheet of an item rises over the list: its amount, its note and today's price. */
 .backdrop { position: fixed; inset: 0; z-index: 1; background: rgb(0 0 0 / 0.55); animation: fade 0.2s ease-out; }
@@ -691,41 +717,49 @@ td.actions { display: flex; gap: 8px; }
 .keyboard .item-sheet { padding-bottom: 12px; }
 /* The sheet's colour runs on behind the bars an iPhone floats over its keyboard, so that no band of the page shows. */
 .item-sheet:not(.day-sheet)::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--kb, 0px); background: inherit; }
-.item-sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 26px; font-weight: 800; color: var(--text); }
+/* An item's sheet higher than the room above the keyboard, as on a small or a turned iPhone, scrolls under its head,
+   which has the button that closes it. The band stands on the window's edge there: below the sheet it would scroll too. */
+.item-sheet:not(.composer, .trip-sheet, .day-sheet) { max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 24px); overflow-y: auto; }
+.item-sheet:not(.composer, .trip-sheet, .day-sheet) > * { flex-shrink: 0; }
+.item-sheet:not(.composer, .trip-sheet, .day-sheet) > .sheet-head { position: sticky; top: -18px; z-index: 1; margin: -18px -20px 0; padding: 18px 20px 6px; background: inherit; }
+.item-sheet:not(.composer, .trip-sheet, .day-sheet)::after { position: fixed; top: auto; bottom: 0; }
+.item-sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: calc(26 * var(--u)); font-weight: 800; color: var(--text); }
 .item-sheet .pill { background: none; padding: 0 4px; }
 .item-sheet .stepper-row, .price-box { background: var(--raised); border-radius: var(--radius); padding: 6px 8px; }
 .item-sheet .stepper-row .round, .item-sheet .stepper-row select { background: var(--strong-line); }
 .price-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
 /* The sheet greys the button that saves a price, so its check takes the accent. */
 .price-box .round.accent { color: var(--accent-ink); }
-.price-box .label { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
-.price-box select { height: 36px; border: 0; border-radius: 10px; background: var(--strong-line); padding: 0 8px; font-size: 16px; }
+.price-box .label { font-size: calc(12 * var(--u)); font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.price-box select { height: 36px; border: 0; border-radius: 10px; background: var(--strong-line); padding: 0 8px; font-size: calc(16 * var(--u)); }
 .price-box .label select { text-transform: none; letter-spacing: 0; color: var(--text); }
-.price-line { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--soft); }
-.price-line input { flex: 1; min-width: 0; height: 44px; border: 1.5px solid var(--accent); border-radius: 10px; background: none; padding: 0 10px; font-size: 20px; font-weight: 700; text-align: right; }
-.price-line .size { flex: none; width: 3.2em; border-color: transparent; background: var(--strong-line); font-size: 16px; font-weight: 400; text-align: center; }
+.price-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: calc(15 * var(--u)); color: var(--soft); }
+.price-line input { flex: 1; min-width: 3.6em; height: 44px; border: 1.5px solid var(--accent); border-radius: 10px; background: none; padding: 0 10px; font-size: calc(20 * var(--u)); font-weight: 700; text-align: right; }
+.price-line .size { flex: none; width: 3.2em; border-color: transparent; background: var(--strong-line); font-size: calc(16 * var(--u)); font-weight: 400; text-align: center; }
 .price-line select { height: 44px; }
+.price-line .round { margin-left: auto; }
 /* The last price is a hint in the field, not a value in it. */
 .price-line input::placeholder { font-weight: 400; color: var(--muted); }
 @media (max-width: 359px) {
   .price-line { gap: 6px; }
   .price-line > span { display: none; }
   .price-line input { padding: 0 6px; }
-  .price-line input::placeholder { font-size: 15px; }
+  .price-line input::placeholder { font-size: calc(15 * var(--u)); }
   .price-line .size { width: 2.8em; }
 }
 .sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .sheet-foot .link { text-decoration: none; display: inline-flex; align-items: center; }
 details.more { border-radius: var(--radius); background: var(--card); }
-details.more summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 16px; font-weight: 600; cursor: pointer; list-style: none; }
+details.more summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: calc(16 * var(--u)); font-weight: 600; cursor: pointer; list-style: none; }
 details.more summary::-webkit-details-marker { display: none; }
-details.more .meta { font-size: 14px; font-weight: 400; }
+details.more .meta { font-size: calc(14 * var(--u)); font-weight: 400; }
 details.more .rows > * { border-top: 1px solid var(--line); }
-details.more ul { list-style: none; margin: 0; padding: 0 16px 8px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+details.more ul { list-style: none; margin: 0; padding: 0 16px 8px; font-size: calc(14 * var(--u)); color: var(--soft); font-variant-numeric: tabular-nums; }
 details.more li { display: flex; align-items: center; gap: 8px; min-height: 44px; border-top: 1px solid var(--line); }
 /* A trip of the history: its day, where and how much, and under it what was bought. */
 .trip-row summary { padding: 10px 16px 10px 10px; }
 .trip-row > .link { padding: 0 16px 8px; }
+.trip-row li .amount { min-width: 5em; text-align: right; }
 
 /* A switch, as iOS draws one */
 
@@ -752,8 +786,8 @@ nav.tabs a:nth-child(3) svg { view-transition-name: tab-3; }
 
 .when { position: relative; width: 44px; height: 52px; flex: none; border-radius: 12px; border: 1.5px dashed var(--strong-line); color: var(--muted); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .when.set { border: 0; background: var(--raised); color: var(--text); }
-.when .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--accent-ink); }
-.when .dom { font-size: 20px; font-weight: 800; line-height: 1.1; }
+.when .dow { font-size: calc(11 * var(--u)); font-weight: 700; text-transform: uppercase; color: var(--accent-ink); }
+.when .dom { font-size: calc(20 * var(--u)); font-weight: 800; line-height: 1.1; }
 .when.late .dow { color: var(--danger); }
 .when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 .thumb { width: 52px; height: 52px; flex: none; border-radius: 10px; overflow: hidden; }
@@ -764,7 +798,7 @@ a.thumb { position: relative; }
 /* Who added an idea stands out over its picture's corner, so the picture is cut to its shape one element further in. */
 .thumb:has(.by) { position: relative; overflow: visible; }
 .thumb:has(.by) .cover { border-radius: inherit; overflow: hidden; }
-.by { position: absolute; left: -6px; top: -6px; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+.by { position: absolute; left: -6px; top: -6px; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); display: grid; place-items: center; font-size: calc(12 * var(--u)); font-weight: 800; }
 /* A member's colour, behind the first letter of their name: the one they chose, or one of four by their place among the
    household's members. The letter is white on a dark colour of their own. */
 [data-who="0"] { --swatch: #64d2ff; }
@@ -773,6 +807,8 @@ a.thumb { position: relative; }
 [data-who="3"] { --swatch: #30d158; }
 .by, .avatar.who { background: var(--swatch); color: #000; }
 :is(.by, .avatar.who):is([style], [data-colour]) { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
+/* A circle in a colour of one's own keeps a rim, so that one as dark or as light as the page behind it still shows. */
+.avatar.who:is([style], [data-colour]) { box-shadow: inset 0 0 0 1px var(--strong-line); }
 /* A picture's place: the photo over an icon of what it is, which shows when there is no photo. The place keeps its
    shape and the photo is cut to it: without the fixed row, a portrait photo makes it as tall as itself. */
 .cover { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; place-items: center; background: var(--raised); color: var(--muted); }
@@ -792,9 +828,11 @@ a.thumb { position: relative; }
 .cover[data-tone="4"] { --th: 0; --tl: 0.64; }
 .cover[data-tone="5"] { --th: 10; --tl: 0.58; }
 .cover[data-tone="6"] { --th: 20; --tl: 0.68; }
-.week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.week li { position: relative; height: 64px; border-radius: 14px; border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
-.week li.today { border-color: var(--accent); }
+/* The gap leaves each day 44px on the narrowest phone. */
+.week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+/* Today's ring is drawn inside the tile, so that the button on it is as wide as the tile. */
+.week li { position: relative; height: 64px; border-radius: 14px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.week li.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .week li.past { opacity: 0.45; }
 .week button { width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 /* A week's day lists every idea: the sheet scrolls rather than grow past the top of the screen. */
@@ -802,15 +840,15 @@ a.thumb { position: relative; }
 .item-sheet .result { padding: 8px 8px 8px 10px; }
 .thumb.small { width: 40px; height: 40px; }
 .item-sheet.composer .result { background: var(--raised); }
-.day-sheet .pill { min-height: 36px; padding: 0 14px; font-size: 15px; }
+.day-sheet .pill { padding: 0 14px; font-size: calc(15 * var(--u)); }
 .day-sheet .sheet-head .pill { background: none; padding: 0 4px; }
-.week .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+.week .dow { font-size: calc(11 * var(--u)); font-weight: 700; text-transform: uppercase; color: var(--muted); }
 .week .today .dow { color: var(--accent-ink); }
-.week .dom { font-size: 18px; font-weight: 700; }
+.week .dom { font-size: calc(18 * var(--u)); font-weight: 700; }
 /* The week's arrows stand beside the title, with the way back to this week between them. */
 .pager { flex: none; display: flex; align-items: center; height: 44px; border-radius: 22px; background: var(--card); }
 .pager button { min-width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
-.pager .now { padding: 0 6px; font-size: 15px; font-weight: 600; color: var(--accent-ink); }
+.pager .now { padding: 0 6px; font-size: calc(15 * var(--u)); font-weight: 600; color: var(--accent-ink); }
 .pager .now:disabled { color: var(--muted); opacity: 1; }
 .week .dot { position: absolute; bottom: 6px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
 .screen.plan { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
@@ -818,28 +856,29 @@ a.thumb { position: relative; }
 :is(.plan, .history) .cards { overflow-x: clip; }
 li.entry { position: relative; touch-action: pan-y; transition: transform 0.2s ease-out; }
 li.entry a { -webkit-user-drag: none; }
-.composer h2 { margin: 4px 0 -2px; font-size: 12px; }
+.composer h2 { margin: 4px 0 -2px; font-size: calc(12 * var(--u)); }
 .item-sheet.composer h2 { margin: 0; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .item-sheet.composer .chip { background: var(--raised); }
 /* The sheet rises as an iPhone's keyboard does, in about its time and pace. */
 .item-sheet.composer { padding-top: 12px; gap: 10px; animation: slide-up 0.42s cubic-bezier(0.38, 0.7, 0.125, 1); }
 .composer .sheet-head { gap: 12px; }
-.composer .sheet-head .link { margin-left: auto; text-decoration: none; }
-/* What is usually bought, as small buttons in two rows at most: the name takes it into the field, the plus adds it. */
-.quick { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 88px; overflow: hidden; }
-.quick li { display: flex; height: 40px; border-radius: 10px; background: var(--raised); overflow: hidden; }
+.composer .sheet-head .link { margin-left: auto; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+/* What is usually bought, as small buttons, two rows of them in sight and the rest scrolled to: the name, on one line,
+   takes it into the field, the plus adds it. */
+.quick { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 96px; overflow-y: auto; flex: none; }
+.quick li { display: flex; max-width: 100%; height: 44px; border-radius: 10px; background: var(--raised); overflow: hidden; }
 .quick button { border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; }
-.quick .name { gap: 6px; padding: 0 10px 0 12px; font-size: 15px; }
-.quick .name + button { width: 40px; border-left: 1px solid var(--card); color: var(--accent-ink); }
+.quick .name { display: block; min-width: 0; padding: 0 10px 0 12px; font-size: calc(15 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick .name + button { width: 44px; flex: none; border-left: 1px solid var(--card); color: var(--accent-ink); }
 .quick .name + .added { color: var(--ok); }
 /* What was just added shows it: the check pops up and its button lights up. */
 .quick .added svg { animation: pop 0.3s ease-out; }
 .quick li:has(.added) { animation: lit 0.4s; }
 /* What was typed leaves the field upward as it is added: add.js puts it over the field and moves it. */
-.lift { position: fixed; z-index: 3; padding: 0 14px; font-size: 16px; pointer-events: none; }
-.quick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.lift { position: fixed; z-index: 3; max-width: calc(100% - 80px); padding: 0 14px; font-size: calc(16 * var(--u)); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: middle; border-radius: 50%; background: var(--accent); }
 #add-form { display: flex; flex-direction: column; gap: 10px; }
-#add-form :is(input, select) { min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--raised); padding: 0 14px; font-size: 16px; }
+#add-form :is(input, select) { min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--raised); padding: 0 14px; font-size: calc(16 * var(--u)); }
 #add-form .field { display: flex; align-items: center; border-radius: var(--radius); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
 #add-form .field input { flex: 1; background: none; outline: none; -webkit-appearance: none; appearance: none; }
 #add-form .field button { width: 44px; height: 48px; flex: none; border: 0; background: none; color: var(--accent-ink); display: grid; place-items: center; }
@@ -847,13 +886,13 @@ li.entry a { -webkit-user-drag: none; }
 #add-form .details { display: flex; gap: 8px; }
 #add-form .amount { width: 4.5em; flex: none; text-align: center; font-weight: 700; }
 #add-form #add-note { flex: 1; }
-.new-label { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--soft); }
+.new-label { margin: 0; display: flex; align-items: center; gap: 6px; font-size: calc(14 * var(--u)); color: var(--soft); }
 .new-label svg { color: var(--accent-ink); flex: none; }
 .composer .chips { flex: none; }
 .composer .pill { align-self: center; background: none; padding: 0 6px; }
 .composer > :empty { display: none; }
 .composer .suggestions { max-height: 40vh; overflow-y: auto; }
-.progress { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.progress { display: flex; align-items: center; gap: 8px; font-size: calc(13 * var(--u)); color: var(--soft); }
 progress { appearance: none; -webkit-appearance: none; width: 80px; height: 4px; border: 0; border-radius: 2px; background: var(--strong-line); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--strong-line); }
 progress::-webkit-progress-value { background: var(--accent); }
@@ -866,26 +905,28 @@ progress::-moz-progress-bar { background: var(--accent); }
 .tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tile { background: var(--card); border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
 .tiles.four .tile { align-items: center; padding: 10px 6px; }
-.tile .label { font-size: 12px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
-.tile .value { font-size: 17px; font-weight: 700; }
+.tile .label { font-size: calc(12 * var(--u)); font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.tile .value { font-size: calc(17 * var(--u)); font-weight: 700; }
 .tile input.value { width: 100%; min-width: 0; height: 32px; border: 0; border-radius: 8px; background: var(--raised); text-align: center; }
-.tile .sub { font-size: 12px; }
+.tile .sub { font-size: calc(12 * var(--u)); }
 .tiles + .hint { margin-top: -12px; }
 /* When a row is tight its tags go onto a second line before its name breaks: their large shrink keeps even a
    fraction of a pixel from the name until they are as narrow as they get, which would hyphenate a word that fits. */
 .ingredients .grow { flex: 1 1 auto; overflow-wrap: anywhere; hyphens: auto; }
 .ingredients .tags { flex: 0 1000 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 12px; }
-.ingredients .amount { width: 64px; flex: none; font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.tag { font-size: 12px; font-weight: 600; border-radius: 6px; padding: 3px 7px; background: var(--raised); color: var(--soft); white-space: nowrap; }
+.ingredients .amount { width: 64px; flex: none; font-size: calc(15 * var(--u)); color: var(--soft); font-variant-numeric: tabular-nums; }
+.tag { font-size: calc(12 * var(--u)); font-weight: 600; border-radius: 6px; padding: 3px 7px; background: var(--raised); color: var(--soft); white-space: nowrap; }
 .tag.never { background: none; color: var(--muted); }
 .tag.bought, .tag.on_list { background: color-mix(in srgb, var(--ok) 22%, var(--card)); color: var(--ok); }
 .bottombar.wide { gap: 10px; justify-content: stretch; }
 /* A page's buttons are laid out as a sheet's: grey on the left, a third wide, and what the page is for on the right. */
-.bottombar.wide .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; }
+.bottombar.wide .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: calc(16 * var(--u)); font-weight: 600; }
 .bottombar.wide .primary { flex-grow: 2; }
+/* On a recipe's or an entry's page a button takes the width its label needs before the label breaks: "Als bereit markieren". */
+.screen.entry .bottombar.wide .button { flex-basis: auto; }
 .bottombar .button { padding: 0 12px; line-height: 1.15; text-align: center; }
 .link.danger { color: var(--danger); align-self: center; }
-.button { height: 56px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--raised); font-size: 17px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
+.button { height: 56px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--raised); font-size: calc(17 * var(--u)); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
 .button.primary { background: var(--accent); color: var(--on-accent); }
 .button:disabled { opacity: 0.4; }
 .screen.entry, .screen.ingredients-sheet { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
@@ -895,27 +936,31 @@ progress::-moz-progress-bar { background: var(--accent); }
 .stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 8px 8px 8px 16px; }
 .stepper .inputs { min-width: 0; }
 .stepper .value { min-width: min(8em, 20vw); text-align: center; font-weight: 600; }
-.stepper .round { background: var(--raised); font-size: 22px; }
+.stepper .round { background: var(--raised); font-size: calc(22 * var(--u)); }
 .ingredient { display: flex; flex-direction: column; padding: 4px 16px 8px; }
 .ingredient .pick { display: flex; align-items: center; gap: 14px; min-height: 52px; }
 .ingredient .name { font-weight: 400; }
-.ingredient .amount { font-size: 15px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ingredient .link.small { min-height: 28px; font-size: 14px; }
-.ingredient .product { background: none; border: 0; padding: 6px 0; margin: -6px 0; text-align: left; font-size: 13px; color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ingredient .amount { font-size: calc(15 * var(--u)); color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ingredient .link.small { min-height: 28px; font-size: calc(14 * var(--u)); }
+.ingredient .product { background: none; border: 0; padding: 6px 0; margin: -6px 0; text-align: left; font-size: calc(13 * var(--u)); color: var(--muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ingredient label.name { cursor: pointer; }
 .ingredient input[type="checkbox"] { appearance: none; -webkit-appearance: none; margin: 0; width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--muted); flex: none; display: grid; place-content: center; cursor: pointer; }
 .ingredient input[type="checkbox"]:checked { border-color: transparent; background: var(--accent); }
 .ingredient input[type="checkbox"]:checked::after { content: ""; width: 12px; height: 7px; border-left: 2.5px solid var(--on-accent); border-bottom: 2.5px solid var(--on-accent); transform: translateY(-2px) rotate(-45deg); }
 .ingredient input[type="checkbox"]:disabled { opacity: 0.3; }
 .ingredient.open :is(.name, .amount) { opacity: 0.45; }
+/* A staple is ticked anywhere on its row: the label is as high as the row, and the box takes the touches around it. */
+.staples .pick label { align-self: stretch; display: flex; align-items: center; }
+.staples .pick input { position: relative; }
+.staples .pick input::before { content: ""; position: absolute; inset: -13px -14px -13px -16px; }
 .match { border: 1.5px dashed var(--strong-line); background: none; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .match-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.match-head .name { font-size: 20px; font-weight: 600; }
-.match-head .sub { font-size: 15px; color: var(--muted); white-space: nowrap; }
+.match-head .name { font-size: calc(20 * var(--u)); font-weight: 600; }
+.match-head .sub { font-size: calc(15 * var(--u)); color: var(--muted); white-space: nowrap; }
 .match .picker { margin: 0; }
 .match-actions { display: flex; justify-content: space-between; }
 .picker { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 4px 40px; }
-.picker input { height: 40px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: 16px; }
+.picker input { height: 40px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 12px; font-size: calc(16 * var(--u)); }
 .picker-results { display: flex; flex-wrap: wrap; gap: 8px; }
 .new-product-picker { width: 100%; }
 .new-product-picker summary { list-style: none; cursor: pointer; }
@@ -928,20 +973,20 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .when.done .dow { color: var(--muted); }
-.open-count { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: #ff9f0a; color: #000; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; }
-.done-mark { flex: none; display: inline-flex; color: var(--ok); }
+.open-count { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: #ff9f0a; color: #000; font-size: calc(13 * var(--u)); font-weight: 700; display: inline-flex; align-items: center; }
+.done-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--ok); font-weight: 600; }
 /* A receipt's lines: those without a product first, with the search open, then the rest as rows. */
 .receipt-lines { list-style: none; }
 .receipt-line { display: flex; flex-direction: column; }
 .receipt-line + .receipt-line { border-top: 1px solid var(--line); }
 .line-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px 8px 16px; border: 0; background: none; text-align: left; }
 .line-head svg { color: var(--muted); flex: none; }
-.receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--muted); }
-.receipt-line.open .raw { font-size: 15px; color: var(--text); }
-.receipt-line .product-name { font-size: 17px; font-weight: 600; }
+.receipt-line .raw { font-family: ui-monospace, Menlo, monospace; font-size: calc(12 * var(--u)); color: var(--muted); }
+.receipt-line.open .raw { font-size: calc(15 * var(--u)); color: var(--text); }
+.receipt-line .product-name { font-size: calc(17 * var(--u)); font-weight: 600; }
 .card.row.entry:not(.by-recipe) { padding: 10px 10px 10px 10px; }
 .receipt-line .product-name.ignored { color: var(--muted); font-weight: 400; }
-.line-head .total { font-size: 15px; font-variant-numeric: tabular-nums; flex: none; }
+.line-head .total { font-size: calc(15 * var(--u)); font-variant-numeric: tabular-nums; flex: none; }
 .receipt-line .picker { margin: 0 16px 12px; }
 .receipt-line .line-amount { padding: 0 16px 8px; }
 .receipt-line .picker-results .chip:not(.dashed-text) { background: var(--raised); }
@@ -960,18 +1005,22 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* The last swatch opens the phone's colour picker: every colour until one is chosen, then that one. */
 .swatch.own { position: relative; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
 .swatch.own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.swatch.own.on { background: var(--swatch); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
+.swatch.own.on { background: var(--swatch); box-shadow: inset 0 0 0 1px var(--strong-line), 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
 .swatch.own:not(.on) svg { display: none; }
+/* No colour of one's own: the first swatch on the user's page, an empty ring. */
+.swatch.none { background: none; box-shadow: inset 0 0 0 1.5px var(--strong-line); color: var(--text); }
+.swatch.none[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--strong-line), 0 0 0 2px var(--card), 0 0 0 4px var(--strong-line); }
 /* The check on a colour of one's own is white on a dark one. */
 .swatch.own.on svg { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
 
 /* The settings' overview: the account, the household's card with its accent, and a row per part of the household */
 
-.card.household { box-shadow: inset 0 0 0 2px var(--accent); }
+/* An outline, which lies over the lines between the card's rows. */
+.card.household { outline: 2px solid var(--accent); outline-offset: -2px; }
 .card.household .row { padding: 14px 12px 10px 16px; }
 .card.household .glyph { width: 48px; height: 48px; border-radius: 14px; background: var(--accent); color: var(--on-accent); }
-.card.household .name { font-size: 20px; font-weight: 700; }
-.card.household .pill { align-self: center; background: var(--raised); color: var(--text); font-size: 15px; }
+.card.household .name { font-size: calc(20 * var(--u)); font-weight: 700; }
+.card.household .pill { align-self: center; background: var(--raised); color: var(--text); font-size: calc(15 * var(--u)); }
 .card.household .swatches { justify-content: space-between; padding: 10px 16px 16px; }
 .card.household .row-field { border-top: 1px solid var(--line); }
 .card.household .swatch { width: 44px; height: 44px; }
@@ -979,7 +1028,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* A choice of a few: the language and the look on the user's page, each a row of small buttons, the chosen one raised;
    in a sheet, such as a member's role, it is as wide as the sheet. */
 .choice { display: flex; gap: 2px; padding: 3px; border-radius: 22px; background: var(--raised); }
-.choice button { min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; color: var(--text); display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.choice button { position: relative; min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; color: var(--text); display: grid; place-items: center; font-size: calc(15 * var(--u)); font-weight: 600; }
+/* A finger has the whole height of the row of buttons. */
+.choice button::after { content: ""; position: absolute; inset: -3px 0; }
 .choice button[aria-checked="true"] { background: var(--strong-line); color: var(--accent-ink); }
 .row-field .choice svg { color: inherit; }
 .sheet .choice button { flex: 1; }
@@ -989,9 +1040,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 dialog.households { padding: 0; }
 /* The currency, three letters, beside the time zone, which takes the rest. */
 .sheet .pair { display: flex; gap: 12px; }
-.sheet .pair .field { flex: 1; min-width: 0; }
-.sheet .pair .field:first-child { flex: 0 0 6rem; }
-.sheet .pair input { width: 100%; }
+.sheet .pair > * { flex: 1; min-width: 0; }
+.sheet .pair > :first-child { flex: 0 0 6rem; }
+.sheet .pair :is(input, select) { width: 100%; }
 .sheet-body { display: flex; flex-direction: column; gap: 16px; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); }
 dialog.households .card { background: var(--raised); }
 .households li[aria-current] { box-shadow: inset 0 0 0 2px var(--swatch); }
@@ -1000,7 +1051,7 @@ dialog.households .card { background: var(--raised); }
 .split .icon { width: 48px; height: 60px; }
 .dot { width: 34px; height: 34px; border-radius: 10px; flex: none; background: var(--swatch); }
 .more-actions { display: flex; gap: 8px; padding: 0 12px 12px 16px; }
-.more-actions button { flex: 1; height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font-size: 15px; font-weight: 600; background: var(--raised); }
+.more-actions button { flex: 1; height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font-size: calc(15 * var(--u)); font-weight: 600; background: var(--raised); }
 dialog.households .more-actions button { background: var(--card); }
 details.away summary { list-style: none; cursor: pointer; display: flex; align-items: center; }
 details.away summary::-webkit-details-marker { display: none; }
@@ -1010,9 +1061,9 @@ details.away summary::-webkit-details-marker { display: none; }
 
 /* What the recipes screen suggests: a row with what speaks for the recipe as badges, the strong ones in the accent. */
 .card.row.pick { padding: 10px; }
-.pick .pill, .recipe .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
+.pick .pill, .recipe .pill { background: var(--raised); align-self: center; padding: 0 14px; font-size: calc(15 * var(--u)); flex: none; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.badge { height: 22px; padding: 0 8px; border-radius: 11px; background: var(--raised); color: var(--soft); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; }
+.badge { height: 22px; padding: 0 8px; border-radius: 11px; background: var(--raised); color: var(--soft); font-size: calc(12 * var(--u)); font-weight: 600; display: inline-flex; align-items: center; }
 .badge.good { background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .recipe-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .recipe { position: relative; border-radius: var(--radius); background: var(--card); overflow: hidden; }
@@ -1020,10 +1071,11 @@ details.away summary::-webkit-details-marker { display: none; }
 .recipe > a:not(.corner) { height: 100%; display: flex; flex-direction: column; gap: 3px; padding-bottom: 12px; color: inherit; text-decoration: none; }
 .recipe .cover { aspect-ratio: 4 / 3; margin-bottom: 7px; }
 .recipe .name, .recipe .sub { padding: 0 12px; }
-.recipe .name { font-size: 15px; line-height: 1.25; height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.recipe .name { font-size: calc(15 * var(--u)); line-height: 1.25; height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .recipe .sub { height: 1.35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recipe .corner { position: absolute; top: 8px; right: 8px; }
-.recipe .planned { height: 36px; padding: 0 14px 0 12px; border-radius: 18px; background: rgb(0 0 0 / 0.72); color: var(--ok); display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; }
+/* The mark is as large as the pill it takes the place of, and dark on any photo: its green is the dark theme's in both. */
+.recipe .planned { height: 44px; padding: 0 14px 0 12px; border-radius: 22px; background: rgb(0 0 0 / 0.72); color: #30d158; display: inline-flex; align-items: center; gap: 4px; font-size: calc(15 * var(--u)); font-weight: 600; }
 .hero { width: calc(100% + 40px); margin: 0 -20px; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised); }
 
 /* Own recipes and lists, notes, staples */
@@ -1044,22 +1096,24 @@ details.away summary::-webkit-details-marker { display: none; }
 .facts .portions .round { width: 40px; height: 40px; background: var(--raised); }
 .facts .portions svg { color: inherit; }
 .facts .portions b { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
-.title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
-textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 16px; line-height: 1.4; resize: vertical; }
+.title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: calc(26 * var(--u)); font-weight: 800; }
+/* A recipe's name is a field as high as its lines. */
+textarea.title-field { display: block; padding: 12px 16px; line-height: 1.2; resize: none; field-sizing: content; }
+textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: calc(16 * var(--u)); line-height: 1.4; resize: vertical; }
 
 /* The household the screen is of, right above its title. */
 /* The household and the title below it sit in the same place on every screen, whatever its gap. */
-.household-name { padding: 12px 0; margin: calc(8px - var(--gap)) 0 calc(-10px - var(--gap)); align-self: flex-start; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
+.household-name { padding: 12px 0; margin: calc(8px - var(--gap)) 0 calc(-10px - var(--gap)); align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; gap: 10px; font-size: calc(14 * var(--u)); font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 
 /* On a narrow screen a row's button goes below its name before the name breaks inside a word. */
 .row.card:is(.entry, .pick) { flex-wrap: wrap; }
 :is(.entry, .pick) > .lines { flex-basis: 7.5em; }
 .pick > .pill { white-space: nowrap; }
-.entry .name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+:is(.entry, .pick) .name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .entry .actions { margin-left: auto; }
 .entry .actions:empty { display: none; }
 .entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.entry .actions .pill { min-height: 40px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; white-space: nowrap; }
+.entry .actions .pill { padding: 0 12px; font-size: calc(14 * var(--u)); justify-content: center; align-self: stretch; white-space: nowrap; }
 .entry .actions .pill:not(.primary) { background: var(--raised); }
 
 
@@ -1069,6 +1123,8 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .tag.accent { background: color-mix(in srgb, var(--accent) 22%, var(--card)); color: var(--accent-ink); }
 .household-name .tag { letter-spacing: 0; text-transform: none; }
+/* A guest who is signed out may be so because the stay was ended: the days it had left no longer show. */
+.screen:has(.status.out) .household-name .tag { display: none; }
 .tag.last { background: color-mix(in srgb, #ff9f0a 22%, var(--card)); color: #ff9f0a; }
 :root[data-theme="light"] .tag.last { color: #b35c00; }
 .tag.off { background: none; border: 1px solid var(--strong-line); color: var(--muted); }
@@ -1078,7 +1134,7 @@ button.tag { min-height: 32px; }
 .overlay { display: none; position: fixed; inset: 0; z-index: 2; padding: 16px; align-items: center; justify-content: center; background: rgb(0 0 0 / 0.55); }
 .overlay:target, .overlay.open { display: flex; }
 .overlay .sheet { display: flex; flex-direction: column; gap: 16px; }
-.overlay label:not(.switch) { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.overlay label:not(.switch) { display: flex; flex-direction: column; gap: 6px; font-size: calc(13 * var(--u)); color: var(--muted); }
 .overlay label input { color: var(--text); }
 .overlay .switch { padding: 0; min-height: 44px; }
 .sheet .buttons a { display: inline-flex; align-items: center; justify-content: center; color: var(--text); text-decoration: none; }
@@ -1086,56 +1142,61 @@ button.tag { min-height: 32px; }
 
 /* A plan entry's card on its recipe's page: its day, how far its shopping is and for how many. */
 .plan-head { display: flex; align-items: center; gap: 12px; padding: 10px; }
-.plan-card .name { font-size: 16px; }
+.plan-card .name { font-size: calc(16 * var(--u)); }
 
 /* What a recipe costs: an estimate from the prices the household has, above the ingredients and beside each. */
-.line-cost { flex: none; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.line-cost { flex: none; font-size: calc(14 * var(--u)); color: var(--soft); font-variant-numeric: tabular-nums; }
 
 /* A recipe's steps, numbered; the history a recipe a row; the sheet of the trip just ended */
 
 .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: step; }
-.steps li { display: flex; gap: 12px; font-size: 16px; line-height: 1.45; counter-increment: step; }
-.steps li::before { content: counter(step); width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--card); color: var(--accent-ink); font-size: 13px; font-weight: 700; display: grid; place-items: center; }
+.steps li { display: flex; gap: 12px; font-size: calc(16 * var(--u)); line-height: 1.45; counter-increment: step; }
+.steps li::before { content: counter(step); width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--card); color: var(--accent-ink); font-size: calc(13 * var(--u)); font-weight: 700; display: grid; place-items: center; }
 .section-head .link { min-height: 0; padding: 12px 0 12px 16px; margin: -12px 0; }
-.by-recipe .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
+.by-recipe .pill { background: var(--raised); align-self: center; padding: 0 14px; font-size: calc(15 * var(--u)); flex: none; }
 .trip-sheet .card, .trip-sheet .button:not(.primary) { background: var(--raised); }
 .trip-sheet .pill { background: none; padding: 0 4px; align-self: center; }
 .trip-sheet .button { box-shadow: none; flex-shrink: 0; }
-.trip-sheet .sheet-head .link { min-height: 44px; }
-.trip-sheet .buttons .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; }
-.trip-sheet .buttons .primary { flex-grow: 2; }
+.trip-sheet .sheet-head { gap: 12px; }
+.trip-sheet .sheet-head .link { min-height: 44px; flex: none; }
+/* In "All" the sheet asks where the trip was to. */
+.trip-sheet > .chips { flex: none; }
+.trip-sheet > .chips .chip:not([aria-pressed="true"]) { background: var(--raised); }
+/* Finish takes the room the receipt's button leaves: that one is as wide as its words, on one line. */
+.trip-sheet .buttons .button { flex: none; height: 50px; border-radius: 25px; font-size: calc(16 * var(--u)); font-weight: 600; white-space: nowrap; }
+.trip-sheet .buttons .primary { flex: 1 1 0; min-width: 0; }
 .trip-sheet .reading { position: relative; overflow: hidden; }
 .trip-sheet .reading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: var(--accent); animation: sweep 1s ease-in-out infinite alternate; }
 @keyframes sweep { to { left: 60%; } }
 
 /* The trip's sheet with its receipt: the rows scroll between the head and the button, and each row leads with a mark
    for how sure its match is. */
-.trip-sheet { max-height: calc(100dvh - 24px - var(--kb, 0px)); }
+.trip-sheet { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - var(--kb, 0px)); }
 .trip-sheet .scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 /* The prompt for a receipt keeps its height when the rows take the room, and names what fits two lines: the rows list all. */
 .trip-sheet > .row.dashed { flex-shrink: 0; }
 .trip-sheet > .row.dashed .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.trip-sheet h3 { margin: 4px 0 -4px; font-size: 13px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.trip-sheet h3 { margin: 4px 0 -4px; font-size: calc(13 * var(--u)); font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .trip-sheet .sum { margin: 0; padding: 0 14px; display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .trip-sheet .paid { margin: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; font-variant-numeric: tabular-nums; }
-.trip-sheet .paid span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.trip-sheet .paid span { display: flex; flex-direction: column; gap: 2px; font-size: calc(13 * var(--u)); color: var(--muted); }
 .trip-sheet .paid span + span { align-items: flex-end; padding-bottom: 3px; }
-.trip-sheet .paid b { font-size: 17px; font-weight: 500; color: var(--soft); }
-.trip-sheet .paid span:first-child b { font-size: 34px; font-weight: 700; line-height: 1.1; color: var(--text); }
+.trip-sheet .paid b { font-size: calc(17 * var(--u)); font-weight: 500; color: var(--soft); }
+.trip-sheet .paid span:first-child b { font-size: calc(34 * var(--u)); font-weight: 700; line-height: 1.1; color: var(--text); }
 .trip-sheet .line-head { padding: 8px 14px; color: inherit; }
 .trip-sheet .line-head .ok { color: var(--ok); }
 .trip-sheet .tight .line-head { min-height: 36px; padding-block: 4px; }
-.trip-sheet .tight .product-name { font-size: 16px; }
-.trip-sheet .mark { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: var(--accent-ink); }
-.trip-sheet .mark.none { border: 0; color: var(--muted); font-size: 17px; }
+.trip-sheet .tight .product-name { font-size: calc(16 * var(--u)); }
+.trip-sheet .mark { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid; display: inline-flex; align-items: center; justify-content: center; font-size: calc(12 * var(--u)); font-weight: 700; color: var(--accent-ink); }
+.trip-sheet .mark.none { border: 0; color: var(--muted); font-size: calc(17 * var(--u)); }
 .trip-sheet .mark.warn, .trip-sheet .raw.warn, .trip-sheet .sub.warn { color: var(--danger); }
 .trip-sheet .raw.ask { color: var(--accent-ink); }
-.trip-sheet .raw:is(.ask, .warn, .plain) { font-family: inherit; font-size: 13px; }
+.trip-sheet .raw:is(.ask, .warn, .plain) { font-family: inherit; font-size: calc(13 * var(--u)); }
 .trip-sheet .total { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
-.trip-sheet .was { font-size: 12px; color: var(--info); }
+.trip-sheet .was { font-size: calc(12 * var(--u)); color: var(--info); }
 .trip-sheet .says { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.trip-sheet .says .what { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 22px; font-weight: 700; }
-.trip-sheet .says .meta { font-size: 17px; font-weight: 400; }
+.trip-sheet .says .what { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: calc(22 * var(--u)); font-weight: 700; }
+.trip-sheet .says .meta { font-size: calc(17 * var(--u)); font-weight: 400; }
 .trip-sheet .picker { margin: 0; }
 .trip-sheet .picker-results .chip:not(.dashed-text) { background: var(--raised); }
 .trip-sheet .sheet-head .link { display: inline-flex; align-items: center; gap: 4px; }
@@ -1146,14 +1207,14 @@ button.tag { min-height: 32px; }
 
 button.row { cursor: pointer; font: inherit; }
 .screen > header { gap: 6px; }
-.screen > header .hint { font-size: 15px; }
+.screen > header .hint { font-size: calc(15 * var(--u)); }
 .sheet .error:empty { display: none; }
 .sheet-head .name-line { gap: 12px; flex-wrap: nowrap; }
-.sheet-head .name-line h2 { font-size: 26px; font-weight: 800; overflow-wrap: anywhere; }
+.sheet-head .name-line h2 { font-size: calc(26 * var(--u)); font-weight: 800; overflow-wrap: anywhere; }
 .rows .colour { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 16px; }
 .colour .swatches { justify-content: space-between; }
 .colour .swatch { width: 44px; height: 44px; }
 .row-field.fixed { padding-right: 16px; }
-.row-field.fixed .meta { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; color: var(--soft); }
+.row-field.fixed .meta { display: inline-flex; align-items: center; gap: 6px; font-size: calc(16 * var(--u)); color: var(--soft); }
 .row-field form { display: flex; margin: 0; }
 .row-field .lines { flex: 1; }

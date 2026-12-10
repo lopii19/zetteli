@@ -154,6 +154,10 @@ type operation struct {
 
 var errAdminsOnly = errors.New("admins only")
 
+// errGone refuses a change to what another phone deleted: the phone that made it says so, instead of the change
+// going nowhere without a word.
+var errGone = errors.New("gone")
+
 // syncTx applies operations to the household of its transaction, which holds the lock on the household's row.
 type syncTx struct {
 	ctx     context.Context
@@ -228,6 +232,9 @@ func (s *syncTx) applyAlone(o operation) (string, error) {
 	if err := sp.Rollback(s.ctx); err != nil {
 		return "", err
 	}
+	if errors.Is(refused, errGone) {
+		return "error.gone", nil
+	}
 	key, ok := inputError(refused)
 	pg := (*pgconn.PgError)(nil)
 	switch {
@@ -298,6 +305,9 @@ func (s *syncTx) apply(tx pgx.Tx, o operation) error {
 	var deleted bool
 	if err := tx.QueryRow(s.ctx, "SELECT deleted FROM changes WHERE entity = $1 AND entity_id = $2", o.Entity, id).Scan(&deleted); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
+	}
+	if deleted && !o.Delete {
+		return errGone
 	}
 	if deleted {
 		return nil
@@ -592,14 +602,18 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 		out["deleted"] = deleted
 		// The rates change without the household: a phone gets them with every answer.
 		rows, _ := tx.Query(ctx, `
-			SELECT r.currency, r.rate::text FROM exchange_rates r JOIN households h ON h.currency = r.quote
+			SELECT r.currency, r.rate::text, r.date::text FROM exchange_rates r JOIN households h ON h.currency = r.quote
 			WHERE h.id = current_household() AND r.currency IN (SELECT currency FROM stores)`)
-		var currency, rate string
-		rates := map[string]json.Number{}
-		if _, err := pgx.ForEachRow(rows, []any{&currency, &rate}, func() error { rates[currency] = json.Number(rate); return nil }); err != nil {
+		var currency, rate, date string
+		// A rate is the latest one published, which after a weekend is days old: its day goes with it.
+		rates, dates := map[string]json.Number{}, map[string]string{}
+		if _, err := pgx.ForEachRow(rows, []any{&currency, &rate, &date}, func() error {
+			rates[currency], dates[currency] = json.Number(rate), date
+			return nil
+		}); err != nil {
 			return err
 		}
-		out["rates"] = rates
+		out["rates"], out["rate_dates"] = rates, dates
 		// The members' names and colours, for what says who did it: few, so a phone gets them with every answer too.
 		type who struct {
 			ID     int64  `json:"id"`
@@ -756,7 +770,8 @@ func (a *app) listen(ctx context.Context) {
 }
 
 // events streams the household's sequence number: once at the start, then after every change, so the phone pulls
-// what it misses. A comment every 25 seconds keeps proxies from closing the stream.
+// what it misses. An event named me says that what /api/me tells of the household or its members changed, see
+// telling. A comment every 25 seconds keeps proxies from closing the stream.
 func (a *app) events(w http.ResponseWriter, r *http.Request, m *member) {
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream")
@@ -765,6 +780,8 @@ func (a *app) events(w http.ResponseWriter, r *http.Request, m *member) {
 	rc := http.NewResponseController(w)
 	rc.SetWriteDeadline(time.Time{})
 	changed, done := a.broker.subscribe(m.household)
+	defer done()
+	me, done := a.broker.subscribe(m.household + " me")
 	defer done()
 	send := func() error {
 		var seq int64
@@ -782,6 +799,9 @@ func (a *app) events(w http.ResponseWriter, r *http.Request, m *member) {
 			return
 		case <-changed:
 			err = send()
+		case <-me:
+			fmt.Fprint(w, "event: me\ndata: me\n\n")
+			err = rc.Flush()
 		case <-ping.C:
 			fmt.Fprint(w, ": ping\n\n")
 			err = rc.Flush()

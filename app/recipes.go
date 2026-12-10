@@ -9,6 +9,7 @@ import (
 	"html"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -19,9 +20,11 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	xhtml "golang.org/x/net/html"
+	"golang.org/x/net/html/charset"
 )
 
 var (
@@ -97,11 +100,20 @@ func (a *app) fetch(ctx context.Context, u string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 5<<20))
 }
 
-// webURL is the address a member gave, if it is one on the web.
+// webURL is the address a member gave, if it is one on the web, without what does not name the page: the place on it
+// after "#", and the "utm_" parameters that say where a visit came from.
 func webURL(s string) (*url.URL, error) {
 	u, err := url.Parse(strings.TrimSpace(s))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, errNoMatch
+	}
+	u.Fragment, u.RawFragment = "", ""
+	q := u.Query()
+	if n := len(q); n > 0 {
+		maps.DeleteFunc(q, func(key string, _ []string) bool { return strings.HasPrefix(key, "utm_") })
+		if len(q) < n {
+			u.RawQuery = q.Encode()
+		}
 	}
 	return u, nil
 }
@@ -120,6 +132,11 @@ var (
 	baseHref = regexp.MustCompile(`(?is)<base[^>]*href\s*=\s*["']([^"']+)["']`)
 	number   = regexp.MustCompile(`\d+(?:[.,]\d+)?`)
 	duration = regexp.MustCompile(`^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?`)
+	// ponytail: the words for portions in English, German and Portuguese; add a language when a site counts in it.
+	servings = regexp.MustCompile(`(?i)(\d+(?:[.,]\d+)?)\s*(?:servings?|portions?|portionen|personen|people|persons?|porções|pessoas)`)
+	lineEnd  = regexp.MustCompile(`(?i)</(?:p|li|div)>`)
+	lineTag  = regexp.MustCompile(`(?i)<br\s*/?>`)
+	tag      = regexp.MustCompile(`<[^>]+>`)
 	// ponytail: hours and minutes in English and German only; add a language when a site writes its times in it.
 	durationWords = regexp.MustCompile(`(?i)(\d+)\s*(hours?|hrs?|h|stunden?|std|minutes?|mins?|minuten|m)\b`)
 )
@@ -127,6 +144,13 @@ var (
 // parseRecipe reads the first schema.org Recipe in the JSON-LD of a page, with its image's address made whole
 // against the page's, or its <base>.
 func parseRecipe(page []byte, pageURL *url.URL) (*recipe, error) {
+	// A page that is not UTF-8 is in the encoding its <meta> names, or in Windows-1252, as a browser takes it.
+	if !utf8.Valid(page) {
+		e, _, _ := charset.DetermineEncoding(page, "")
+		if decoded, err := e.NewDecoder().Bytes(page); err == nil {
+			page = decoded
+		}
+	}
 	base := pageURL
 	if m := baseHref.FindSubmatch(page); m != nil {
 		if b, err := pageURL.Parse(html.UnescapeString(string(m[1]))); err == nil {
@@ -433,20 +457,20 @@ func readRecipe(node map[string]any, doc any, base *url.URL) *recipe {
 		if r.Yield == "" || strings.IndexFunc(r.Yield, isLetter) < 0 && strings.IndexFunc(y, isLetter) >= 0 {
 			r.Yield = strings.TrimSpace(y)
 		}
-		if n := firstNumber(y); r.Portions == nil && n != nil && *n > 0 {
+		n := firstNumber(y)
+		// "Makes 1 9-inch pie (8 servings)" is for eight.
+		if m := servings.FindStringSubmatch(y); m != nil {
+			n = firstNumber(m[1])
+		}
+		if r.Portions == nil && n != nil && *n > 0 {
 			r.Portions = n
 		}
 	}
 
-	if m := minutes(text(node["totalTime"])); m != nil {
+	// A total time of nothing, "PT0M", says nothing: the time is then the preparing and the cooking.
+	if m := minutes(text(node["totalTime"])); m != nil && *m > 0 {
 		r.Minutes = m
-	} else if prep, cook := minutes(text(node["prepTime"])), minutes(text(node["cookTime"])); prep != nil || cook != nil {
-		total := 0
-		for _, x := range []*int{prep, cook} {
-			if x != nil {
-				total += *x
-			}
-		}
+	} else if total := sum(minutes(text(node["prepTime"])), minutes(text(node["cookTime"]))); total > 0 {
 		r.Minutes = &total
 	}
 
@@ -490,14 +514,14 @@ func readRecipe(node map[string]any, doc any, base *url.URL) *recipe {
 }
 
 // steps reads a recipe's instructions: a text, with a step a line, a list of texts or of HowToSteps, or
-// HowToSections of them.
-// ponytail: a step's text is kept as written; strip tags if a site puts HTML into it.
+// HowToSections of them. A site's HTML in a text goes: the end of a paragraph ends a step, and a line break is a space.
 func steps(v any) []string {
 	var out []string
 	switch v := v.(type) {
 	case string:
-		for line := range strings.SplitSeq(html.UnescapeString(v), "\n") {
-			if s := strings.TrimSpace(line); s != "" {
+		plain := tag.ReplaceAllString(lineTag.ReplaceAllString(lineEnd.ReplaceAllString(html.UnescapeString(v), "\n"), " "), "")
+		for line := range strings.SplitSeq(plain, "\n") {
+			if s := strings.Join(strings.Fields(line), " "); s != "" {
 				out = append(out, s)
 			}
 		}
@@ -509,9 +533,22 @@ func steps(v any) []string {
 		if list, ok := v["itemListElement"]; ok {
 			return steps(list)
 		}
-		return steps(v["text"])
+		// A step that only has a name says what to do there.
+		if out = steps(v["text"]); len(out) == 0 {
+			out = steps(v["name"])
+		}
 	}
 	return out
+}
+
+func sum(minutes ...*int) int {
+	total := 0
+	for _, m := range minutes {
+		if m != nil {
+			total += *m
+		}
+	}
+	return total
 }
 
 func isLetter(r rune) bool { return r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r > 127 }
@@ -569,9 +606,9 @@ func (a *app) write(ctx context.Context, change func(tx pgx.Tx) error) error {
 }
 
 // importRecipe fetches the recipe at u and keeps a copy of it, a new one or the one the household has from that address,
-// unless the household edited that one. A recipe the household removed stays away when its site is read, and comes
-// back when a member names its address.
-func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book *string) (string, error) {
+// unless the household edited that one and does not ask, with reset, for the site's again. A recipe the household
+// removed stays away when its site is read, and comes back when a member names its address.
+func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book *string, reset bool) (string, error) {
 	if source != nil {
 		var removed bool
 		if err := a.db.QueryRow(ctx, "SELECT EXISTS (SELECT FROM removed_recipes WHERE url = $1)", u.String()).Scan(&removed); err != nil || removed {
@@ -617,10 +654,10 @@ func (a *app) importRecipe(ctx context.Context, u *url.URL, source *string, book
 			    source_id = coalesce(EXCLUDED.source_id, recipes.source_id), book = coalesce(EXCLUDED.book, recipes.book),
 			    name = EXCLUDED.name, description = EXCLUDED.description, yield = EXCLUDED.yield, portions = EXCLUDED.portions,
 			    minutes = EXCLUDED.minutes, nutrition = EXCLUDED.nutrition, ingredients = EXCLUDED.ingredients, image = EXCLUDED.image,
-			    language = EXCLUDED.language, steps = EXCLUDED.steps, fetched_at = now()
-			WHERE NOT recipes.edited
+			    language = EXCLUDED.language, steps = EXCLUDED.steps, fetched_at = now(), edited = false
+			WHERE NOT recipes.edited OR $14
 			RETURNING id::text`,
-			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language, r.Steps).Scan(&id)
+			source, u.String(), book, r.Name, r.Description, r.Yield, r.Portions, r.Minutes, nutrition, r.Ingredients, r.Image, r.Language, r.Steps, reset).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// An edited recipe keeps its words, but its photo follows the page: TikTok's address of one is good for two days.
 			err = tx.QueryRow(ctx, "UPDATE recipes SET image = NULLIF($2, ''), fetched_at = now() WHERE url = $1 RETURNING id::text", u.String(), r.Image).Scan(&id)
@@ -658,7 +695,7 @@ func (a *app) importSource(ctx context.Context, id string, site *url.URL) error 
 			title := book.Title
 			u := site.JoinPath("r", slug, stem)
 			listed = append(listed, u.String())
-			if _, err := a.importRecipe(ctx, u, &id, &title); err != nil {
+			if _, err := a.importRecipe(ctx, u, &id, &title, false); err != nil {
 				log.Printf("importing %s/%s from %s: %v", slug, stem, site, err)
 			}
 		}
@@ -738,9 +775,13 @@ func (a *app) sourceBooks(w http.ResponseWriter, r *http.Request, m *member) {
 }
 
 // addRecipe imports a recipe by its address, for any member. It says whether the household didn't have it yet, so
-// that a phone that only previewed it can take it out again.
+// that a phone that only previewed it can take it out again. With reset, a recipe the household edited takes its
+// site's words again.
 func (a *app) addRecipe(w http.ResponseWriter, r *http.Request, m *member) {
-	var in struct{ URL string }
+	var in struct {
+		URL   string
+		Reset bool
+	}
 	if !decodeBody(w, r, &in) {
 		return
 	}
@@ -751,7 +792,7 @@ func (a *app) addRecipe(w http.ResponseWriter, r *http.Request, m *member) {
 		err = a.db.QueryRow(r.Context(), "SELECT EXISTS (SELECT FROM recipes WHERE url = $1)", u.String()).Scan(&existed)
 	}
 	if err == nil {
-		id, err = a.importRecipe(r.Context(), u, nil, nil)
+		id, err = a.importRecipe(r.Context(), u, nil, nil, in.Reset)
 	}
 	if err != nil {
 		fetchAnswer(w, err, "")
@@ -880,7 +921,7 @@ func (a *app) refreshRecipes(ctx context.Context) error {
 			if s.Kind == "sources" {
 				err = a.importSource(hctx, s.ID, u)
 			} else {
-				_, err = a.importRecipe(hctx, u, s.SourceID, s.Book)
+				_, err = a.importRecipe(hctx, u, s.SourceID, s.Book, false)
 			}
 		}
 		if err != nil {

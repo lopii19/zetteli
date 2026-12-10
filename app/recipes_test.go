@@ -171,6 +171,12 @@ func TestRecipes(t *testing.T) {
 	if again := decode[added](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)); again.ID != curry || !first.Created || again.Created {
 		t.Errorf("the same recipe imported twice: %+v and %+v", first, again)
 	}
+	// So is the address with a place on the page, or with where the visit came from.
+	for _, suffix := range []string{"#zutaten", "?utm_source=newsletter&utm_medium=mail"} {
+		if again := decode[added](t, post("/recipes", fmt.Sprintf(`{"url": %q}`, site.URL+"/elsewhere/curry"+suffix), http.StatusCreated, `"id"`)); again.ID != curry || again.Created {
+			t.Errorf("the recipe at its address with %s: %+v", suffix, again)
+		}
+	}
 	for _, r := range annas.plan(-1).Recipes {
 		if r.ID == curry && (r.Name != "Grünes Curry" || *r.Minutes != 65 || *r.Portions != 4 || *r.Image != "https://img.example/curry.jpg" ||
 			*r.Nutrition.Carbs != 30 || *r.Nutrition.Protein != 18 || *r.Nutrition.Fat != 36 || r.SourceID != nil ||
@@ -326,6 +332,20 @@ func TestRecipes(t *testing.T) {
 	}
 	if flammkuchens != 1 {
 		t.Errorf("%d flammkuchen", flammkuchens)
+	}
+
+	// The household asks for the site's words again: the edited recipe has them, and follows its site as before.
+	post("/recipes", fmt.Sprintf(`{"url": %q, "reset": true}`, site.URL+"/elsewhere/curry"), http.StatusCreated, `"id"`)
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET minutes = 1, fetched_at = now() - interval '2 days' WHERE id = $1", curry); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.refreshRecipes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range annas.plan(-1).Recipes {
+		if r.ID == curry && (r.Name != "Grünes Curry" || *r.Minutes != 65 || r.FolderID == nil) {
+			t.Errorf("the curry reset to its site: %+v", r)
+		}
 	}
 
 	// A folder deleted leaves its recipes without one; a recipe added by its link can be deleted.
@@ -491,6 +511,26 @@ func TestParseRecipeMicrodata(t *testing.T) {
 		if got := minutes(in); got == nil || *got != want {
 			t.Errorf("minutes(%q) = %v, want %d", in, got, want)
 		}
+	}
+}
+
+// TestParseRecipeAsSitesWriteIt reads what sites put into their JSON-LD beside the plain case: a total time of
+// nothing, HTML in the steps, a step with only a name, a yield that counts something else first, and a page that is
+// not UTF-8.
+func TestParseRecipeAsSitesWriteIt(t *testing.T) {
+	page := strings.ReplaceAll(`<html><head><meta charset="iso-8859-1"><script type="application/ld+json">{"@type": "Recipe", "name": "Käsekuchen",
+		"recipeYield": "Makes 1 9-inch pie (8 servings)", "totalTime": "PT0M", "prepTime": "PT10M", "cookTime": "PT30M",
+		"recipeIngredient": ["200 g Käse"],
+		"recipeInstructions": [{"@type": "HowToStep", "text": "<p>Boil the pasta &amp; drain.</p><p>Stir in <b>cheese</b>,<br/>and serve.</p>"},
+			{"@type": "HowToStep", "name": "Rest for ten minutes."}]}</script></head></html>`, "ä", "\xe4")
+	base, _ := url.Parse("https://kitchen.example/pie")
+	r, err := parseRecipe([]byte(page), base)
+	if err != nil || r.Name != "Käsekuchen" || *r.Portions != 8 || *r.Minutes != 40 || !slices.Equal(r.Ingredients, []string{"200 g Käse"}) ||
+		!slices.Equal(r.Steps, []string{"Boil the pasta & drain.", "Stir in cheese, and serve.", "Rest for ten minutes."}) {
+		t.Errorf("%v %+v", err, r)
+	}
+	if r, _ := parseRecipe([]byte(`<script type="application/ld+json">{"@type": "Recipe", "name": "Tee", "totalTime": "PT0M"}</script>`), base); r.Minutes != nil {
+		t.Errorf("no time at all: %d", *r.Minutes)
 	}
 }
 

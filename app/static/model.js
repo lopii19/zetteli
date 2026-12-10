@@ -16,13 +16,17 @@ const defaultCategories = {
   pt: ['Fruta e legumes', 'Pão e pastelaria', 'Laticínios e ovos', 'Carne e peixe', 'Despensa', 'Congelados', 'Bebidas', 'Doces e snacks', 'Higiene', 'Casa'],
 };
 
+// The default categories' places in their lists, by name in lower case, as the server tells names apart.
+const defaultPlaces = new Map(Object.values(defaultCategories).flatMap((names) => names.map((n, i) => [n.toLowerCase(), i])));
+
+// categoryName is a category's name as lang shows it: a default one in lang, whichever language it is written in;
+// any other as it is.
+export const categoryName = (name, lang) => defaultCategories[lang]?.[defaultPlaces.get(name.toLowerCase())] ?? name;
+
 // translateCategories shows a default category in lang, whichever language the household was created in; one renamed
 // keeps its name.
 export function translateCategories(data, lang) {
-  const to = defaultCategories[lang];
-  if (!to) return data;
-  const names = new Map(Object.values(defaultCategories).flatMap((names) => names.map((n, i) => [n, to[i]])));
-  return { ...data, categories: data.categories.map((c) => (names.has(c.name) ? { ...c, name: names.get(c.name) } : c)) };
+  return { ...data, categories: data.categories.map((c) => ({ ...c, name: categoryName(c.name, lang) })) };
 }
 
 // aisles are the categories a store has: the household's and its own. Without a store, the household's.
@@ -34,6 +38,12 @@ export function withoutPrices(data, household) {
   const off = new Set(data.stores.filter((s) => s.prices === false).map((s) => s.id));
   if (household?.prices !== false && !off.size) return data;
   return { ...data, prices: household?.prices === false ? [] : data.prices.filter((p) => !off.has(p.store_id)) };
+}
+
+// showing is the stores whose view shows a product: those it is sold at, or the one whose own aisle it is in.
+export function showing(data, product) {
+  const only = data.categories.find((c) => c.id === product.category_id)?.store_id;
+  return data.stores.filter((s) => shows(product, s) && (!only || only === s.id));
 }
 
 // categoryOrder is the order of the categories in the view of store: its aisles, then the categories its order
@@ -71,51 +81,71 @@ export function normalize(s) {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
-// stem strips German and English plural endings, so "Gurken" finds "Gurke" and "lemons" finds "lemon".
+// stem strips German and English plural endings, so that "gurken" suggests "Salatgurke".
 function stem(word) {
   return word.replace(/(en|n|e|s)$/, '');
 }
 
+// The endings German, English and Portuguese form plurals with, and what the singular has in their place.
+const plurals = [['s', ''], ['es', ''], ['n', ''], ['en', ''], ['e', ''], ['er', ''], ['ies', 'y'], ['oes', 'ao'], ['aes', 'ao']];
+const singulars = (word) => plurals.filter(([end]) => word.endsWith(end)).map(([end, to]) => word.slice(0, -end.length) + to);
+
+// sameWords tells whether two names are one, word for word, in the singular or the plural: "Gurken" is "Gurke",
+// "lemon" is "Lemons", "limões" is "Limão" and "Nüsse" is "Nuss".
 const sameWords = (a, b) => {
   const x = normalize(a).split(' ');
   const y = normalize(b).split(' ');
-  return x.length === y.length && x.every((w, i) => w === y[i] || stem(w) === stem(y[i]));
+  return x.length === y.length && x.every((w, i) => w === y[i] || singulars(w).includes(y[i]) || singulars(y[i]).includes(w));
 };
 
+// named is the product a name means: the one of exactly this name, else one it is the singular or the plural of, so
+// that "Eis" is not "Ei" where both are.
+const named = (products, name) => products.find((p) => normalize(p.name) === normalize(name)) ?? products.find((p) => sameWords(p.name, name));
+
 const unitWords = {
-  g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', l: 'l', liter: 'l', litre: 'l',
-  stk: 'pc', 'stk.': 'pc', stück: 'pc', stueck: 'pc', st: 'pc', 'st.': 'pc', pc: 'pc', pcs: 'pc', x: 'pc',
+  g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', cl: 'cl', dl: 'dl', l: 'l', liter: 'l', litre: 'l',
+  stk: 'pc', 'stk.': 'pc', stück: 'pc', stueck: 'pc', st: 'pc', 'st.': 'pc', pc: 'pc', pcs: 'pc', x: 'pc', '×': 'pc',
+  pack: 'pc', packs: 'pc', packung: 'pc', packungen: 'pc', pck: 'pc', 'pck.': 'pc', pkg: 'pc', 'pkg.': 'pc',
+  dose: 'pc', dosen: 'pc', can: 'pc', cans: 'pc', pacote: 'pc', pacotes: 'pc', lata: 'pc', latas: 'pc',
   bund: 'bunch', bunch: 'bunch', molho: 'bunch',
 };
-const number = String.raw`(\d+(?:[.,]\d+)?|½|¼|¾)`;
+const number = String.raw`(\d+\/\d+|\d+(?:[.,]\d+)?|½|¼|¾)`;
 const unit = String.raw`(?:\s*(${Object.keys(unitWords).map((u) => u.replace('.', '\\.')).join('|')})(?=\s|$))?`;
 const leading = new RegExp(String.raw`^${number}${unit}\s+(.+)$`, 'iu');
 const trailing = new RegExp(String.raw`^(.+?)\s+${number}${unit}$`, 'iu');
-const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 
 // quantity reads an amount and a unit at the start or the end of what someone typed: "2 Zitronen", "500g Mehl",
 // "Milch 2 l". What is left is the text.
 export function quantity(input) {
   const s = input.trim();
   let m = s.match(leading);
-  if (m) return { amount: toNumber(m[1]), unit: unitWords[m[2]?.toLowerCase()] ?? '', text: m[3].trim() };
+  if (m) return { ...millilitres(toNumber(m[1]), unitWords[m[2]?.toLowerCase()] ?? ''), text: m[3].trim() };
   m = s.match(trailing);
-  if (m) return { amount: toNumber(m[2]), unit: unitWords[m[3]?.toLowerCase()] ?? '', text: m[1].trim() };
+  if (m) return { ...millilitres(toNumber(m[2]), unitWords[m[3]?.toLowerCase()] ?? ''), text: m[1].trim() };
   return { amount: null, unit: '', text: s };
 }
 
 function toNumber(s) {
-  return fractions[s] ?? Number(s.replace(',', '.'));
+  return fractions[s] ?? (s.includes('/') ? s.split('/').reduce((a, b) => a / b) : Number(s.replace(',', '.')));
+}
+
+// Centilitres and decilitres are millilitres to buy.
+function millilitres(amount, unit) {
+  if (unit !== 'cl' && unit !== 'dl') return { amount, unit };
+  return { amount: Math.round(amount * (unit === 'cl' ? 10 : 100) * 100) / 100, unit: 'ml' };
 }
 
 // quickAdd reads what someone typed in the add screen: the amount, the product it names (also in the plural, and
 // followed by a note, as in "2 Gurken Nostrami"), and the note. Without a product, text is the new product's name.
 export function quickAdd(input, products) {
+  // A product named exactly what was typed is meant whole: "Pampers 4" and "7 Up" hold no amount.
+  const whole = products.find((p) => normalize(p.name) === normalize(input));
+  if (whole) return { amount: null, unit: '', text: input.trim(), product: whole, note: '' };
   const q = quantity(input);
   const words = q.text.split(/\s+/);
   for (let n = words.length; n > 0; n--) {
-    const name = words.slice(0, n).join(' ');
-    const product = products.find((p) => sameWords(p.name, name));
+    const product = named(products, words.slice(0, n).join(' '));
     if (product) return { ...q, product, note: words.slice(n).join(' ') };
   }
   return { ...q, product: null, note: '' };
@@ -166,7 +196,7 @@ const defaults = {
 const byPosition = (a, b) => a.position - b.position || a.name.localeCompare(b.name);
 
 function copy(data) {
-  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {}, members: data?.members ?? [] };
+  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {}, rate_dates: data?.rate_dates ?? {}, members: data?.members ?? [] };
 }
 
 // remove takes an entity off the list with what goes with it, as the server does: a product's item, a store on
@@ -221,6 +251,21 @@ export function apply(data, ops) {
   return d;
 }
 
+// sendable are the queued changes that can go to the server now. One that can still be taken back waits until its
+// hold is over, and so does what was queued after it, except a change to a row the server has that has nothing to do
+// with a row that waits: checking off an item does not wait for the toast of another one's removal.
+export function sendable(data, ops, now) {
+  const first = ops.findIndex((o) => o.hold > now);
+  if (first < 0) return ops;
+  const waiting = [];
+  return ops.filter((o, i) => {
+    const about = JSON.stringify(o);
+    const goes = i < first || (!(o.hold > now) && !o.delete && !waiting.some((id) => about.includes(id)) && (data?.[o.entity] ?? []).some((x) => x.id === o.entity_id));
+    if (!goes) waiting.push(o.entity_id);
+    return goes;
+  });
+}
+
 // merge puts what the server sent into the phone's copy: all of it, or the rows that changed and the IDs of those gone.
 export function merge(data, pulled) {
   if (pulled.full) return apply(pulled, []);
@@ -236,6 +281,7 @@ export function merge(data, pulled) {
     if (d[entity]) d[entity] = d[entity].filter((x) => x.id !== id);
   }
   d.rates = pulled.rates ?? d.rates;
+  d.rate_dates = pulled.rate_dates ?? d.rate_dates;
   d.members = pulled.members ?? d.members;
   d.stores.sort(byPosition);
   d.categories.sort(byPosition);
@@ -243,25 +289,30 @@ export function merge(data, pulled) {
 }
 
 // addToList is the change that puts a product on the list, for a plan entry if link names one ({entry_id, amount,
-// unit}). One already there gets the amount added when the units are of one dimension, and keeps both amounts when they
-// aren't, "500 g + 2"; one checked off is wanted again, so it is unchecked with the new amount.
-export function addToList(data, product, { amount = null, unit = '', note = '' }, link = null) {
+// unit}). One already there gets the amount added when the units are of one dimension, pieces to a bare number too, and
+// keeps both amounts when they aren't, "500 g + 2", the second as format writes it; one checked off is wanted again, so
+// it is unchecked with the new amount.
+export function addToList(data, product, { amount = null, unit = '', note = '' }, link = null, format = (n, u) => `${n} ${u === 'pc' || u === 'bunch' ? '' : u}`.trim()) {
   const item = data.items.find((i) => i.product_id === product.id);
   if (!item) {
     return { entity: 'items', entity_id: crypto.randomUUID(),
       fields: { product_id: product.id, amount, unit, note, checked_at: null, checked_store_id: null, ...(link && { plan: [link] }) } };
   }
   const fields = { note: note || item.note, checked_at: null, checked_store_id: null };
-  if (link) fields.plan = [...(item.plan ?? []).filter((l) => l.entry_id !== link.entry_id), link];
+  if (link) {
+    // Two lines of a recipe for one product, "200 g Mozzarella" and "50 g Mozzarella", are one share of the item.
+    const mine = !isChecked(item) && (item.plan ?? []).find((l) => l.entry_id === link.entry_id);
+    const both = mine && mine.unit === link.unit && mine.amount != null && link.amount != null;
+    fields.plan = [...(item.plan ?? []).filter((l) => l.entry_id !== link.entry_id), both ? { ...link, amount: mine.amount + link.amount } : link];
+  }
   if (isChecked(item) || (amount != null && item.amount == null)) {
     Object.assign(fields, { amount, unit });
-  } else if (amount != null && item.unit === unit) {
+  } else if (amount != null && (item.unit || 'pc') === (unit || 'pc')) {
     fields.amount = item.amount + amount;
   } else if (amount != null && unit && item.unit && base[unit][0] === base[item.unit][0]) {
     fields.amount = item.amount + (amount * base[unit][1]) / base[item.unit][1];
   } else if (amount != null) {
-    const more = unit ? `${amount} ${unit === 'pc' || unit === 'bunch' ? '' : unit}`.trim() : String(amount);
-    fields.note = [item.note, `+ ${more}`].filter(Boolean).join(' ');
+    fields.note = [fields.note, `+ ${format(amount, unit)}`].filter(Boolean).join(' ');
   }
   return { entity: 'items', entity_id: item.id, fields };
 }
@@ -329,9 +380,13 @@ export function prices(data, householdCurrency) {
   return {
     currencyOf, rate, at, cheapest, packages, comparable, net,
 
+    // shelf is a price per kilogram, litre or piece as its store shows it: in the store's currency, with VAT.
+    shelf: (row) => perUnit(row.price, row),
+
     // shown is what an item shows in the view of store: the price there, else the cheapest price elsewhere,
     // converted, with where it is from; its unit price; what the item costs, the price for its packages; and a hint
-    // when another store is cheaper by unit price, with what the item costs there.
+    // when another store is cheaper by unit price and the item costs less there, with what it costs there. The hint
+    // reckons as the stores compare, without VAT where it is refunded.
     shown(item, product, store) {
       // A store without prices shows none, not even another store's.
       if (store?.prices === false) return null;
@@ -340,10 +395,11 @@ export function prices(data, householdCurrency) {
       if (here) {
         const best = cheapest(product, here);
         const hereUnit = comparable(here, product);
-        const hint = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
-          ? { store: best.store, cost: convert(best.row.price, currencyOf(best.store), currency) * packages(item, best.row) }
-          : null;
         const n = packages(item, here);
+        const there = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
+          ? convert(net(best.row, product), currencyOf(best.store), currency) * packages(item, best.row)
+          : null;
+        const hint = there != null && there < net(here, product) * n - 1e-9 ? { store: best.store, cost: there } : null;
         return { price: here.price, cost: here.price * n, currency, row: here, unit: perUnit(here.price, here), per: base[here.package_unit][0], from: null, hint, packages: n };
       }
       const best = cheapest(product);
@@ -355,42 +411,56 @@ export function prices(data, householdCurrency) {
     },
 
     // total is the estimated total of the entries a view shows, in its currency; for a store with a VAT refund also
-    // without VAT.
+    // without VAT. A price estimated from another store counts as the shelf price here, with this store's VAT in it.
     total(entries, store) {
+      const refund = store?.vat_refund && store.prices !== false;
       let total = 0;
       let withoutVAT = 0;
       for (const { item, product } of entries) {
         const s = this.shown(item, product, store);
         if (!s) continue;
         total += s.cost;
-        withoutVAT += (s.from ? s.price : net(s.row, product)) * s.packages;
+        if (refund) withoutVAT += net({ store_id: store.id, price: s.price }, product) * s.packages;
       }
-      const refund = store?.vat_refund && store.prices !== false ? { withoutVAT } : null;
-      return { total, currency: currencyOf(store), refund };
+      return { total, currency: currencyOf(store), refund: refund ? { withoutVAT } : null };
     },
   };
 }
 
-// doneShopping is the change that ends a trip: the checked items the view of store shows leave the list, each store
-// they were checked off in gets a trip with the prices shown, and those prices are recorded again for that store.
-export function doneShopping(data, store, householdCurrency, at = new Date().toISOString()) {
+// receiptPrice is the price a receipt's line records for its product: a counted line's price for one, for the
+// product's package; a weighed line's price for the product's package where that is a weight too, else for a kilogram,
+// since what is weighed has no package of its own; any other line's total, for the quantity a member gave it.
+export function receiptPrice({ total, quantity, weighed }, unit, product) {
+  const cents = (v) => Math.round(v * 100) / 100;
+  if (unit === 'pc') return { price: cents(total / quantity), package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
+  if (!weighed) return { price: total, package_amount: quantity, package_unit: unit };
+  const usual = product.package_amount > 0 && base[product.package_unit]?.[0] === base[unit][0];
+  const [amount, of] = usual ? [product.package_amount, product.package_unit] : [1, base[unit][0]];
+  return { price: cents((total / (quantity * base[unit][1])) * amount * base[of][1]), package_amount: amount, package_unit: of };
+}
+
+// inTrip says whether "Done shopping" in the view of store takes an item: one checked off there or in "All", and in
+// "All" every checked one. What was checked off in another store's view stays on the list, for that store's trip.
+export const inTrip = (item, store) => isChecked(item) && (!store || !item.checked_store_id || item.checked_store_id === store.id);
+
+// doneShopping is the change that ends a trip: the items the view of store shows that are in the trip leave the list
+// as one trip to where, the store of the view or, in "All", the one chosen, if any. Each goes with that store's own
+// price and what it cost by it, and those prices are recorded again for the store.
+export function doneShopping(data, store, householdCurrency, at = new Date().toISOString(), where = store) {
   const p = prices(data, householdCurrency);
-  const taken = groups(data, store).flatMap((g) => g.entries).filter((e) => isChecked(e.item));
+  const taken = groups(data, store).flatMap((g) => g.entries).filter((e) => inTrip(e.item, store));
+  if (!taken.length) return [];
   const changes = [];
-  const trips = new Map();
-  for (const { item, product } of taken) {
-    const where = data.stores.find((s) => s.id === item.checked_store_id) ?? null;
+  const items = taken.map(({ item, product }) => {
     const row = where && p.at(product, where);
     if (row) {
       changes.push({ entity: 'prices', entity_id: crypto.randomUUID(),
         fields: { product_id: product.id, store_id: where.id, price: row.price, package_amount: row.package_amount, package_unit: row.package_unit, source: 'trip', at } });
     }
-    if (!trips.has(where?.id ?? null)) trips.set(where?.id ?? null, []);
-    trips.get(where?.id ?? null).push({ product_id: product.id, amount: item.amount, unit: item.unit, price: row?.price ?? null, currency: p.currencyOf(where) });
-  }
-  for (const [storeID, items] of trips) {
-    changes.push({ entity: 'trips', entity_id: crypto.randomUUID(), fields: { store_id: storeID, at, items } });
-  }
+    return { product_id: product.id, amount: item.amount, unit: item.unit, price: row?.price ?? null,
+      cost: row ? Math.round(row.price * p.packages(item, row) * 100) / 100 : null, currency: p.currencyOf(where) };
+  });
+  changes.push({ entity: 'trips', entity_id: crypto.randomUUID(), fields: { store_id: where?.id ?? null, at, items } });
   for (const { item } of taken) changes.push({ entity: 'items', entity_id: item.id, delete: true });
   // A planned entry whose last item is bought is ready.
   const gone = new Set(taken.map((e) => e.item.id));
@@ -404,13 +474,14 @@ export function doneShopping(data, store, householdCurrency, at = new Date().toI
   return changes;
 }
 
-const spoons = /^(el|tl|essl\.?|teel\.?|tbsp|tsp|prisen?|msp\.?|pinch(es)?|etwas|wenig|some|n\. ?b\.?)$/i;
+const spoons = /^(el|tl|essl\.?|teel\.?|tbsp|tsp|prisen?|msp\.?|pinch(es)?|cups?|tassen?|etwas|wenig|some|n\. ?b\.?)$/i;
 const pieces = /^(dosen?|packungen?|pck\.?|pkg\.?|stk\.?|stück|stücke|scheiben?|cans?|packs?|pieces?|cloves?|slices?)$/i;
 const bunches = /^(bund|bünde|bunch(es)?|molhos?)$/i;
 const metric = { g: 'g', gr: 'g', gramm: 'g', kg: 'kg', ml: 'ml', cl: 'cl', dl: 'dl', l: 'l', liter: 'l' };
 
 // ingredient reads an ingredient as a recipe writes it: "400g Crème fraîche", "2 Dosen Champignons (optional)",
-// "1 EL Olivenöl". Spoons and pinches are no amount to buy; cans are pieces; a bunch is a package of its product.
+// "1 EL Olivenöl", "1 1/2 dl Milch". Spoons, cups and pinches are no amount to buy; cans are pieces; a bunch is a
+// package of its product.
 export function ingredient(text) {
   let rest = text.trim();
   const optional = /\boptional\b/i.test(rest);
@@ -418,9 +489,16 @@ export function ingredient(text) {
   rest = rest.replace(/\([^)]*\)/g, ' ').replace(/,\s.*$/, '').trim();
   let amount = null;
   let unit = '';
-  const m = rest.match(/^(\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?|½|¼|¾|\d+\/\d+)\s*/);
-  if (m) {
-    amount = m[1].includes('/') ? m[1].split('/').reduce((a, b) => a / b) : fractions[m[1]] ?? Number(m[1].split(/[-–]/).pop().trim().replace(',', '.'));
+  // "ca. 200 g" is 200 g, "eine Prise" one pinch, and "2 x 400 g" 800 g.
+  rest = rest.replace(/^(ca\.?|circa|etwa|about)\s+/i, '').replace(/^(eine?[nr]?|an?|uma?)\s+/i, '1 ');
+  const times = rest.match(/^(\d+)\s*[x×]\s*(?=\d)/i);
+  if (times) rest = rest.slice(times[0].length);
+  // A number, a range, of which the upper end counts, a fraction, or a number and a fraction: "1 1/2", "1½".
+  const m = rest.match(/^(?:(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?(?![.,]?\d|\s*[/⁄]))?\s*(\d+\s*[/⁄]\s*\d+|[½¼¾⅓⅔⅛])?\s*/);
+  if (m[1] || m[3]) {
+    const whole = Number((m[2] ?? m[1] ?? '0').replace(',', '.'));
+    const part = m[3] ? fractions[m[3]] ?? m[3].split(/[/⁄]/).reduce((a, b) => a / b) : 0;
+    amount = Math.round((whole + part) * (times?.[1] ?? 1) * 1000) / 1000;
     rest = rest.slice(m[0].length);
   }
   const word = rest.match(/^([^\s\d]+)\s*/);
@@ -436,14 +514,24 @@ export function ingredient(text) {
     unit = pieces.test(word[1]) ? 'pc' : 'bunch';
     rest = rest.slice(word[0].length);
   }
-  return { amount, unit, name: rest.replace(/\s+/g, ' ').trim() || text.trim(), optional };
+  // "1 cup of flour" is flour.
+  return { amount, unit, name: rest.replace(/^of\s+/i, '').replace(/\s+/g, ' ').trim() || text.trim(), optional };
 }
 
-// scale is an amount for portions instead of the recipe's yield, rounded as one would buy it.
+// scale is an amount for portions instead of the recipe's yield, rounded as one would buy it. For the recipe's own
+// portions it is the amount as written: a quarter of a litre stays one.
 export function scale(amount, from, to) {
-  if (amount == null || !from || !to) return amount;
+  if (amount == null || !from || !to || from === to) return amount;
   const v = (amount * to) / from;
-  return v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+  return v >= 10 ? Math.round(v) : v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+}
+
+// yieldFor is what a recipe makes, "2 Bleche", for so many portions. The number its portions were read from follows
+// them, a range, "4-6", as one number; a yield that counts something else first, "1 pie (8 servings)", gives way to
+// the number alone.
+export function yieldFor(recipe, portions) {
+  const m = recipe.yield?.match(/\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?/);
+  return m && parseFloat(m[0].replace(',', '.')) === recipe.portions ? recipe.yield.replace(m[0], String(portions)) : String(portions);
 }
 
 // productFor is the product an ingredient means: the one remembered for its name, never (null, for water), or one
@@ -451,7 +539,7 @@ export function scale(amount, from, to) {
 export function productFor(data, name) {
   const mapping = data.ingredient_mappings.find((m) => normalize(m.name) === normalize(name));
   if (mapping) return mapping.product_id ? data.products.find((p) => p.id === mapping.product_id) ?? undefined : null;
-  return data.products.find((p) => sameWords(p.name, name)) ?? undefined;
+  return named(data.products, name) ?? undefined;
 }
 
 // recipeCost is what the amounts a recipe uses cost for so many portions, at each product's cheapest latest price in
@@ -505,6 +593,46 @@ export function readyChanges(data, entry) {
 export function backChanges(data, entry) {
   if (entry.state === 'ready') return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'planned', added: 0 } }];
   return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'idea', date: null, added: 0 } }, ...offList(data, entry)];
+}
+
+// removeChanges take a plan entry out of the plan, removed or cooked, and with it what it put on the list and is not
+// checked off, as marking it ready does.
+export function removeChanges(data, entry) {
+  return [{ entity: 'plan_entries', entity_id: entry.id, delete: true }, ...offList(data, entry)];
+}
+
+// portionChanges set the portions a plan entry is cooked for, and what it put on the list and is not checked off
+// follows them: an item's share is what the recipe's lines for its product come to, or, where it is not what they
+// came to before, the share scaled.
+export function portionChanges(data, entry, portions) {
+  const changes = [{ entity: 'plan_entries', entity_id: entry.id, fields: { portions } }];
+  const recipe = data.recipes.find((r) => r.id === entry.recipe_id);
+  const lines = (recipe?.ingredients ?? []).map(ingredient).filter((ing) => ing.amount != null);
+  for (const item of data.items) {
+    const link = (item.plan ?? []).find((l) => l.entry_id === entry.id);
+    if (!link || isChecked(item)) continue;
+    const mine = lines.filter((ing) => ing.unit === link.unit && productFor(data, ing.name)?.id === item.product_id);
+    const sum = (to) => mine.reduce((a, ing) => a + scale(ing.amount, recipe.portions, to), 0);
+    const amount = mine.length && sum(entry.portions) === link.amount ? sum(portions) : scale(link.amount, entry.portions, portions);
+    if (amount === link.amount) continue;
+    const same = item.amount != null && item.unit === link.unit;
+    changes.push({ entity: 'items', entity_id: item.id,
+      fields: { plan: item.plan.map((l) => (l === link ? { ...link, amount } : l)), ...(same && { amount: Math.max(0, item.amount - link.amount + amount) }) } });
+  }
+  return changes;
+}
+
+// dropChanges take an item off the list by hand. A planned entry that waits for it no longer counts it, and with its
+// last item gone it is ready, as when the last one is bought.
+export function dropChanges(data, item) {
+  const changes = [{ entity: 'items', entity_id: item.id, delete: true }];
+  for (const { entry_id: id } of item.plan ?? []) {
+    const entry = data.plan_entries.find((e) => e.id === id && e.state === 'planned');
+    const last = !data.items.some((i) => i.id !== item.id && (i.plan ?? []).some((l) => l.entry_id === id));
+    if (!entry || (isChecked(item) && !last)) continue;
+    changes.push({ entity: 'plan_entries', entity_id: id, fields: { ...(!isChecked(item) && { added: Math.max(0, entry.added - 1) }), ...(last && { state: 'ready' }) } });
+  }
+  return changes;
 }
 
 function offList(data, entry) {

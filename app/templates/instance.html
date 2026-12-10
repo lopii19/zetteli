@@ -21,7 +21,7 @@
 <div class="screen">
   <div class="topbar"><a class="pill back" href="/#/settings">{{template "back"}}{{t .Lang "settings.title"}}</a></div>
   <h1>{{t .Lang "instance.title"}}</h1>
-  {{template "messages" .}}
+  {{if not .Open}}{{template "messages" .}}{{end}}
   <section>
     <h2>{{t .Lang "instance.households"}}</h2>
     <ul class="cards">{{range .Households}}
@@ -44,11 +44,9 @@
       <li>{{if and $.Local .Local}}<a class="row" href="/instance/users/{{.ID}}">{{else}}<div class="row">{{end}}
         <span class="avatar small {{if .Active}}plain{{else}}off{{end}}" aria-hidden="true">{{initial .Name}}</span>
         <span class="lines">
-          <span class="name-line"><span class="name">{{.Name}}</span>{{if eq .ID $.User.ID}}<span class="tag">{{t $.Lang "members.you"}}</span>{{end}}</span>
+          <span class="name-line"><span class="name">{{.Name}}</span>{{if eq .ID $.User.ID}}<span class="tag">{{t $.Lang "members.you"}}</span>{{end}}{{if .Admin}}<span class="tag accent">{{t $.Lang "field.instance_admin"}}</span>{{end}}{{if not .Active}}<span class="tag off">{{t $.Lang "instance.inactive"}}</span>{{end}}</span>
           {{with .Email}}<span class="sub">{{.}}</span>{{end}}
         </span>
-        {{if .Admin}}<span class="tag accent">{{t $.Lang "field.instance_admin"}}</span>{{end}}
-        {{if not .Active}}<span class="tag off">{{t $.Lang "instance.inactive"}}</span>{{end}}
       {{if and $.Local .Local}}{{template "chevron"}}</a>{{else}}</div>{{end}}</li>{{end}}
     </ul>
     {{if .Local}}<a class="row dashed" href="#new-user">{{template "plus"}}{{t .Lang "instance.add_user"}}</a>{{end}}
@@ -69,7 +67,8 @@
       <label>{{t .Lang "field.currency"}}<input name="currency" required pattern="[A-Za-z]{3}" value="{{or (.Form.Get "currency") "CHF"}}"></label>
       <label>{{t .Lang "field.time_zone"}}<input name="time_zone" required list="zones" value="{{or (.Form.Get "time_zone") "Europe/Zurich"}}"></label>
     </div>
-    <label>{{t .Lang "role.admin"}}<input name="admin" required autocomplete="off" placeholder="{{t .Lang "field.login_name"}}" value="{{or (.Form.Get "admin") .User.Name}}"></label>
+    <label>{{t .Lang "role.admin"}}<input name="admin" required autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="{{t .Lang "field.login_name"}}" value="{{or (.Form.Get "admin") .User.Name}}"></label>
+    {{if eq .Open "new-household"}}{{template "messages" .}}{{end}}
     <div class="buttons">
       <a href="/instance">{{t .Lang "action.cancel"}}</a>
       <button class="primary">{{t .Lang "action.add"}}</button>
@@ -82,9 +81,10 @@
 <div class="overlay{{if eq .Open "new-user"}} open{{end}}" id="new-user">
   <form class="sheet" method="post" action="/instance/users" role="dialog" aria-labelledby="new-user-title">
     <h2 id="new-user-title">{{t .Lang "instance.add_user"}}</h2>
-    <label>{{t .Lang "field.name"}}<input name="name" required autocomplete="off" value="{{.Form.Get "name"}}"></label>
-    <label>{{t .Lang "field.password"}}<input type="password" name="password" required minlength="{{.MinPassword}}" autocomplete="new-password"></label>
+    <label>{{t .Lang "field.name"}}<input name="name" required autocomplete="off" autocorrect="off" value="{{.Form.Get "name"}}"></label>
+    <label>{{t .Lang "field.password"}}<span class="reveal"><input type="password" name="password" required minlength="{{.MinPassword}}" autocomplete="new-password">{{template "reveal" .Lang}}</span></label>
     <label class="row-field switch"><span class="grow">{{t .Lang "field.instance_admin"}}</span><input type="checkbox" role="switch" name="admin" value="1"{{if .Form.Get "admin"}} checked{{end}}></label>
+    {{if eq .Open "new-user"}}{{template "messages" .}}{{end}}
     <div class="buttons">
       <a href="/instance">{{t .Lang "action.cancel"}}</a>
       <button class="primary">{{t .Lang "action.add"}}</button>
@@ -117,7 +117,7 @@
     <ul class="card rows">{{range $i, $name := .Admins}}
       <li class="row-field"><span class="grow">{{$name}}</span>
         {{if gt (len $h.Admins) 1}}<form method="post" action="/instance/households/{{$h.ID}}/admins/{{index $h.AdminIDs $i}}/delete"><button class="icon" aria-label="{{t $.Lang "instance.remove_admin"}}: {{$name}}">{{template "close"}}</button></form>{{end}}</li>{{end}}
-      <li class="row-field"><form class="add-line grow" method="post" action="/instance/households/{{.ID}}/admins">{{template "plus"}}<input name="admin" required autocomplete="off" autocapitalize="none" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}" value="{{$.Form.Get "admin"}}"><button class="pill">{{t $.Lang "action.add"}}</button></form></li>
+      <li class="row-field"><form class="add-line grow" method="post" action="/instance/households/{{.ID}}/admins">{{template "plus"}}<input name="admin" required autocomplete="off" autocapitalize="none" autocorrect="off" placeholder="{{t $.Lang "field.login_name"}}" aria-label="{{t $.Lang "field.add_admin"}}" value="{{$.Form.Get "admin"}}"><button class="pill">{{t $.Lang "action.add"}}</button></form></li>
     </ul>
     <p class="hint">{{t $.Lang "instance.admins_hint"}}</p>
   </section>
@@ -156,7 +156,7 @@
   <section>
     <h2>{{t $.Lang "field.password_new"}}</h2>
     <div class="card rows">
-      <div class="row-field"><label for="password">{{t $.Lang "field.password"}}</label><input id="password" type="password" name="password" minlength="{{$.MinPassword}}" autocomplete="new-password" form="user"></div>
+      <div class="row-field"><label for="password">{{t $.Lang "field.password"}}</label><span class="reveal"><input id="password" type="password" name="password" minlength="{{$.MinPassword}}" autocomplete="new-password" form="user">{{template "reveal" $.Lang}}</span></div>
     </div>
     <p class="hint">{{t $.Lang "instance.password_hint"}}</p>
   </section>

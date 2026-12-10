@@ -4,7 +4,7 @@ import { expect } from '@playwright/test';
 export async function signIn(page, name) {
   await page.goto('/login');
   await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Passwort').fill(name);
+  await page.getByLabel('Passwort', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Anmelden' }).click();
   await expect(page.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
 }

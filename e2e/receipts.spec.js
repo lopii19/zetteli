@@ -60,6 +60,13 @@ test('a receipt added when the trip ends is confirmed in the sheet, and what it 
   await expect(trip).toHaveCount(0);
   await expect(page.locator('.toast')).toHaveText('3 Preise bei Migros gespeichert');
   await expect(page.locator('.items li', { hasText: 'Mozzarella' })).not.toHaveClass(/checked/);
+
+  // The receipt's price is what the list shows from now on, not the older one the trip went with: 2.30 for 0.512 kg.
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await page.getByRole('searchbox').fill('Tomatoes');
+  await page.getByRole('searchbox').press('Enter');
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await expect(page.locator('.items li', { hasText: 'Tomatoes' }).locator('.price .amount')).toHaveText(/4[.,]49/);
 });
 
 test('a done receipt is edited, its prices saved again, and deleted', async ({ page }) => {

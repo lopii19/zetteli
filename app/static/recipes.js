@@ -5,7 +5,7 @@ import { addToList, isChecked, isStaple, normalize, recipePicks } from './model.
 import { api, ask, fail, h, icon, locale, money, motion, nav, openSheet, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
 import { status } from './list.js';
-import { photo, planRecipe, tile, tone } from './plan.js';
+import { isPlanned, photo, planRecipe, tile, tone } from './plan.js';
 
 // The recipes screen shows one group at a time: a folder, by its ID, a book or a site, by its name, or the household's own.
 const ours = 'ours';
@@ -30,10 +30,13 @@ function pick({ recipe, portion, days, cheap, quick, due }) {
         portion != null && badge(money(portion, state.household.currency), cheap),
         recipe.minutes > 0 && badge(t('plan.minutes', { n: recipe.minutes }), quick),
         days != null && badge(days < 14 ? ago.format(-days, 'day') : ago.format(-Math.round(days / 7), 'week'), due))),
-    h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: recipe.name }), onclick: () => planRecipe(recipe) }, t('recipes.to_plan')));
+    isPlanned(recipe)
+      ? h('span', { class: 'done-mark' }, icon('check', 16), t('recipes.planned'))
+      : h('button', { class: 'pill', 'aria-label': t('plan.add_recipe', { name: recipe.name }), onclick: () => planRecipe(recipe) }, t('recipes.to_plan')));
 }
 
-export function recipesScreen() {
+// The screen keeps its suggestions while it is open, so that planning one does not put another under the finger.
+export function recipesScreen(arg, kept) {
   const groups = [...folders().map((f) => f.id), ...[...new Set(state.data.recipes.map(group))].filter((g) => g && !state.data.folders.some((f) => f.id === g))
     .sort((a, b) => (a === ours) - (b === ours) || a.localeCompare(b))];
   if (!groups.includes(shelf.group)) shelf.group = null;
@@ -42,7 +45,8 @@ export function recipesScreen() {
   const shown = state.data.recipes
     .filter((r) => (!shelf.group || group(r) === shelf.group) && (!q || normalize([r.name, ...(r.ingredients ?? [])].join(' ')).includes(q)))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const picks = !q && !shelf.group ? recipePicks(state.data, state.household.currency, today()) : [];
+  if (!kept.picks?.length) kept.picks = recipePicks(state.data, state.household.currency, today());
+  const picks = !q && !shelf.group ? kept.picks.map((p) => ({ ...p, recipe: state.data.recipes.find((r) => r.id === p.recipe.id) })).filter((p) => p.recipe) : [];
   return h('div', { class: 'screen recipes' },
     nav('recipes', state.household),
     h('h1', {}, t('recipes.title')),
@@ -67,13 +71,17 @@ export function recipesScreen() {
       });
     })),
     h('div', { class: 'empty', hidden: state.data.recipes.length > 0 }, h('p', {}, t('recipes.empty')), h('p', { class: 'hint' }, t('recipes.empty_hint'))),
+    state.data.recipes.length > 0 && shown.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('recipes.empty_view'))),
     h('div', { class: 'bottombar' }, h('button', {
       class: 'fab', 'aria-label': t('own.new'),
       onclick: () => newRecipe(state.data.folders.find((f) => f.id === shelf.group)?.id ?? null),
     }, icon('plus', 28))));
 }
 
-const isLink = (text) => /^https?:\/\//i.test(text);
+// isLink is whether what is typed is an address, also one without its scheme, "www.chefkoch.de/rezepte/1"; address
+// is that with its scheme.
+export const isLink = (text) => /^(https?:\/\/|www\.)/i.test(text);
+const address = (text) => text.trim().replace(/^(?=www\.)/i, 'https://');
 
 // folderTaken is whether a folder other than except has the name, as the server compares them.
 export const folderTaken = (name, except) => state.data.folders.some((f) => f.id !== except?.id && f.name.trim().toLowerCase() === name.trim().toLowerCase());
@@ -112,6 +120,11 @@ export function newRecipe(shown, text = '') {
     id: 'new-recipe', autocomplete: 'off', placeholder: t('own.name_placeholder'), value: text,
     oninput: () => {
       clearTimeout(timer);
+      // What a link brought goes with the link: a name typed in its place is a recipe of its own.
+      if (asked && !isLink(input.value.trim())) {
+        drop();
+        asked = '';
+      }
       timer = setTimeout(look, 500);
       draw();
     },
@@ -149,7 +162,7 @@ export function newRecipe(shown, text = '') {
     loading = true;
     draw();
     try {
-      const answer = await api('POST', path('/recipes'), { url: text });
+      const answer = await api('POST', path('/recipes'), { url: address(text) });
       await sync();
       found = answer;
       const recipe = state.data.recipes.find((r) => r.id === answer.id);
@@ -163,7 +176,7 @@ export function newRecipe(shown, text = '') {
       if (asked !== text || !dialog.open) drop();
     } catch (e) {
       if (e.message === 'error.no_recipe') {
-        ({ books } = await api('GET', path(`/sources/books?url=${encodeURIComponent(text)}`)).catch(() => ({ books: null })));
+        ({ books } = await api('GET', path(`/sources/books?url=${encodeURIComponent(address(text))}`)).catch(() => ({ books: null })));
       }
       if (!books) problem = e;
     }
@@ -183,7 +196,7 @@ export function newRecipe(shown, text = '') {
       : recipe ? [h('div', { class: 'preview' },
         h('span', { class: 'cover', 'data-tone': tone(recipe) }, icon('fork', 24), photo(recipe)),
         h('span', { class: 'lines' },
-          h('span', { class: 'found' }, icon('check', 14), t('recipes.found')),
+          h('span', { class: 'found' }, icon('check', 14), t(found.created ? 'recipes.found' : 'recipes.known')),
           nameInput,
           h('span', { class: 'sub' }, [host(recipe.url), recipe.minutes && t('plan.minutes', { n: recipe.minutes }),
             recipe.ingredients.length > 0 && tn('recipes.ingredient_count', recipe.ingredients.length),
@@ -191,7 +204,7 @@ export function newRecipe(shown, text = '') {
         !recipe.steps?.length && h('p', { class: 'hint' }, t('recipes.no_steps_hint'))]
       : link && books ? h('div', { class: 'preview' }, h('span', { class: 'lines' },
         h('span', { class: 'name' }, t('plan.site_title')),
-        h('span', { class: 'sub' }, tn('plan.site_books', books.length, { site: host(text), books: books.join(', ') })),
+        h('span', { class: 'sub' }, tn('plan.site_books', books.length, { site: host(address(text)), books: books.join(', ') })),
         h('span', { class: 'sub' }, t(admin ? 'plan.site_hint' : 'plan.site_admin'))))
       : link && problem ? h('div', { class: 'preview' }, h('span', { class: 'hint' }, t(problem.message?.startsWith('error.') ? problem.message : 'error.network')))
       : ''].flat().filter(Boolean));
@@ -213,9 +226,10 @@ export function newRecipe(shown, text = '') {
     const ready = text && (!link || recipe);
     const asLink = h('button', { type: 'button', onclick: planLink }, t('plan.site_link'));
     buttons.replaceChildren(...(link && books ? [asLink, admin && h('button', { type: 'button', class: 'primary', onclick: addSite }, t('plan.site_add'))]
-      : link && problem ? [asLink]
+      // What is no address at all is no link to plan either.
+      : link && problem ? [problem.message !== 'error.invalid' && asLink]
         : [h('button', { type: 'submit', disabled: !ready }, t('action.save')),
-          h('button', { type: 'button', class: 'primary', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]));
+          h('button', { type: 'button', class: 'primary', disabled: !ready, onclick: () => save(true) }, t('recipes.save_plan'))]).filter(Boolean));
   }
 
   function save(andPlan) {
@@ -235,7 +249,7 @@ export function newRecipe(shown, text = '') {
       if (Object.keys(fields).length) changes.push({ entity: 'recipes', entity_id: recipe.id, fields });
       if (changes.length) change(...changes);
       if (andPlan) planRecipe(recipe);
-      toast(t(andPlan ? 'plan.planned_again' : 'recipes.added', { name }));
+      toast(t(andPlan ? 'plan.planned_again' : found.created ? 'recipes.added' : 'done.saved', { name }));
       // The recipe's tile glows once the sheet is gone, to show where it went.
       leave(() => {
         const tile = document.querySelector(`.recipe[data-id="${recipe.id}"]`);
@@ -265,7 +279,9 @@ export function newRecipe(shown, text = '') {
   function planLink() {
     kept = true;
     leave();
-    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url: input.value.trim(), state: 'idea', added_by: state.me?.id } });
+    const url = address(input.value);
+    change({ entity: 'plan_entries', entity_id: crypto.randomUUID(), fields: { url, state: 'idea', added_by: state.me?.id } });
+    toast(t('plan.planned_again', { name: host(url) }));
   }
 
   async function addSite() {
@@ -273,7 +289,7 @@ export function newRecipe(shown, text = '') {
     leave();
     toast(t('recipes.source_loading'));
     try {
-      const { id } = await api('POST', path('/sources'), { url: input.value.trim() });
+      const { id } = await api('POST', path('/sources'), { url: address(input.value) });
       await sync();
       toast(tn('recipes.source_added', state.data.recipes.filter((r) => r.source_id === id).length));
     } catch (e) {
@@ -349,7 +365,7 @@ export function staplesScreen(arg, kept) {
   return h('div', { class: 'screen staples' },
     h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
     h('header', {}, h('h1', {}, t('staples.title')), h('p', { class: 'hint' }, t('staples.hint'))),
-    groups.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('staples.empty')), h('p', { class: 'hint' }, t('staples.empty_hint'))),
+    groups.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('staples.empty')), h('p', { class: 'hint' }, t(state.household.role === 'admin' ? 'staples.empty_hint' : 'staples.empty_hint_member'))),
     groups.map((g) => h('section', {},
       h('h2', {}, g.c.name),
       h('ul', { class: 'card rows' }, g.products.map((p) => h('li', { class: 'ingredient' }, h('div', { class: 'pick' },
@@ -360,5 +376,5 @@ export function staplesScreen(arg, kept) {
         h('label', { class: 'grow name', for: `staple-${p.id}` }, p.name),
         onList.has(p.id) && h('span', { class: 'meta' }, t('staples.on_list')))))))),
     groups.length > 0 && h('div', { class: 'bottombar wide' },
-      h('button', { class: 'button primary grow', disabled: chosen.length === 0, onclick: add }, tn('staples.add', chosen.length))));
+      h('button', { class: 'button primary grow', disabled: chosen.length === 0, onclick: add }, chosen.length ? tn('staples.add', chosen.length) : t('staples.add_none'))));
 }

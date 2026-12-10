@@ -159,14 +159,14 @@ func TestReceipts(t *testing.T) {
 	annas.send(
 		set("stores", migros, 1, map[string]any{"name": "Migros City", "position": 1, "category_order": []string{}}),
 		product(tomaten, "Tomaten"), product(gurke, "Gurke"), product(hack, "Hackfleisch"), product(petersilie, "Petersilie"),
-		// The trip that day: these were checked off at Migros.
+		// The trip that day: these were checked off at Migros. The minced meat was bought without being on the list.
 		set("trips", newUUID(), 1, map[string]any{"store_id": migros, "at": "2026-12-02T16:30:00Z", "items": []map[string]any{
-			{"product_id": tomaten}, {"product_id": gurke}, {"product_id": hack}, {"product_id": petersilie}}}),
+			{"product_id": tomaten}, {"product_id": gurke}, {"product_id": petersilie}}}),
 		// Remembered from an earlier receipt.
 		set("receipt_matches", newUUID(), 1, map[string]any{"text": "gurke", "product_id": gurke}),
 	)
 
-	// The language model gets the lines nothing else matched, with the trip's products, and knows that Peterli is
+	// The language model gets the lines nothing else matched, with the household's products, and knows that Peterli is
 	// parsley. A product number it makes up is left out.
 	var asked []string
 	llmServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +245,8 @@ func TestReceipts(t *testing.T) {
 		http.StatusUnprocessableEntity, `"error.not_a_receipt"`)
 	expect(t, send(t, h, "POST", fmt.Sprintf("/api/households/%d/receipts", muster), "application/pdf", "not a pdf", anna),
 		http.StatusUnprocessableEntity, `"error.not_a_receipt"`)
+	expect(t, send(t, h, "POST", fmt.Sprintf("/api/households/%d/receipts", muster), "application/pdf", strings.Repeat(" ", maxReceipt+1), anna),
+		http.StatusRequestEntityTooLarge, `"error.too_large"`)
 
 	// Once a member confirmed "Peterli glatt" as parsley, the next receipt knows it, without the model.
 	annas.send(set("receipt_matches", newUUID(), 2, map[string]any{"text": "peterli glatt", "product_id": petersilie}),

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -462,11 +463,18 @@ type storedLine struct {
 	Ignored   bool    `json:"ignored"`
 }
 
+// maxReceipt is the largest PDF read as a receipt; the phone says so before it sends a larger one.
+const maxReceipt = 5 << 20
+
 // addReceipt reads a receipt's PDF and keeps its lines, matched as far as they can be, for a member to confirm.
 func (a *app) addReceipt(w http.ResponseWriter, r *http.Request, m *member) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 5<<20))
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxReceipt+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "error.invalid")
+		return
+	}
+	if len(body) > maxReceipt {
+		writeError(w, http.StatusRequestEntityTooLarge, "error.too_large")
 		return
 	}
 	lines, err := pdfLines(body)
@@ -501,21 +509,21 @@ func (a *app) importReceipt(ctx context.Context, m *member, rc *receipt) (string
 	if err := a.db.QueryRow(ctx, "SELECT id::text FROM stores WHERE strpos(lower(name), lower($1)) > 0 ORDER BY position LIMIT 1", rc.Chain).Scan(&store); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", err
 	}
-	// The candidates are what was checked off at that store that day, else every product.
+	// The candidates are what was checked off at that store that day, and for a line none of them fits every product:
+	// what was bought without being on the list.
 	rows, _ := a.db.Query(ctx, `
 		SELECT DISTINCT p.id::text, p.name FROM trips t CROSS JOIN jsonb_array_elements(t.items) AS i
 		JOIN products p ON p.id = (i->>'product_id')::uuid
 		JOIN households h ON h.id = t.household_id
 		WHERE t.store_id = $1::uuid AND (t.at AT TIME ZONE h.time_zone)::date = $2::date`, store, day)
-	candidates, err := pgx.CollectRows(rows, pgx.RowToStructByPos[candidate])
+	bought, err := pgx.CollectRows(rows, pgx.RowToStructByPos[candidate])
 	if err != nil {
 		return "", err
 	}
-	if len(candidates) == 0 {
-		rows, _ := a.db.Query(ctx, "SELECT id::text, name FROM products")
-		if candidates, err = pgx.CollectRows(rows, pgx.RowToStructByPos[candidate]); err != nil {
-			return "", err
-		}
+	rows, _ = a.db.Query(ctx, "SELECT id::text, name FROM products")
+	candidates, err := pgx.CollectRows(rows, pgx.RowToStructByPos[candidate])
+	if err != nil {
+		return "", err
 	}
 	remembered := map[string]*string{}
 	rows, _ = a.db.Query(ctx, "SELECT lower(text), product_id::text FROM receipt_matches")
@@ -532,7 +540,7 @@ func (a *app) importReceipt(ctx context.Context, m *member, rc *receipt) (string
 		lines[i] = storedLine{receiptLine: l}
 		if p, ok := remembered[strings.ToLower(l.Text)]; ok {
 			lines[i].ProductID, lines[i].By, lines[i].Ignored = p, by("memory"), p == nil
-		} else if id := matchName(l.Text, candidates); id != "" {
+		} else if id := cmp.Or(matchName(l.Text, bought), matchName(l.Text, candidates)); id != "" {
 			lines[i].ProductID, lines[i].By = &id, by("name")
 		} else {
 			open = append(open, i)

@@ -31,8 +31,8 @@ Zetteli is a web app you host yourself and install on your phone's home screen. 
 ### Prices
 
 - Each item shows what it cost at this store last time, its price per kg, litre or piece, and a hint such as "↓ Coop CHF 5.20" when another store was cheaper by unit price.
-- An estimated total of what is left to buy sits under the title, where you see it without scrolling.
-- A store can have its own currency. Prices stay as they stood on the shelf and are converted at today's rate (from [Frankfurter](https://frankfurter.dev/)) wherever they are compared or added up.
+- An estimated total of what is left to buy sits under the title, where you see it without scrolling. It says when items without a price are missing from it.
+- A store can have its own currency. Prices stay as they stood on the shelf and are converted at the latest rate (from [Frankfurter](https://frankfurter.dev/)) wherever they are compared or added up.
 - For a store across the border, Zetteli can compare prices without VAT and show how far the receipt is from the minimum for the refund.
 - Prices can be switched off for a store or for the whole household.
 
@@ -43,7 +43,7 @@ Zetteli is a web app you host yourself and install on your phone's home screen. 
 
 ### Receipts
 
-The Migros, Coop and Kaufland apps hand out receipts as PDFs. Zetteli reads them and turns each line into a price:
+The Migros, Coop and Kaufland apps hand out receipts as PDFs. On an iPhone, save the PDF from the store's app to Files; Zetteli picks it from there. Zetteli reads the PDF and turns each line into a price:
 
 1. A line someone confirmed before is remembered, so from the second receipt on most lines match by themselves.
 2. Otherwise the product's name is looked for in the line, also in the plural, at the end of a compound word (vine tomatoes written as one word still match tomatoes) or cut short, as receipts often print it.
@@ -54,7 +54,7 @@ You confirm or change each match before the prices are saved. A receipt can also
 ### Recipes and the meal plan
 
 - Paste a recipe's address and Zetteli reads its [schema.org Recipe](https://schema.org/Recipe) data, which most recipe sites publish. A TikTok's recipe comes from its caption.
-- Every recipe is kept for offline use: ingredients, steps, portions, cooking time, nutrition and what a portion costs at your prices. Edit anything; once edited, the copy is yours and no longer refreshed. Group recipes in folders.
+- Every recipe is kept for offline use: ingredients, steps, portions, cooking time, nutrition and what a portion costs at your prices. Edit anything; once edited, the copy is yours and no longer refreshed, until you take the site's version again. Group recipes in folders.
 - A plan entry is an idea, planned (on a day of the week if you like) or ready. It can be a recipe, a plain link or a note ("the curry from that Thai place"). Ideas show who added them.
 - To shop for a recipe, pick the portions and check what you need, and the ingredients go onto the list. Zetteli learns which product an ingredient means, so it only asks the first time. Amounts add up when the units match.
 - Once everything a planned recipe needs is bought, it turns ready. Cooking it moves it to the history.

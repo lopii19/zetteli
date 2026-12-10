@@ -52,8 +52,9 @@ type priced struct {
 			Price     *float64 `json:"price"`
 		} `json:"items"`
 	} `json:"trips"`
-	Rates   map[string]float64 `json:"rates"`
-	Deleted []struct {
+	Rates     map[string]float64 `json:"rates"`
+	RateDates map[string]string  `json:"rate_dates"`
+	Deleted   []struct {
 		Entity string `json:"entity"`
 		ID     string `json:"id"`
 	} `json:"deleted"`
@@ -144,8 +145,8 @@ func TestPrices(t *testing.T) {
 	if err := a.fetchRates(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if r := annas.prices(-1).Rates; r["EUR"] != 0.9412 || len(r) != 1 {
-		t.Errorf("rates: %v", r)
+	if d := annas.prices(-1); d.Rates["EUR"] != 0.9412 || len(d.Rates) != 1 || d.RateDates["EUR"] != "2026-11-27" {
+		t.Errorf("rates: %v of %v", d.Rates, d.RateDates)
 	}
 	// So does a phone that asks for changes only: the rate changes without any.
 	if r := annas.prices(annas.prices(-1).Seq).Rates; r["EUR"] != 0.9412 {

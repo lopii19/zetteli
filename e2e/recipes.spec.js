@@ -183,7 +183,7 @@ test.describe(() => {
     await page.goto('/#/recipes');
     await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
     await page.getByRole('textbox', { name: 'Name oder Link' }).fill('https://www.chefkoch.de/rezepte/1/paella.html');
-    await expect(page.locator('.preview')).toContainText('Rezept gefunden');
+    await expect(page.locator('.preview')).toContainText('Schon bei den Rezepten');
     await expect(page.locator('.preview').getByRole('textbox', { name: 'Name' })).toHaveValue('Paella');
     // The seed's Paella has ingredients and no steps, which the sheet says.
     await expect(page.locator('.new-recipe')).toContainText('Es wurden keine Schritte gefunden.');
@@ -198,6 +198,25 @@ test.describe(() => {
     await expect(page.locator('.recipe')).toHaveText([/Paella.*Geplant/]);
   });
 
+  test('a name typed in place of a link is a recipe of its own, without what the link brought', async ({ page }) => {
+    const { recipes } = await (await page.request.get('/api/households/1/changes')).json();
+    const loose = recipes.find((r) => r.url && !r.folder_id);
+    const site = new URL(loose.url).hostname.replace(/^www\./, '');
+    await page.route('**/api/households/*/recipes', (r) => r.fulfill({ status: 201, json: { id: loose.id, created: false } }));
+    const sheet = page.locator('.new-recipe');
+    await page.goto('/#/recipes');
+    await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
+    await page.getByRole('textbox', { name: 'Name oder Link' }).fill(loose.url);
+    await expect(sheet.getByRole('button', { name: site })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('textbox', { name: 'Name oder Link' }).fill('Sonntagsbraten');
+    await expect(sheet.locator('.preview')).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: site })).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Speichern', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Sonntagsbraten');
+    await expect(page.locator('.chips').getByRole('button', { name: site })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Löschen' }).click();
+  });
+
   test("a link's recipe is renamed in the sheet and goes into a folder named after its site, which the next sheet offers", async ({ page }) => {
     const { recipes } = await (await page.request.get('/api/households/1/changes')).json();
     const paella = recipes.find((r) => r.name === 'Paella');
@@ -210,7 +229,7 @@ test.describe(() => {
       answer = recipe;
       await page.getByRole('button', { name: 'Neues Rezept oder Link' }).click();
       await page.getByRole('textbox', { name: 'Name oder Link' }).fill(recipe.url);
-      await expect(page.locator('.preview')).toContainText('Rezept gefunden');
+      await expect(page.locator('.preview')).toContainText('Schon bei den Rezepten');
     };
 
     // A recipe in no folder goes into its site's, which is then a folder like any other.
@@ -299,8 +318,22 @@ test('the history shows by recipe what was not cooked in a while and what most o
   const often = page.locator('section', { hasText: 'Am häufigsten' }).locator('li', { hasText: 'Potato gratin' });
   await expect(often).toContainText('1× · zuletzt');
   // The gratin is in the plan, which has a recipe once: its row says so instead of planning it again.
-  await expect(often.getByRole('img', { name: 'Geplant' })).toBeVisible();
+  await expect(often.locator('.done-mark')).toHaveText('Geplant');
   await expect(often.getByRole('button', { name: 'In den Plan: Potato gratin' })).toHaveCount(0);
+});
+
+test("a recipe's amounts show for more portions, which changes nothing in the recipe", async ({ page }) => {
+  await page.goto('/#/recipes');
+  await page.getByRole('link', { name: /^Tarte flambée/ }).first().click();
+  const creme = page.locator('.ingredients li', { hasText: 'Crème fraîche' }).locator('.amount');
+  await expect(creme).toHaveText('400 g');
+  await page.getByRole('button', { name: 'Mehr', exact: true }).click();
+  await expect(page.locator('.stepper .value')).toHaveText('5 tarts');
+  await expect(creme).toHaveText('500 g');
+  await expect(page.getByLabel('Portionen', { exact: true })).toHaveValue('4');
+  await page.reload();
+  await expect(creme).toHaveText('400 g');
+  await expect(page.locator('.screen.entry')).not.toContainText('Hier geändert');
 });
 
 test('a recipe shows its steps, which are edited a step a line', async ({ page }) => {
@@ -333,9 +366,8 @@ test('a recipe is read in the plan and edited in the recipes, where its time and
   await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Ofengemüse');
   await page.getByLabel('Zeit').fill('45');
   await page.getByLabel('Zeit').blur();
-  await page.getByRole('button', { name: 'Mehr Portionen' }).click();
-  await page.getByRole('button', { name: 'Mehr Portionen' }).click();
-  await expect(page.locator('.facts .portions b')).toHaveText('2');
+  await page.getByLabel('Portionen', { exact: true }).fill('2');
+  await page.getByLabel('Portionen', { exact: true }).blur();
   await page.getByLabel('kcal').fill('640');
   await page.getByLabel('Protein').fill('22');
   await page.getByLabel('Protein').blur();
@@ -399,6 +431,16 @@ test("a planned entry's day is chosen by tapping it", async ({ page }) => {
   await expect(page.locator('.entry', { hasText: 'Tarte flambée' }).locator('.when')).toContainText('10');
   await page.reload();
   await expect(page.locator('.entry', { hasText: 'Tarte flambée' }).locator('.when')).toContainText('10');
+
+  // A day chosen for an idea plans it.
+  await page.getByRole('link', { name: /^The curry/ }).click();
+  await page.getByLabel('Datum: The curry from that Thai place').fill('2026-12-11');
+  await expect(page.locator('.plan-card')).toContainText('Geplant');
+  await page.getByRole('link', { name: 'Plan' }).click();
+  await expect(page.locator('section', { hasText: 'Geplant' }).locator('.entry', { hasText: 'The curry' }).locator('.when')).toContainText('11');
+  // The other tests know it as an idea.
+  await page.getByRole('link', { name: /^The curry/ }).click();
+  await page.getByRole('button', { name: 'Zurück zur Idee' }).click();
 });
 
 test('a plan row pushed to the left shows Remove, which takes it out of the plan', async ({ page }) => {
@@ -487,6 +529,26 @@ test('a recipe of a recipe site is removed from its page in the recipes, after a
   await sheet.getByRole('button', { name: 'Entfernen' }).click();
   await expect(page.getByRole('heading', { name: 'Rezepte' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Meat pasties/ })).toHaveCount(0);
+});
+
+test('a planned entry removed or cooked takes its ingredients off the list, and the toast brings both back', async ({ page }) => {
+  await page.goto('/#/plan');
+  await page.getByRole('link', { name: /^Tarte flambée/ }).click();
+  await page.getByRole('button', { name: 'Aus dem Plan entfernen' }).click();
+  await expect(page.locator('.entry', { hasText: 'Tarte flambée' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await expect(item(page, 'Crème fraîche')).toHaveCount(0);
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(item(page, 'Crème fraîche')).toHaveCount(1);
+
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await page.getByRole('link', { name: /^Tarte flambée/ }).click();
+  await page.getByRole('button', { name: 'Gekocht' }).click();
+  await expect(page.locator('.entry', { hasText: 'Tarte flambée' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Einkaufsliste' }).click();
+  await expect(item(page, 'Crème fraîche')).toHaveCount(0);
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(item(page, 'Crème fraîche')).toHaveCount(1);
 });
 
 test('a planned entry marked ready takes its ingredients off the list, and a link takes a note', async ({ page }) => {
