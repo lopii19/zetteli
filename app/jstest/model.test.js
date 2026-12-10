@@ -405,3 +405,19 @@ test('a household or a store without prices shows none, and a store has the hous
   const gone = apply({ ...household(), stores: [coop, migros], categories }, [{ entity: 'stores', entity_id: 'coop', delete: true }]);
   assert.equal(gone.categories.find((c) => c.id === 'garden').store_id, null);
 });
+
+test('a bunch is a package of its product: on the list it counts packages, in a recipe it costs one', () => {
+  assert.deepEqual(quantity('2 Bund Petersilie'), { amount: 2, unit: 'bunch', text: 'Petersilie' });
+  assert.deepEqual(ingredient('1 Bund Petersilie, gehackt'), { amount: 1, unit: 'bunch', name: 'Petersilie', optional: false });
+  // Crème fraîche stands in for parsley: 3.10 for a package of 200 g at Migros, 2.60 at Coop.
+  const d = shop();
+  d.items[0] = { ...d.items[0], amount: 2, unit: 'bunch' };
+  const p = prices(d, 'CHF');
+  assert.equal(p.shown(d.items[0], d.products[2], d.stores[1]).cost.toFixed(2), '6.20');
+  // Bunches add up; grams asked for beside them are kept in the note.
+  const data = { ...d, plan_entries: [] };
+  assert.equal(addToList(data, d.products[2], { amount: 1, unit: 'bunch' }).fields.amount, 3);
+  assert.equal(addToList(data, d.products[2], { amount: 50, unit: 'g' }).fields.note, '+ 50 g');
+  const c = recipeCost({ ...d, ingredient_mappings: [] }, { portions: 4, ingredients: ['1 Bund Crème fraîche'] }, 'CHF');
+  assert.deepEqual(c.lines.map((x) => x.toFixed(2)), ['2.60']);
+});

@@ -1,7 +1,7 @@
 // An item of the list, in a sheet over it: its amount, its note and what it costs today, which save at once. And a
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
-import { normalize, prices, units } from './model.js';
+import { normalize, packageUnits, prices, units } from './model.js';
 import { h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
@@ -87,7 +87,7 @@ export function itemSheet(item, product, kept) {
           }),
           h('span', {}, t('item.for')),
           h('input', { name: 'size', type: 'text', inputmode: 'decimal', class: 'size', value: plain(last?.package_amount ?? product.package_amount ?? 1), 'aria-label': t('item.package') }),
-          unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, last?.package_unit || product.package_unit || 'pc', units.filter(Boolean)),
+          unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, last?.package_unit || product.package_unit || 'pc', packageUnits),
           h('button', { class: 'round small accent', 'aria-label': t('action.save') }, icon('check', 20))),
         h('span', { class: 'sub' }, last
           ? [t('item.last_price', { date: date(last.at) }), unit != null && perUnit(unit, per[last.package_unit])].filter(Boolean).join(' · ')
@@ -169,7 +169,7 @@ export function productSheet(id, name = '') {
     h('div', { class: 'field' }, h('label', { for: 'package' }, t('item.package')),
       h('span', { class: 'inputs' },
         h('input', { id: 'package', name: 'package', type: 'text', inputmode: 'decimal', value: plain(product.package_amount), placeholder: '–' }),
-        unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit)))),
+        unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit, ['', ...packageUnits])))),
   h('label', { class: 'field' }, t('item.piece_grams'),
     h('input', { name: 'piece', type: 'text', inputmode: 'decimal', value: plain(product.piece_grams), placeholder: '–' })),
   state.data.stores.length > 0 && stores,

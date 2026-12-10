@@ -6,7 +6,7 @@ import { change, path, render, state, sync, undoable } from './state.js';
 import { productPicker } from './picker.js';
 import { dayTile } from './plan.js';
 import { unitSelect } from './item.js';
-import { units } from './model.js';
+import { packageUnits } from './model.js';
 
 // lineUnit is what a receipt line's quantity counts: the unit a member set, else kilograms for a weighed line and
 // pieces for the rest.
@@ -144,7 +144,7 @@ export function receiptScreen(id, kept) {
               else e.target.value = formatAmount(l.quantity, '');
             },
           }),
-          unitSelect({ 'aria-label': t('item.package_unit'), onchange: (e) => setLine(i, { unit: e.target.value }) }, unit, units.filter(Boolean)))),
+          unitSelect({ 'aria-label': t('item.package_unit'), onchange: (e) => setLine(i, { unit: e.target.value }) }, unit, packageUnits))),
       picking && productPicker({
         kept: (kept.lines ??= {})[i] ??= {},
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),

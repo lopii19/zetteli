@@ -173,6 +173,7 @@
   "unit.ml": "ml",
   "unit.l": "l",
   "unit.pc": "Stk",
+  "unit.bunch": "Bund",
   "app.loading": "Lädt …",
   "status.label": "Verbindung",
   "status.live": "Live",
