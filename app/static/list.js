@@ -2,7 +2,7 @@
 
 import { composer } from './add.js';
 import { itemSheet } from './item.js';
-import { addToList, doneShopping, groups, inTrip, isChecked, prices } from './model.js';
+import { addToList, doneShopping, groups, inTrip, isChecked, isStaple, prices, showing } from './model.js';
 import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 import { dayTile, thumb } from './plan.js';
@@ -23,10 +23,13 @@ export function listScreen(arg, kept) {
   const missing = view?.vat_minimum > 0 ? view.vat_minimum - pricing.total([...left, ...taken], view).total : 0;
   const running = pricing.total(taken, view);
   const shown = visible.find((e) => e.item.id === kept.item);
-  // Another phone took the item off the list while its sheet was open here.
+  // The item left the view while its sheet was open here: its product is now sold elsewhere, or another phone took it
+  // off the list.
   if (kept.item && !shown) {
+    const product = state.data.products.find((p) => p.id === state.data.items.find((i) => i.id === kept.item)?.product_id);
     kept.item = null;
-    toast(t('item.gone'), 'error');
+    if (product) toast(t('item.moved', { name: product.name, stores: showing(state.data, product).map((s) => s.name).join(', ') || t('list.all') }), 'info');
+    else toast(t('item.gone'), 'error');
   }
   // Another phone ended the trip, or unchecked all of it, while its sheet was open here: nothing is left to end.
   if (trip && !trip.sent && !taken.length) trip = null;
@@ -55,7 +58,8 @@ export function listScreen(arg, kept) {
           h('span', {}, money(sum.refund.withoutVAT, sum.currency))))),
     visible.length === 0 && h('div', { class: 'empty' },
       h('p', {}, t(state.data.items.length ? 'list.empty_view' : 'list.empty')),
-      h('p', { class: 'hint' }, t('list.empty_hint'))),
+      h('p', { class: 'hint' }, t('list.empty_hint')),
+      state.data.products.some((p) => isStaple(state.data, p)) && h('a', { class: 'link', href: '#/staples' }, t('staples.restock'))),
     gs.map((g) => h('section', { class: 'group' }, h('h2', {}, g.category.name),
       h('ul', { class: 'items' }, g.entries.map((e) => row(e, pricing, view, kept))))),
     trips.length > 0 && h('a', { class: 'row card', href: '#/trips' },
@@ -122,7 +126,7 @@ function row({ item, product }, pricing, view, kept) {
       onclick: () => change({
         entity: 'items',
         entity_id: item.id,
-        fields: checked ? { checked_at: null, checked_store_id: null } : { checked_at: new Date().toISOString(), checked_store_id: state.view || null },
+        fields: checked ? { checked_at: null, checked_store_id: null } : { checked_at: new Date().toISOString(), checked_store_id: view?.id ?? null },
       }),
     }, h('span', { class: 'circle' })),
     h('button', {
@@ -144,6 +148,15 @@ export function swiped(li, show) {
   for (const row of document.querySelectorAll('.items li, li.entry')) row.classList.toggle('open', row.dataset.id === out);
   li.style.transform = '';
 }
+
+// A touch anywhere else puts the row back, as on iOS, and so does leaving the screen: the row is not found out again
+// in another view or after a visit elsewhere.
+function back() {
+  out = null;
+  for (const row of document.querySelectorAll('.items li.open, li.entry.open')) row.classList.remove('open');
+}
+addEventListener('pointerdown', (e) => { if (out && !e.target.closest('li.open')) back(); }, true);
+addEventListener('hashchange', back);
 
 // swipe lets a row be pushed away from the thumb's side, to the left unless the phone is set left-handed, to bring out
 // its Remove button. A tap on the row while it is out puts it back instead of opening the item. Vertical moves scroll
@@ -182,7 +195,11 @@ export function swipe(li) {
   li.addEventListener('pointercancel', end);
   // The click that ends a swipe, or taps a row that is out, does nothing else.
   li.addEventListener('click', (e) => {
-    if (e.target.closest('.remove')) return;
+    // What Remove took away comes back closed if it is taken back.
+    if (e.target.closest('.remove')) {
+      out = null;
+      return;
+    }
     if (!sliding && !li.classList.contains('open')) return;
     e.preventDefault();
     e.stopPropagation();

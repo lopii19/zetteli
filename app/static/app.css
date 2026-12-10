@@ -120,6 +120,8 @@ h2 {
 /* What scrolls under the menu fades into the page's colour towards the top of the screen. */
 .topbar:has(nav.tabs)::before { content: ""; position: absolute; inset: calc(-1 * var(--top)) -20px -24px; z-index: -1; background: linear-gradient(var(--bg) 30%, color-mix(in srgb, var(--bg) 75%, transparent) 65%, transparent); pointer-events: none; }
 .screen:has(#composer) .topbar { z-index: 2; }
+/* Over that backdrop the menu has no page colour behind it: it would be a bright band on the dimmed page. */
+.screen:has(#composer) .topbar::before { display: none; }
 
 header { display: flex; flex-direction: column; gap: 12px; }
 
@@ -181,6 +183,8 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   align-items: center;
 }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); gap: 6px; }
+/* The chips of the list, of the sheet that adds to it and of a product's sheet are as high as a thumb needs. */
+.screen.list :is(header, .composer) .chip, .product-sheet .chip { height: 44px; border-radius: 22px; }
 .chip.dashed.wide { width: auto; padding: 0 14px 0 10px; gap: 4px; }
 .chip.dashed { width: 38px; padding: 0; justify-content: center; background: none; border: 1.5px dashed var(--strong-line); color: var(--accent-ink); }
 
@@ -213,10 +217,17 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 :is(.items li, li.entry).sliding { transition: none; }
 :is(.items li, li.entry).open { transform: translateX(-96px); }
 :is(.items, li.entry) .remove { position: absolute; top: 0; bottom: 0; left: calc(100% + 8px); width: 88px; border: 0; border-radius: var(--radius); background: var(--danger); color: #fff; font-size: 16px; font-weight: 600; }
+/* The name stays where it was while the row is out, so that what Remove takes is still read; the price makes room. */
+.items li .label { transition: padding 0.2s ease-out; }
+.items li.open .label { padding-left: 96px; }
+.items li.open .price { display: none; }
 .items li.checked { opacity: 0.45; }
+/* Remove is not dimmed with the row it is on. */
+.items li.checked.open { opacity: 1; }
 /* Left-handed, what the thumb taps is on the left: the circle leads the row and Remove comes out from the left. */
 :root[data-hand="left"] .items li { flex-direction: row-reverse; padding: 0 16px 0 0; }
 :root[data-hand="left"] :is(.items li, li.entry).open { transform: translateX(96px); }
+:root[data-hand="left"] .items li.open .label { padding: 0 96px 0 0; }
 :root[data-hand="left"] :is(.items, li.entry) .remove { left: auto; right: calc(100% + 8px); }
 :root[data-hand="left"] .screen.list > .bottombar, :root[data-hand="left"] .suggestions .result { flex-direction: row-reverse; }
 :root[data-hand="left"] .fab { margin: 0 auto 0 0; }
@@ -318,6 +329,7 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 .empty { padding: 48px 0; text-align: center; display: flex; flex-direction: column; gap: 6px; }
 .empty p { margin: 0; font-size: 19px; }
 .empty .hint { font-size: 15px; }
+.empty .link { align-self: center; display: inline-flex; align-items: center; text-decoration: none; }
 
 .bottombar {
   position: fixed;
@@ -431,8 +443,9 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
 /* Over a sheet or a keyboard the toast would hide what is being done, or lie under it: it shows below the menu. */
 body:has(.item-sheet) > .toast, dialog > .toast, .keyboard .toast { bottom: auto; top: calc(max(16px, env(safe-area-inset-top)) + var(--vv-top, 0px) + 72px); }
 .toast.done svg { color: var(--ok); flex: none; }
-.toast span { flex: 1; }
-.toast .undo { flex: none; min-height: 32px; margin: -6px 0; padding: 0 0 0 8px; border: 0; background: none; color: var(--accent-ink); font-weight: 700; }
+/* A long name takes three lines of the toast at most. */
+.toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.toast .undo { flex: none; min-height: 44px; margin: -12px 0; padding: 0 0 0 8px; border: 0; background: none; color: var(--accent-ink); font-weight: 700; }
 .toast.error { color: var(--danger); }
 
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
@@ -448,7 +461,7 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
   .toast, dialog.sheet[open], dialog.sheet[open]::backdrop, .backdrop, dialog.bottom, .item-sheet, .quick li, .quick svg { animation: none; }
-  .items li, li.entry { transition: none; }
+  .items li, .items li .label, li.entry { transition: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
@@ -645,7 +658,10 @@ dialog.bottom { margin: auto auto var(--kb, 0px); max-height: calc(100% - var(--
 .sheet .length.error { color: var(--danger); }
 
 /* A product's sheet: its fields as a sheet's, its prices under one row. */
-.product-sheet .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+.sheet.product-sheet .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+/* Save stays in reach while a sheet higher than the screen scrolls under it: the buttons lie over the sheet's lower
+   edge and its padding there, which what sticks is otherwise kept out of. */
+.product-sheet .buttons { --below: max(20px, env(safe-area-inset-bottom)); position: sticky; bottom: calc(-1 * var(--below)); margin: -8px -20px calc(-1 * var(--below)); padding: 8px 20px var(--below); background: var(--card); }
 .sheet .field select { min-width: 0; height: 48px; border: 0; border-radius: 10px; background: var(--raised); padding: 0 10px; font-size: 17px; color: var(--text); }
 .product-sheet .inputs input { flex: 1; min-width: 0; width: 0; }
 .product-sheet .chip:not([aria-pressed="true"]) { background: var(--raised); }
@@ -825,20 +841,21 @@ li.entry a { -webkit-user-drag: none; }
 /* The sheet rises as an iPhone's keyboard does, in about its time and pace. */
 .item-sheet.composer { padding-top: 12px; gap: 10px; animation: slide-up 0.42s cubic-bezier(0.38, 0.7, 0.125, 1); }
 .composer .sheet-head { gap: 12px; }
-.composer .sheet-head .link { margin-left: auto; text-decoration: none; }
-/* What is usually bought, as small buttons in two rows at most: the name takes it into the field, the plus adds it. */
-.quick { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 88px; overflow: hidden; }
-.quick li { display: flex; height: 40px; border-radius: 10px; background: var(--raised); overflow: hidden; }
+.composer .sheet-head .link { margin-left: auto; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+/* What is usually bought, as small buttons, two rows of them in sight and the rest scrolled to: the name, on one line,
+   takes it into the field, the plus adds it. */
+.quick { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 96px; overflow-y: auto; flex: none; }
+.quick li { display: flex; max-width: 100%; height: 44px; border-radius: 10px; background: var(--raised); overflow: hidden; }
 .quick button { border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; }
-.quick .name { gap: 6px; padding: 0 10px 0 12px; font-size: 15px; }
-.quick .name + button { width: 40px; border-left: 1px solid var(--card); color: var(--accent-ink); }
+.quick .name { display: block; min-width: 0; padding: 0 10px 0 12px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick .name + button { width: 44px; flex: none; border-left: 1px solid var(--card); color: var(--accent-ink); }
 .quick .name + .added { color: var(--ok); }
 /* What was just added shows it: the check pops up and its button lights up. */
 .quick .added svg { animation: pop 0.3s ease-out; }
 .quick li:has(.added) { animation: lit 0.4s; }
 /* What was typed leaves the field upward as it is added: add.js puts it over the field and moves it. */
-.lift { position: fixed; z-index: 3; padding: 0 14px; font-size: 16px; pointer-events: none; }
-.quick .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.lift { position: fixed; z-index: 3; max-width: calc(100% - 80px); padding: 0 14px; font-size: 16px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quick .dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: middle; border-radius: 50%; background: var(--accent); }
 #add-form { display: flex; flex-direction: column; gap: 10px; }
 #add-form :is(input, select) { min-width: 0; height: 48px; border: 0; border-radius: var(--radius); background: var(--raised); padding: 0 14px; font-size: 16px; }
 #add-form .field { display: flex; align-items: center; border-radius: var(--radius); background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--accent); }
@@ -909,6 +926,10 @@ progress::-moz-progress-bar { background: var(--accent); }
 .ingredient input[type="checkbox"]:checked::after { content: ""; width: 12px; height: 7px; border-left: 2.5px solid var(--on-accent); border-bottom: 2.5px solid var(--on-accent); transform: translateY(-2px) rotate(-45deg); }
 .ingredient input[type="checkbox"]:disabled { opacity: 0.3; }
 .ingredient.open :is(.name, .amount) { opacity: 0.45; }
+/* A staple is ticked anywhere on its row: the label is as high as the row, and the box takes the touches around it. */
+.staples .pick label { align-self: stretch; display: flex; align-items: center; }
+.staples .pick input { position: relative; }
+.staples .pick input::before { content: ""; position: absolute; inset: -13px -14px -13px -16px; }
 .match { border: 1.5px dashed var(--strong-line); background: none; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .match-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .match-head .name { font-size: 20px; font-weight: 600; }

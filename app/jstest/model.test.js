@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, aisles, apply, backChanges, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, scale, translateCategories, shows, suggestions, withoutPrices } from '../static/model.js';
+import { addToList, aisles, apply, backChanges, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, scale, translateCategories, showing, shows, suggestions, withoutPrices } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -27,6 +27,9 @@ test('a store view shows what is bought there or anywhere', () => {
   assert.ok(!shows(products[1], migros));
   assert.ok(shows(products[1], coop));
   assert.ok(shows(products[1], null));
+  assert.deepEqual(showing(data, products[1]), [coop]);
+  assert.deepEqual(showing(data, products[0]), [coop, migros]);
+  assert.deepEqual(showing({ ...data, categories: [{ ...fruit, store_id: 'migros' }] }, products[0]), [migros]);
 });
 
 test("a store's aisles come first, then what its order leaves out, in the household's order", () => {
@@ -58,6 +61,14 @@ test('quantities are read at the start or the end', () => {
   // A unit is only a unit as a word of its own: "6 Lauch" is six leeks, not six litres of "auch".
   assert.deepEqual(quantity('6 Lauch'), { amount: 6, unit: '', text: 'Lauch' });
   assert.deepEqual(quantity('7up'), { amount: null, unit: '', text: '7up' });
+  // Decilitres and centilitres are bought as millilitres, a pack or a can as a piece.
+  assert.deepEqual(quantity('2 dl Rahm'), { amount: 200, unit: 'ml', text: 'Rahm' });
+  assert.deepEqual(quantity('Rahm 2dl'), { amount: 200, unit: 'ml', text: 'Rahm' });
+  assert.deepEqual(quantity('33 cl Bier'), { amount: 330, unit: 'ml', text: 'Bier' });
+  assert.deepEqual(quantity('2 Packungen Mehl'), { amount: 2, unit: 'pc', text: 'Mehl' });
+  assert.deepEqual(quantity('3 latas atum'), { amount: 3, unit: 'pc', text: 'atum' });
+  assert.deepEqual(quantity('2× Butter'), { amount: 2, unit: 'pc', text: 'Butter' });
+  assert.deepEqual(quantity('1/2 kg Hackfleisch'), { amount: 0.5, unit: 'kg', text: 'Hackfleisch' });
 });
 
 test('quick add finds the product in the plural and keeps the rest as a note', () => {
@@ -70,6 +81,30 @@ test('quick add finds the product in the plural and keeps the rest as a note', (
   const unknown = quickAdd('3 Zitronen', products);
   assert.equal(unknown.product, null);
   assert.equal(unknown.text, 'Zitronen');
+});
+
+test('quick add finds English, Portuguese and German plurals, and the product of the exact name first', () => {
+  const named = (...names) => names.map((name, i) => ({ id: `n${i}`, name }));
+  const found = (input, ...names) => quickAdd(input, named(...names)).product?.name;
+  assert.equal(found('lemon', 'Lemons'), 'Lemons');
+  assert.equal(found('2 tomatoes', 'Tomato'), 'Tomato');
+  assert.equal(found('onion', 'Onions'), 'Onions');
+  assert.equal(found('berries', 'Berry'), 'Berry');
+  assert.equal(found('tomates', 'Tomate'), 'Tomate');
+  assert.equal(found('3 limões', 'Limão'), 'Limão');
+  assert.equal(found('pães', 'Pão'), 'Pão');
+  assert.equal(found('Nüsse', 'Nuss'), 'Nuss');
+  assert.equal(found('6 Eier', 'Ei'), 'Ei');
+  // The plural of one product is not another product that has this name.
+  assert.equal(found('Eis', 'Ei', 'Eis'), 'Eis');
+  assert.equal(productFor({ ingredient_mappings: [], products: named('Onions', 'Ei', 'Eis') }, 'onion').name, 'Onions');
+  assert.equal(productFor({ ingredient_mappings: [], products: named('Onions', 'Ei', 'Eis') }, 'Eis').name, 'Eis');
+  // A product named all that was typed is meant, numbers and all, and a longer name before a shorter one with a note.
+  assert.deepEqual(quickAdd('Pampers 4', named('Pampers', 'Pampers 4')), { amount: null, unit: '', text: 'Pampers 4', product: { id: 'n1', name: 'Pampers 4' }, note: '' });
+  assert.equal(quickAdd('7 Up', named('Up', '7 Up')).product.name, '7 Up');
+  assert.deepEqual(quickAdd('2 Pampers 4', named('Pampers', 'Pampers 4')), { amount: 2, unit: '', text: 'Pampers 4', product: { id: 'n1', name: 'Pampers 4' }, note: '' });
+  assert.equal(found('Garlic bread', 'Garlic', 'Garlic bread'), 'Garlic bread');
+  assert.deepEqual(quickAdd('Garlic bread', named('Garlic')).note, 'bread');
 });
 
 test('suggestions put the closest first and the usual when there is no text', () => {
@@ -120,6 +155,11 @@ test('adding a product on the list adds to its amount, and unchecks one checked 
   // Pieces and kilograms don't add up: both are kept.
   assert.deepEqual(addToList(d, products[0], { amount: 1, unit: 'kg' }).fields, { note: 'Nostrami + 1 kg', checked_at: null, checked_store_id: null });
   assert.deepEqual(addToList(d, products[0], { note: 'bio' }).fields, { note: 'bio', checked_at: null, checked_store_id: null });
+  // A bare number counts pieces, a note typed with another unit is kept, and the amount beside is written as asked.
+  assert.equal(addToList(d, products[0], { amount: 3, unit: '' }).fields.amount, 5);
+  assert.equal(addToList({ ...d, items: [{ ...d.items[0], unit: '' }] }, products[0], { amount: 1, unit: 'pc' }).fields.amount, 3);
+  assert.equal(addToList(d, products[0], { amount: 1, unit: 'kg', note: 'bio' }).fields.note, 'bio + 1 kg');
+  assert.equal(addToList(d, products[0], { amount: 1.5, unit: 'kg' }, null, (n, u) => `${String(n).replace('.', ',')} ${u}`).fields.note, 'Nostrami + 1,5 kg');
   assert.deepEqual(addToList(d, products[1], { amount: 2, unit: 'l' }).fields, { note: '', checked_at: null, checked_store_id: null, amount: 2, unit: 'l' });
   const created = addToList(d, products[4], { amount: 6, unit: '' });
   assert.equal(created.entity_id.length, 36);

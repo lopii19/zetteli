@@ -36,6 +36,12 @@ export function withoutPrices(data, household) {
   return { ...data, prices: household?.prices === false ? [] : data.prices.filter((p) => !off.has(p.store_id)) };
 }
 
+// showing is the stores whose view shows a product: those it is sold at, or the one whose own aisle it is in.
+export function showing(data, product) {
+  const only = data.categories.find((c) => c.id === product.category_id)?.store_id;
+  return data.stores.filter((s) => shows(product, s) && (!only || only === s.id));
+}
+
 // categoryOrder is the order of the categories in the view of store: its aisles, then the categories its order
 // leaves out in the household's order.
 export function categoryOrder(categories, store) {
@@ -71,23 +77,35 @@ export function normalize(s) {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/g, ' ');
 }
 
-// stem strips German and English plural endings, so "Gurken" finds "Gurke" and "lemons" finds "lemon".
+// stem strips German and English plural endings, so that "gurken" suggests "Salatgurke".
 function stem(word) {
   return word.replace(/(en|n|e|s)$/, '');
 }
 
+// The endings German, English and Portuguese form plurals with, and what the singular has in their place.
+const plurals = [['s', ''], ['es', ''], ['n', ''], ['en', ''], ['e', ''], ['er', ''], ['ies', 'y'], ['oes', 'ao'], ['aes', 'ao']];
+const singulars = (word) => plurals.filter(([end]) => word.endsWith(end)).map(([end, to]) => word.slice(0, -end.length) + to);
+
+// sameWords tells whether two names are one, word for word, in the singular or the plural: "Gurken" is "Gurke",
+// "lemon" is "Lemons", "limões" is "Limão" and "Nüsse" is "Nuss".
 const sameWords = (a, b) => {
   const x = normalize(a).split(' ');
   const y = normalize(b).split(' ');
-  return x.length === y.length && x.every((w, i) => w === y[i] || stem(w) === stem(y[i]));
+  return x.length === y.length && x.every((w, i) => w === y[i] || singulars(w).includes(y[i]) || singulars(y[i]).includes(w));
 };
 
+// named is the product a name means: the one of exactly this name, else one it is the singular or the plural of, so
+// that "Eis" is not "Ei" where both are.
+const named = (products, name) => products.find((p) => normalize(p.name) === normalize(name)) ?? products.find((p) => sameWords(p.name, name));
+
 const unitWords = {
-  g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', l: 'l', liter: 'l', litre: 'l',
-  stk: 'pc', 'stk.': 'pc', stück: 'pc', stueck: 'pc', st: 'pc', 'st.': 'pc', pc: 'pc', pcs: 'pc', x: 'pc',
+  g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', cl: 'cl', dl: 'dl', l: 'l', liter: 'l', litre: 'l',
+  stk: 'pc', 'stk.': 'pc', stück: 'pc', stueck: 'pc', st: 'pc', 'st.': 'pc', pc: 'pc', pcs: 'pc', x: 'pc', '×': 'pc',
+  pack: 'pc', packs: 'pc', packung: 'pc', packungen: 'pc', pck: 'pc', 'pck.': 'pc', pkg: 'pc', 'pkg.': 'pc',
+  dose: 'pc', dosen: 'pc', can: 'pc', cans: 'pc', pacote: 'pc', pacotes: 'pc', lata: 'pc', latas: 'pc',
   bund: 'bunch', bunch: 'bunch', molho: 'bunch',
 };
-const number = String.raw`(\d+(?:[.,]\d+)?|½|¼|¾)`;
+const number = String.raw`(\d+\/\d+|\d+(?:[.,]\d+)?|½|¼|¾)`;
 const unit = String.raw`(?:\s*(${Object.keys(unitWords).map((u) => u.replace('.', '\\.')).join('|')})(?=\s|$))?`;
 const leading = new RegExp(String.raw`^${number}${unit}\s+(.+)$`, 'iu');
 const trailing = new RegExp(String.raw`^(.+?)\s+${number}${unit}$`, 'iu');
@@ -98,24 +116,32 @@ const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
 export function quantity(input) {
   const s = input.trim();
   let m = s.match(leading);
-  if (m) return { amount: toNumber(m[1]), unit: unitWords[m[2]?.toLowerCase()] ?? '', text: m[3].trim() };
+  if (m) return { ...millilitres(toNumber(m[1]), unitWords[m[2]?.toLowerCase()] ?? ''), text: m[3].trim() };
   m = s.match(trailing);
-  if (m) return { amount: toNumber(m[2]), unit: unitWords[m[3]?.toLowerCase()] ?? '', text: m[1].trim() };
+  if (m) return { ...millilitres(toNumber(m[2]), unitWords[m[3]?.toLowerCase()] ?? ''), text: m[1].trim() };
   return { amount: null, unit: '', text: s };
 }
 
 function toNumber(s) {
-  return fractions[s] ?? Number(s.replace(',', '.'));
+  return fractions[s] ?? (s.includes('/') ? s.split('/').reduce((a, b) => a / b) : Number(s.replace(',', '.')));
+}
+
+// Centilitres and decilitres are millilitres to buy.
+function millilitres(amount, unit) {
+  if (unit !== 'cl' && unit !== 'dl') return { amount, unit };
+  return { amount: Math.round(amount * (unit === 'cl' ? 10 : 100) * 100) / 100, unit: 'ml' };
 }
 
 // quickAdd reads what someone typed in the add screen: the amount, the product it names (also in the plural, and
 // followed by a note, as in "2 Gurken Nostrami"), and the note. Without a product, text is the new product's name.
 export function quickAdd(input, products) {
+  // A product named exactly what was typed is meant whole: "Pampers 4" and "7 Up" hold no amount.
+  const whole = products.find((p) => normalize(p.name) === normalize(input));
+  if (whole) return { amount: null, unit: '', text: input.trim(), product: whole, note: '' };
   const q = quantity(input);
   const words = q.text.split(/\s+/);
   for (let n = words.length; n > 0; n--) {
-    const name = words.slice(0, n).join(' ');
-    const product = products.find((p) => sameWords(p.name, name));
+    const product = named(products, words.slice(0, n).join(' '));
     if (product) return { ...q, product, note: words.slice(n).join(' ') };
   }
   return { ...q, product: null, note: '' };
@@ -243,9 +269,10 @@ export function merge(data, pulled) {
 }
 
 // addToList is the change that puts a product on the list, for a plan entry if link names one ({entry_id, amount,
-// unit}). One already there gets the amount added when the units are of one dimension, and keeps both amounts when they
-// aren't, "500 g + 2"; one checked off is wanted again, so it is unchecked with the new amount.
-export function addToList(data, product, { amount = null, unit = '', note = '' }, link = null) {
+// unit}). One already there gets the amount added when the units are of one dimension, pieces to a bare number too, and
+// keeps both amounts when they aren't, "500 g + 2", the second as format writes it; one checked off is wanted again, so
+// it is unchecked with the new amount.
+export function addToList(data, product, { amount = null, unit = '', note = '' }, link = null, format = (n, u) => `${n} ${u === 'pc' || u === 'bunch' ? '' : u}`.trim()) {
   const item = data.items.find((i) => i.product_id === product.id);
   if (!item) {
     return { entity: 'items', entity_id: crypto.randomUUID(),
@@ -255,13 +282,12 @@ export function addToList(data, product, { amount = null, unit = '', note = '' }
   if (link) fields.plan = [...(item.plan ?? []).filter((l) => l.entry_id !== link.entry_id), link];
   if (isChecked(item) || (amount != null && item.amount == null)) {
     Object.assign(fields, { amount, unit });
-  } else if (amount != null && item.unit === unit) {
+  } else if (amount != null && (item.unit || 'pc') === (unit || 'pc')) {
     fields.amount = item.amount + amount;
   } else if (amount != null && unit && item.unit && base[unit][0] === base[item.unit][0]) {
     fields.amount = item.amount + (amount * base[unit][1]) / base[item.unit][1];
   } else if (amount != null) {
-    const more = unit ? `${amount} ${unit === 'pc' || unit === 'bunch' ? '' : unit}`.trim() : String(amount);
-    fields.note = [item.note, `+ ${more}`].filter(Boolean).join(' ');
+    fields.note = [fields.note, `+ ${format(amount, unit)}`].filter(Boolean).join(' ');
   }
   return { entity: 'items', entity_id: item.id, fields };
 }
@@ -470,7 +496,7 @@ export function scale(amount, from, to) {
 export function productFor(data, name) {
   const mapping = data.ingredient_mappings.find((m) => normalize(m.name) === normalize(name));
   if (mapping) return mapping.product_id ? data.products.find((p) => p.id === mapping.product_id) ?? undefined : null;
-  return data.products.find((p) => sameWords(p.name, name)) ?? undefined;
+  return named(data.products, name) ?? undefined;
 }
 
 // recipeCost is what the amounts a recipe uses cost for so many portions, at each product's cheapest latest price in

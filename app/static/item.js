@@ -74,7 +74,7 @@ export function itemSheet(item, product, kept) {
         unitSelect({ 'aria-label': t('field.unit'), onchange: (e) => save({ unit: e.target.value }) }, item.unit),
         h('button', { class: 'round small', 'aria-label': t('item.more'), onclick: () => bump(1) }, icon('plus', 18))),
       h('input', {
-        id: 'note', class: 'note-field', value: item.note, placeholder: t('item.note_placeholder'), 'aria-label': t('field.note'),
+        id: 'note', class: 'note-field', autocomplete: 'off', value: item.note, placeholder: t('item.note_placeholder'), 'aria-label': t('field.note'),
         onchange: (e) => save({ note: e.target.value }),
       }),
       at ? h('form', { class: 'price-box', id: 'price-form', onsubmit: record },
@@ -104,7 +104,7 @@ export function itemSheet(item, product, kept) {
 export function productSheet(id, name = '') {
   const fresh = !id;
   const product = fresh
-    ? { id: crypto.randomUUID(), name, category_id: state.data.categories[0]?.id, package_amount: null, package_unit: '', piece_grams: null, staple: false, store_ids: [] }
+    ? { id: crypto.randomUUID(), name, category_id: '', package_amount: null, package_unit: '', piece_grams: null, staple: false, store_ids: [] }
     : state.data.products.find((x) => x.id === id);
   if (!product) return;
   const category = state.data.categories.find((c) => c.id === product.category_id);
@@ -134,6 +134,8 @@ export function productSheet(id, name = '') {
     onsubmit: (e) => {
       e.preventDefault();
       const f = form.elements;
+      // A package or a weight that is no number is said, not taken for none: only nothing or 0 clears it.
+      if ([f.package.value, f.piece.value].some((v) => v.trim() && (parseNumber(v) ?? -1) < 0)) return toast(t('error.invalid'), 'error');
       const next = {
         name: f.name.value.trim() || product.name,
         category_id: f.category.value,
@@ -162,16 +164,19 @@ export function productSheet(id, name = '') {
       onclick: () => { dialog.close(); undoable(t('undo.deleted', { name: product.name }), { entity: 'products', entity_id: product.id, delete: true }); },
     }, icon('trash', 20))),
   h('label', { class: 'field' }, t('item.name'), nameField),
-  h('div', { class: 'pair' },
-    h('label', { class: 'field' }, t('field.category'),
-      h('select', { name: 'category' }, state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id },
+  // A new product's category is chosen, as in quick add: none is taken for it.
+  h('label', { class: 'field' }, t('field.category'),
+    h('select', { name: 'category', required: true },
+      fresh && h('option', { value: '', selected: true, disabled: true }, '–'),
+      state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id },
         c.store_id ? `${c.name} (${state.data.stores.find((s) => s.id === c.store_id)?.name})` : c.name)))),
+  h('div', { class: 'pair' },
     h('div', { class: 'field' }, h('label', { for: 'package' }, t('item.usual_package')),
       h('span', { class: 'inputs' },
         h('input', { id: 'package', name: 'package', type: 'text', inputmode: 'decimal', value: plain(product.package_amount), placeholder: '–' }),
-        unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit, ['', ...packageUnits])))),
-  h('label', { class: 'field' }, t('item.piece_grams'),
-    h('input', { name: 'piece', type: 'text', inputmode: 'decimal', value: plain(product.piece_grams), placeholder: '–' })),
+        unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit, ['', ...packageUnits]))),
+    h('label', { class: 'field' }, t('item.piece_grams'),
+      h('input', { name: 'piece', type: 'text', inputmode: 'decimal', value: plain(product.piece_grams), placeholder: '–' }))),
   state.data.stores.length > 0 && stores,
   h('label', { class: 'switch-row' }, t('item.staple'), h('input', { name: 'staple', type: 'checkbox', role: 'switch', checked: product.staple })),
   refund && h('label', { class: 'field' }, t('item.vat'),

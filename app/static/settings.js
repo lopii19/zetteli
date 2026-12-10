@@ -26,7 +26,7 @@ export async function settingsScreen(arg, kept) {
   const pages = {
     stores: () => (store ? [store.name, storePage(store, admin)] : [t('settings.stores_aisles'), storeList(admin)]),
     categories: () => [t('settings.categories'), categories(admin)],
-    products: () => [t('products.title'), products()],
+    products: () => [t('products.title'), products(kept)],
     recipes: () => [t('recipes.title'), recipeFolders(), admin && sourcesSection()],
     members: () => [t('members.title'), membersSection(admin)],
     account: () => [state.me.name, account()],
@@ -188,26 +188,25 @@ function orderList(order, admin, saveOrder, { own = () => true, extra = () => nu
     admin && addRow(add, addName));
 }
 
-// The search on the products page, kept while it is open.
-let productQuery = '';
-
-// products lists every product of the household, to open one and change or delete it.
-function products() {
-  const onList = new Set(state.data.items.filter((i) => !i.checked_at).map((i) => i.product_id));
+// products lists every product of the household, to open one and change or delete it. The page keeps its search
+// while it is open.
+function products(kept) {
+  kept.query ??= '';
+  const onList = new Set(state.data.items.map((i) => i.product_id));
   const categoryNames = new Map(state.data.categories.map((c) => [c.id, c.name]));
-  const q = normalize(productQuery);
+  const q = normalize(kept.query);
   const shown = state.data.products.filter((p) => !q || normalize(p.name).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   return [
     h('label', { class: 'search' }, icon('search', 18), h('input', {
-      type: 'search', autocomplete: 'off', placeholder: t('products.search'), 'aria-label': t('products.search'), value: productQuery,
-      oninput: (e) => { productQuery = e.target.value; render(); },
+      type: 'search', autocomplete: 'off', placeholder: t('products.search'), 'aria-label': t('products.search'), value: kept.query,
+      oninput: (e) => { kept.query = e.target.value; render(); },
     })),
+    h('button', { class: 'row dashed', onclick: () => productSheet(null, kept.query.trim()) }, icon('plus', 20), h('span', { class: 'name' }, t('products.new'))),
     h('ul', { class: 'card rows', hidden: shown.length === 0 }, shown.map((p) => h('li', {}, h('button', { class: 'row', onclick: () => productSheet(p.id) },
       h('span', { class: 'lines' }, h('span', { class: 'name' }, p.name),
         h('span', { class: 'sub' }, [categoryNames.get(p.category_id), onList.has(p.id) && t('products.on_list')].filter(Boolean).join(' · '))),
       icon('chevron', 16))))),
-    state.data.products.length === 0 && h('p', { class: 'hint' }, t('products.empty')),
-    h('button', { class: 'row dashed', onclick: () => productSheet(null, productQuery.trim()) }, icon('plus', 20), h('span', { class: 'name' }, t('products.new'))),
+    shown.length === 0 && h('p', { class: 'hint' }, t(state.data.products.length ? 'products.none_found' : 'products.empty')),
   ];
 }
 

@@ -349,7 +349,7 @@ export function staplesScreen(arg, kept) {
   return h('div', { class: 'screen staples' },
     h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/' }, icon('back', 22), t('list.title'))),
     h('header', {}, h('h1', {}, t('staples.title')), h('p', { class: 'hint' }, t('staples.hint'))),
-    groups.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('staples.empty')), h('p', { class: 'hint' }, t('staples.empty_hint'))),
+    groups.length === 0 && h('div', { class: 'empty' }, h('p', {}, t('staples.empty')), h('p', { class: 'hint' }, t(state.household.role === 'admin' ? 'staples.empty_hint' : 'staples.empty_hint_member'))),
     groups.map((g) => h('section', {},
       h('h2', {}, g.c.name),
       h('ul', { class: 'card rows' }, g.products.map((p) => h('li', { class: 'ingredient' }, h('div', { class: 'pick' },
@@ -360,5 +360,5 @@ export function staplesScreen(arg, kept) {
         h('label', { class: 'grow name', for: `staple-${p.id}` }, p.name),
         onList.has(p.id) && h('span', { class: 'meta' }, t('staples.on_list')))))))),
     groups.length > 0 && h('div', { class: 'bottombar wide' },
-      h('button', { class: 'button primary grow', disabled: chosen.length === 0, onclick: add }, tn('staples.add', chosen.length))));
+      h('button', { class: 'button primary grow', disabled: chosen.length === 0, onclick: add }, chosen.length ? tn('staples.add', chosen.length) : t('staples.add_none'))));
 }

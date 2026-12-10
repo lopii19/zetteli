@@ -253,12 +253,25 @@ export function ask({ title, label = t('field.name'), value = '', placeholder = 
 export const motion = (ms) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms);
 
 let toastTimer;
+// What the toasts offered to take back and still can, each until its time: a toast that offers one more takes back all.
+let undos = [];
 
 // toast shows a short message at the bottom for a few seconds, with a button for action ({label, run}) if given.
 export function toast(text, kind = 'done', action = null, ms = 3500) {
   document.querySelector('.toast')?.remove();
-  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, kind === 'done' && icon('check', 20), h('span', {}, text),
-    action && h('button', { class: 'undo', onclick: () => { el.remove(); action.run(); } }, action.label));
+  const open = () => undos.filter((u) => u.until > Date.now());
+  if (action) undos = [...open(), { run: action.run, until: Date.now() + ms }];
+  const undo = action && h('button', { class: 'undo', onclick: () => { el.remove(); open().forEach((u) => u.run()); undos = []; } });
+  // The button says how many it takes back, and fewer once the time of one has run out.
+  const label = () => {
+    undos = open();
+    undo.textContent = undos.length > 1 ? t('action.undo_all', { n: undos.length }) : action.label;
+  };
+  if (action) {
+    label();
+    for (const u of undos.slice(0, -1)) setTimeout(() => undo.isConnected && label(), u.until - Date.now());
+  }
+  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, kind === 'done' && icon('check', 20), h('span', {}, text), undo);
   // A sheet that is a dialog lies over everything else on the page, so its toast is drawn in it, and stays when it goes.
   const sheet = [...document.querySelectorAll('dialog[open]')].at(-1);
   (sheet ?? document.body).append(el);
