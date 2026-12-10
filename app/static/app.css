@@ -1112,6 +1112,9 @@ button.tag { min-height: 32px; }
    for how sure its match is. */
 .trip-sheet { max-height: calc(100dvh - 24px - var(--kb, 0px)); }
 .trip-sheet .scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+/* The prompt for a receipt keeps its height when the rows take the room, and names what fits two lines: the rows list all. */
+.trip-sheet > .row.dashed { flex-shrink: 0; }
+.trip-sheet > .row.dashed .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .trip-sheet h3 { margin: 4px 0 -4px; font-size: 13px; font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
 .trip-sheet .sum { margin: 0; padding: 0 14px; display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .trip-sheet .paid { margin: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; font-variant-numeric: tabular-nums; }
