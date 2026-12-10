@@ -875,6 +875,8 @@ async function setHousehold(x, field, on) {
     await refreshMe();
   } catch (e) {
     fail(e);
+    // A switch that was flipped goes back.
+    render();
   }
 }
 

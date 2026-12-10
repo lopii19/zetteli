@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, aisles, apply, backChanges, bought, categoryName, categoryOrder, cookedByRecipe, doneShopping, dropChanges, groups, ingredient, merge, portionChanges, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, removeChanges, scale, translateCategories, showing, shows, suggestions, withoutPrices, yieldFor } from '../static/model.js';
+import { addToList, aisles, apply, backChanges, bought, categoryName, categoryOrder, cookedByRecipe, doneShopping, dropChanges, groups, ingredient, merge, portionChanges, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, removeChanges, scale, sendable, translateCategories, showing, shows, suggestions, withoutPrices, yieldFor } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -151,6 +151,23 @@ test('a pull replaces changed rows and drops those gone, or replaces all', () =>
   const rated = merge(household(), { full: false, deleted: [], rates: { EUR: 0.94 }, rate_dates: { EUR: '2026-11-27' } });
   assert.deepEqual(merge(rated, { full: false, deleted: [] }).rate_dates, { EUR: '2026-11-27' });
   assert.deepEqual(apply(rated, []).rate_dates, { EUR: '2026-11-27' });
+});
+
+test('sendable holds back what can be taken back and what may build on it', () => {
+  const d = household();
+  const [item, other] = d.items;
+  const removal = { id: 'o1', entity: 'items', entity_id: item.id, delete: true, hold: 5000 };
+  const check = { id: 'o2', entity: 'items', entity_id: other.id, fields: { checked_at: 1 } };
+  const again = { id: 'o3', entity: 'items', entity_id: item.id, fields: { note: 'x' } };
+  const added = { id: 'o4', entity: 'items', entity_id: 'new', fields: { product_id: item.product_id } };
+  const store = { id: 'o5', entity: 'stores', entity_id: 'lidl', fields: { name: 'Lidl' } };
+  const there = { id: 'o6', entity: 'products', entity_id: 'p1', fields: { store_ids: ['lidl'] } };
+  const before = { id: 'o0', entity: 'products', entity_id: 'p2', fields: { name: 'Hafermilch' } };
+  const ops = [before, removal, check, again, added, store, there, { ...check, id: 'o7', delete: true }];
+  // Until the toast is gone: what was queued before it, and the check of another item the server has.
+  assert.deepEqual(sendable(d, ops, 1000).map((o) => o.id), ['o0', 'o2']);
+  assert.deepEqual(sendable(d, ops, 5000), ops);
+  assert.deepEqual(sendable(null, [check], 1000), [check]);
 });
 
 test('adding a product on the list adds to its amount, and unchecks one checked off', () => {

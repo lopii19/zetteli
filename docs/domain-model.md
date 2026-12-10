@@ -76,7 +76,7 @@ idea ──plan──▶ planned ──all its list items bought──▶ ready 
 
 ```text
 operation     = id, household, entity, entity id, changed fields or deletion, phone timestamp, user
-apply         = per field, the later phone timestamp wins, capped at the server's time; a deletion wins over an edit
+apply         = per field, the later phone timestamp wins, capped at the server's time; a deletion wins over an edit, which is refused
 change log    = household, sequence number, entity, entity id, deleted; one row per entity, its last change
 phone shows   = the server's copy as last pulled + its queued operations applied
 phone catches up by asking for all changes with a sequence number above the last one it has

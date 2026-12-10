@@ -83,6 +83,12 @@ func accessFromGroups(groups []string) (admin, ok bool) {
 }
 
 func (a *app) login(w http.ResponseWriter, r *http.Request) {
+	// Whoever is signed in has nothing to do here: an app that asked them to sign in again, while another tab already
+	// had, goes on.
+	if u, _ := a.sessionUser(r); u != nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
 	if a.local() {
 		a.renderLogin(w, r, "", 0)
 		return

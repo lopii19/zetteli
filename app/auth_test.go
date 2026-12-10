@@ -34,6 +34,9 @@ func TestLogout(t *testing.T) {
 	h := a.routes()
 	anna := loginAs(t, a, "Anna", true)
 	expect(t, request(t, h, "GET", "/", nil, anna), http.StatusOK, `<script src="/static/app.js" type="module">`)
+	if resp := request(t, h, "GET", "/login", nil, anna); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+		t.Errorf("the sign-in page with a session: %d to %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
 
 	resp := request(t, h, "POST", "/logout", nil, anna)
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/logged-out" {

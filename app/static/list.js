@@ -4,7 +4,7 @@ import { composer } from './add.js';
 import { itemSheet } from './item.js';
 import { addToList, doneShopping, dropChanges, groups, inTrip, isChecked, isStaple, prices, showing } from './model.js';
 import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
-import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
+import { change, ready, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 import { dayTile, thumb } from './plan.js';
 import { importReceipts, lineUnit, receiptChanges, setReceiptLine, unsavable } from './receipts.js';
 import { productPicker } from './picker.js';
@@ -95,18 +95,20 @@ function since(at) {
 // status says whether the phone is in touch with the server, what it has not sent yet, and for a moment what the last
 // exchange did. The list always shows it; the other screens only what is wrong, without a connection or a session.
 export function status(quiet = false) {
-  if (quiet && !state.signedOut && state.online) return null;
-  const waiting = state.queue.length;
+  if (quiet && !state.signedOut && state.online && !state.failing) return null;
+  // What can still be taken back is not on its way yet.
+  const waiting = state.online ? ready().length : state.queue.length;
   // A guest has nothing to sign in with: their invitation's link lets them in again.
   const guest = state.me?.guest;
   let parts;
   if (state.signedOut) parts = [t(guest ? 'status.guest_out' : 'status.signed_out')];
   else if (!state.online) parts = [t('status.offline'), state.synced && t('status.last_online', { when: since(state.synced) }), waiting && tn('status.waiting', waiting)];
+  else if (state.failing) parts = [t('status.failing')];
   else if (waiting) parts = [tn('status.sending', waiting)];
   else if (!state.live) parts = [t('status.connecting')];
   else parts = [t('status.live'), state.recent && Date.now() - state.recent.at < RECENT_MS && t(state.recent.key)];
   const text = parts.filter(Boolean).join(' · ');
-  const kind = state.signedOut ? 'off out' : !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
+  const kind = state.signedOut ? 'off out' : !state.online || state.failing ? 'off' : state.live && !waiting ? 'live' : 'busy';
   return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
     h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
     state.signedOut && !guest && [' · ', h('a', { href: '/login' }, t('nav.login'))]);

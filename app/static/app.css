@@ -712,6 +712,12 @@ td.actions { display: flex; gap: 8px; }
 .keyboard .item-sheet { padding-bottom: 12px; }
 /* The sheet's colour runs on behind the bars an iPhone floats over its keyboard, so that no band of the page shows. */
 .item-sheet:not(.day-sheet)::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--kb, 0px); background: inherit; }
+/* An item's sheet higher than the room above the keyboard, as on a small or a turned iPhone, scrolls under its head,
+   which has the button that closes it. The band stands on the window's edge there: below the sheet it would scroll too. */
+.item-sheet:not(.composer, .trip-sheet, .day-sheet) { max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 24px); overflow-y: auto; }
+.item-sheet:not(.composer, .trip-sheet, .day-sheet) > * { flex-shrink: 0; }
+.item-sheet:not(.composer, .trip-sheet, .day-sheet) > .sheet-head { position: sticky; top: -18px; z-index: 1; margin: -18px -20px 0; padding: 18px 20px 6px; background: inherit; }
+.item-sheet:not(.composer, .trip-sheet, .day-sheet)::after { position: fixed; top: auto; bottom: 0; }
 .item-sheet h2 { margin: 0; text-transform: none; letter-spacing: 0; font-size: 26px; font-weight: 800; color: var(--text); }
 .item-sheet .pill { background: none; padding: 0 4px; }
 .item-sheet .stepper-row, .price-box { background: var(--raised); border-radius: var(--radius); padding: 6px 8px; }

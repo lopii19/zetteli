@@ -39,6 +39,8 @@ export const swatchOf = (accent) => (accents.includes(accent) ? { 'data-swatch':
 export async function api(method, path, body) {
   const res = await fetch(path, {
     method,
+    // The server answers within a minute or not at all: a connection that hangs must not hold up what comes after.
+    signal: AbortSignal.timeout(60_000),
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -63,13 +65,16 @@ export function h(tag, attrs = {}, ...children) {
     else if (v !== false && v != null) el.setAttribute(k, v);
   }
   el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  // What a field is drawn with, for morph to tell what its user has typed since.
+  if ('value' in el) el.drawn = el.value;
   return el;
 }
 
 const key = (node) => node.id || node.dataset?.id || '';
 
 // morph makes the element shown look like next, the same screen built from newer data, and keeps what its user is in
-// the middle of: the field being typed in, what is scrolled or folded open. A handler therefore reads the element
+// the middle of: the field being typed in, what is typed into a form's fields that are saved together, what is scrolled
+// or folded open. A handler therefore reads the element
 // from its event, never from the screen that built it: that one may never be shown. Children with an id or a
 // data-id are matched by it, the others by their place and kind.
 export function morph(shown, next) {
@@ -111,7 +116,12 @@ export function morph(shown, next) {
   });
   while (shown.childNodes.length > kids.length) shown.lastChild.remove();
   if ('checked' in shown) shown.checked = next.checked;
-  if ('value' in shown && shown !== document.activeElement && shown.value !== next.value) shown.value = next.value;
+  if ('value' in shown) {
+    // A field that saves on its own change is done with once its user leaves it; one without is not until its form is.
+    const typed = shown.value !== shown.drawn && (shown === document.activeElement || !shown.handlers?.onchange);
+    if (!typed && shown.value !== next.value) shown.value = next.value;
+    shown.drawn = next.drawn;
+  }
 }
 
 const paths = {
@@ -193,6 +203,61 @@ export function parseNumber(s) {
   return /^-?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : null;
 }
 
+// The sheets that are open, the screen's own and the dialogs over it, each have an entry in the browser's history, so
+// that going back closes the one on top instead of leaving the screen under it. depth is how many entries there are,
+// for the sheets of the address at.
+let depth = 0;
+let at;
+let skipped = 0;
+let settling;
+
+function settle() {
+  if (location.hash !== at) {
+    // The screen is another one: its predecessor's sheets went with it, and their entries stay behind.
+    depth = 0;
+    at = location.hash;
+  }
+  const open = document.querySelectorAll('dialog[open], #app [role="dialog"]').length;
+  for (; depth < open; depth += 1) history.pushState({ ...history.state, sheet: true }, '');
+  if (depth > open) {
+    // A sheet closed by itself takes its entry with it.
+    skipped += 1;
+    history.go(open - depth);
+    depth = open;
+  }
+}
+
+// sheetsChanged is called when a sheet may have opened or closed. It settles the history once the tap is done with:
+// one that closes a sheet and opens a screen must find the history as it was.
+export function sheetsChanged() {
+  clearTimeout(settling);
+  settling = setTimeout(settle);
+}
+
+// afterSheet runs fn once a sheet that closed has given up its entry in the history: what was asked in it may lead to
+// another screen, which then takes the place of the screen and not of the sheet.
+function afterSheet(fn) {
+  clearTimeout(settling);
+  settle();
+  if (skipped) addEventListener('popstate', fn, { once: true });
+  else fn();
+}
+
+addEventListener('popstate', (e) => {
+  if (skipped) {
+    skipped -= 1;
+  } else if (depth) {
+    depth -= 1;
+    const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+    if (!dialog) [...document.querySelectorAll('#app .backdrop')].at(-1)?.click();
+    else if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+    sheetsChanged();
+  } else if (e.state?.sheet) {
+    // The entry of a sheet closed long ago, which a screen opened from the sheet left behind.
+    history.back();
+  }
+});
+
 // openSheet shows a dialog over the screen. Without a field of its own to focus, the dialog holds the focus itself: on
 // its first button an iPhone would ring that one until the next tap.
 export function openSheet(dialog) {
@@ -206,6 +271,8 @@ export function openSheet(dialog) {
   });
   document.body.append(dialog);
   dialog.showModal();
+  dialog.addEventListener('close', sheetsChanged);
+  sheetsChanged();
   if (!dialog.querySelector('[autofocus]')) dialog.focus();
 }
 
@@ -221,8 +288,8 @@ export function sure({ title, detail, ok = t('action.delete') }) {
           h('button', { value: 'cancel' }, t('action.cancel')),
           h('button', { value: 'ok', class: 'danger' }, ok))));
     dialog.addEventListener('close', () => {
-      resolve(dialog.returnValue === 'ok');
       dialog.remove();
+      afterSheet(() => resolve(dialog.returnValue === 'ok'));
     });
     openSheet(dialog);
   });
@@ -242,8 +309,8 @@ export function ask({ title, label = t('field.name'), value = '', placeholder = 
           h('button', { type: 'button', onclick: () => dialog.close('cancel') }, t('action.cancel')),
           h('button', { value: 'ok', class: 'primary' }, ok))));
     dialog.addEventListener('close', () => {
-      resolve({ action: dialog.returnValue || 'cancel', value: input.value.trim() });
       dialog.remove();
+      afterSheet(() => resolve({ action: dialog.returnValue || 'cancel', value: input.value.trim() }));
     });
     openSheet(dialog);
     input.select();

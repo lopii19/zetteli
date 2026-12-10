@@ -85,6 +85,18 @@ func requireAdmin(next func(http.ResponseWriter, *http.Request, *member)) http.H
 	})
 }
 
+// telling tells the household's phones after a request that what /api/me says of the household or its members may
+// have changed: a role, a member more or less, its name, whether it follows prices. A phone asks only then, and a
+// home-screen app is never loaded anew.
+func (a *app) telling(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		next(w, r)
+		m := r.Context().Value(memberKey{}).(*member)
+		// Unheard, the phones learn of it when they are next opened.
+		_, _ = a.db.Exec(r.Context(), "SELECT pg_notify('ration', $1)", m.household+" me")
+	}
+}
+
 // me is who is signed in and the households they belong to, by name. An archived household is listed to its admins
 // only, who can bring it back.
 func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {

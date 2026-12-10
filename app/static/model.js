@@ -251,6 +251,21 @@ export function apply(data, ops) {
   return d;
 }
 
+// sendable are the queued changes that can go to the server now. One that can still be taken back waits until its
+// hold is over, and so does what was queued after it, except a change to a row the server has that has nothing to do
+// with a row that waits: checking off an item does not wait for the toast of another one's removal.
+export function sendable(data, ops, now) {
+  const first = ops.findIndex((o) => o.hold > now);
+  if (first < 0) return ops;
+  const waiting = [];
+  return ops.filter((o, i) => {
+    const about = JSON.stringify(o);
+    const goes = i < first || (!(o.hold > now) && !o.delete && !waiting.some((id) => about.includes(id)) && (data?.[o.entity] ?? []).some((x) => x.id === o.entity_id));
+    if (!goes) waiting.push(o.entity_id);
+    return goes;
+  });
+}
+
 // merge puts what the server sent into the phone's copy: all of it, or the rows that changed and the IDs of those gone.
 export function merge(data, pulled) {
   if (pulled.full) return apply(pulled, []);
