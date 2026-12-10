@@ -5,12 +5,12 @@
     <span class="avatar big{{with .Colour}} who{{end}}" {{with .Colour}}{{if eq (slice . 0 1) "#"}}data-colour="{{.}}"{{else}}data-swatch="{{.}}"{{end}}{{end}} aria-hidden="true">{{initial .Name}}</span>
     <h1 class="small">{{t $.Lang "login.welcome"}}, {{.Name}}</h1>
   </div>
-  {{with $.Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
+  {{with $.Error}}<p class="error" role="alert">{{if eq . "error.login"}}{{t $.Lang "error.password"}}{{else}}{{t $.Lang .}}{{end}}</p>{{end}}
   <form class="fields" method="post" action="/login">
-    <input type="hidden" name="name" value="{{.Login}}">
+    <input name="name" value="{{.Login}}" autocomplete="username" hidden>
     <div class="field">
       <label for="password">{{t $.Lang "field.password"}}</label>
-      <span class="reveal"><input id="password" type="password" name="password" required autocomplete="current-password" autofocus><button type="button" class="icon" data-reveal="password" aria-label="{{t $.Lang "password.show"}}" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span>
+      <span class="reveal"><input id="password" type="password" name="password" required autocomplete="current-password" autofocus>{{template "reveal" $.Lang}}</span>
     </div>
     <button class="button primary">{{t $.Lang "nav.login"}}</button>
   </form>
@@ -24,8 +24,8 @@
   {{with .Error}}<p class="error" role="alert">{{t $.Lang .}}</p>{{end}}
   <form class="fields" method="post" action="/login{{if .Other}}?other{{end}}">
     <div class="card rows">
-      <div class="row-field"><label for="name">{{t .Lang "field.name"}}</label><input id="name" name="name" value="{{.Name}}" required autocomplete="username" autofocus></div>
-      <div class="row-field"><label for="password">{{t .Lang "field.password"}}</label><input id="password" type="password" name="password" required{{if .Setup}} minlength="{{.MinPassword}}" autocomplete="new-password"{{else}} autocomplete="current-password"{{end}}></div>
+      <div class="row-field"><label for="name">{{t .Lang "field.name"}}</label><input id="name" name="name" value="{{.Name}}" required autocomplete="username" autocapitalize="none" autocorrect="off"{{if not .Name}} autofocus{{end}}></div>
+      <div class="row-field"><label for="password">{{t .Lang "field.password"}}</label><span class="reveal"><input id="password" type="password" name="password" required{{if .Setup}} minlength="{{.MinPassword}}" autocomplete="new-password"{{else}} autocomplete="current-password"{{end}}{{if .Name}} autofocus{{end}}>{{template "reveal" .Lang}}</span></div>
       {{if .Setup}}<div class="row-field"><label for="code">{{t .Lang "field.setup_code"}}</label><input id="code" name="code" required autocomplete="off"></div>{{end}}
     </div>
     <button class="button primary">{{if .Setup}}{{t .Lang "action.add"}}{{else}}{{t .Lang "nav.login"}}{{end}}</button>

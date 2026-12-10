@@ -16,13 +16,17 @@ const defaultCategories = {
   pt: ['Fruta e legumes', 'Pão e pastelaria', 'Laticínios e ovos', 'Carne e peixe', 'Despensa', 'Congelados', 'Bebidas', 'Doces e snacks', 'Higiene', 'Casa'],
 };
 
+// The default categories' places in their lists, by name in lower case, as the server tells names apart.
+const defaultPlaces = new Map(Object.values(defaultCategories).flatMap((names) => names.map((n, i) => [n.toLowerCase(), i])));
+
+// categoryName is a category's name as lang shows it: a default one in lang, whichever language it is written in;
+// any other as it is.
+export const categoryName = (name, lang) => defaultCategories[lang]?.[defaultPlaces.get(name.toLowerCase())] ?? name;
+
 // translateCategories shows a default category in lang, whichever language the household was created in; one renamed
 // keeps its name.
 export function translateCategories(data, lang) {
-  const to = defaultCategories[lang];
-  if (!to) return data;
-  const names = new Map(Object.values(defaultCategories).flatMap((names) => names.map((n, i) => [n, to[i]])));
-  return { ...data, categories: data.categories.map((c) => (names.has(c.name) ? { ...c, name: names.get(c.name) } : c)) };
+  return { ...data, categories: data.categories.map((c) => ({ ...c, name: categoryName(c.name, lang) })) };
 }
 
 // aisles are the categories a store has: the household's and its own. Without a store, the household's.
@@ -192,7 +196,7 @@ const defaults = {
 const byPosition = (a, b) => a.position - b.position || a.name.localeCompare(b.name);
 
 function copy(data) {
-  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {}, members: data?.members ?? [] };
+  return { ...Object.fromEntries(Object.keys(defaults).map((k) => [k, [...(data?.[k] ?? [])]])), rates: data?.rates ?? {}, rate_dates: data?.rate_dates ?? {}, members: data?.members ?? [] };
 }
 
 // remove takes an entity off the list with what goes with it, as the server does: a product's item, a store on
@@ -262,6 +266,7 @@ export function merge(data, pulled) {
     if (d[entity]) d[entity] = d[entity].filter((x) => x.id !== id);
   }
   d.rates = pulled.rates ?? d.rates;
+  d.rate_dates = pulled.rate_dates ?? d.rate_dates;
   d.members = pulled.members ?? d.members;
   d.stores.sort(byPosition);
   d.categories.sort(byPosition);

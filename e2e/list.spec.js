@@ -245,7 +245,7 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await page.getByRole('link', { name: 'Benutzer hinzufügen' }).click();
   const sheet = page.getByRole('dialog', { name: 'Benutzer hinzufügen' });
   await sheet.getByLabel('Name').fill('Clara');
-  await sheet.getByLabel('Passwort').fill('clara-admin');
+  await sheet.getByLabel('Passwort', { exact: true }).fill('clara-admin');
   await sheet.getByLabel('Instanz-Admin').check();
   await sheet.getByRole('button', { name: 'Hinzufügen' }).click();
   await expect(page.getByRole('link', { name: /Clara/ })).toBeVisible();
@@ -253,7 +253,7 @@ test('an instance admin in no household finds the instance page', async ({ page 
   await page.context().clearCookies();
   await page.goto('/login');
   await page.getByLabel('Name').fill('Clara');
-  await page.getByLabel('Passwort').fill('clara-admin');
+  await page.getByLabel('Passwort', { exact: true }).fill('clara-admin');
   await page.getByRole('button', { name: 'Anmelden' }).click();
   await expect(page.getByText('Du bist noch in keinem Haushalt.')).toBeVisible();
   await page.getByRole('link', { name: 'Instanz' }).click();

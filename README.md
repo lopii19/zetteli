@@ -32,7 +32,7 @@ Zetteli is a web app you host yourself and install on your phone's home screen. 
 
 - Each item shows what it cost at this store last time, its price per kg, litre or piece, and a hint such as "↓ Coop CHF 5.20" when another store was cheaper by unit price.
 - An estimated total of what is left to buy sits under the title, where you see it without scrolling. It says when items without a price are missing from it.
-- A store can have its own currency. Prices stay as they stood on the shelf and are converted at today's rate (from [Frankfurter](https://frankfurter.dev/)) wherever they are compared or added up.
+- A store can have its own currency. Prices stay as they stood on the shelf and are converted at the latest rate (from [Frankfurter](https://frankfurter.dev/)) wherever they are compared or added up.
 - For a store across the border, Zetteli can compare prices without VAT and show how far the receipt is from the minimum for the refund.
 - Prices can be switched off for a store or for the whole household.
 

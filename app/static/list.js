@@ -106,7 +106,7 @@ export function status(quiet = false) {
   else if (!state.live) parts = [t('status.connecting')];
   else parts = [t('status.live'), state.recent && Date.now() - state.recent.at < RECENT_MS && t(state.recent.key)];
   const text = parts.filter(Boolean).join(' · ');
-  const kind = state.signedOut || !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
+  const kind = state.signedOut ? 'off out' : !state.online ? 'off' : state.live && !waiting ? 'live' : 'busy';
   return h('p', { class: `status ${kind}`, role: 'status', 'aria-label': t('status.label') },
     h('span', { class: 'dot', 'aria-hidden': 'true' }), text,
     state.signedOut && !guest && [' · ', h('a', { href: '/login' }, t('nav.login'))]);

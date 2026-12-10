@@ -6,7 +6,11 @@ function db() {
   opened ??= new Promise((resolve, reject) => {
     const r = indexedDB.open('ration', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => {
+      // Signing out deletes the database, which waits until every page has let go of it.
+      r.result.onversionchange = () => r.result.close();
+      resolve(r.result);
+    };
     r.onerror = () => reject(r.error);
   });
   return opened;

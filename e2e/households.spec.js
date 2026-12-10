@@ -11,7 +11,7 @@ test('a user creates a household in its colour, hides it, archives it and brings
   // The sheet holds the focus, not its first household, which would show a ring until the next tap.
   await expect(sheet).toBeFocused();
   await sheet.getByRole('button', { name: 'Neuer Haushalt' }).click();
-  await over.getByLabel('Name').fill('Zeltlager');
+  await over.getByLabel('Name', { exact: true }).fill('Zeltlager');
   // Smith is yellow, so the new household starts with the next accent.
   await expect(over.getByRole('radio', { name: 'Orange' })).toHaveAttribute('aria-checked', 'true');
   await over.getByRole('radio', { name: 'Violett' }).click();
@@ -43,6 +43,66 @@ test('a user creates a household in its colour, hides it, archives it and brings
   await expect(away).toContainText('Archiviert');
   await away.getByRole('button', { name: 'Wiederherstellen' }).click();
   await expect(sheet.getByRole('button', { name: /^Zeltlager/ })).toBeVisible();
+});
+
+test('an admin corrects the currency of a household without prices and deletes it after a yes to its name', async ({ page }) => {
+  await signIn(page, 'anna');
+  await page.goto('/#/settings');
+  const sheet = page.locator('dialog.sheet');
+  const shown = page.locator('.card.household');
+  await page.getByRole('button', { name: 'Wechseln' }).click();
+  await sheet.getByRole('button', { name: 'Neuer Haushalt' }).click();
+  const added = sheet.last();
+  await added.getByLabel('Name', { exact: true }).fill('Ferienhaus');
+  // A currency there is none of is refused in the sheet, as a store's is.
+  await added.getByLabel('Währung').fill('abc');
+  await added.getByRole('button', { name: 'Hinzufügen und wechseln' }).click();
+  await expect(added.getByLabel('Währung')).toHaveJSProperty('validationMessage', 'Diese Währung gibt es nicht.');
+  await added.getByLabel('Währung').fill('eur');
+  await added.getByRole('button', { name: 'Hinzufügen und wechseln' }).click();
+  await expect(shown).toContainText('Ferienhaus');
+  await expect(shown).toContainText('EUR');
+
+  await page.getByRole('button', { name: 'Name, Währung und Zeitzone' }).click();
+  await sheet.getByLabel('Währung').fill('usd');
+  await sheet.getByRole('button', { name: 'Speichern' }).click();
+  await expect(shown).toContainText('USD');
+
+  await page.getByRole('button', { name: 'Name, Währung und Zeitzone' }).click();
+  await sheet.getByRole('button', { name: 'Haushalt löschen' }).click();
+  await expect(sheet.last()).toContainText('Haushalt löschen: Ferienhaus');
+  await sheet.last().getByRole('button', { name: 'Löschen' }).click();
+  await expect(shown).toContainText('Smith');
+  // Smith has prices, so its currency stays.
+  await page.getByRole('button', { name: 'Name, Währung und Zeitzone' }).click();
+  await expect(sheet.getByLabel('Währung')).toHaveCount(0);
+  await expect(sheet).toContainText('Die Währung bleibt');
+});
+
+test('signing out leaves nothing of the household on the phone, only how the device shows the app, and an admin gives up their role only after a yes', async ({ page }) => {
+  await signIn(page, 'anna');
+  await page.goto('/#/settings/members');
+  const sheet = page.locator('dialog.sheet');
+  await page.getByRole('button', { name: /Ben/ }).click();
+  await sheet.getByRole('radio', { name: 'Admin' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Admin' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  await page.getByRole('button', { name: /Anna/ }).click();
+  await sheet.first().getByRole('radio', { name: 'Mitglied' }).click();
+  await expect(sheet.last()).toContainText('Admin-Rolle abgeben');
+  await sheet.last().getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Admin' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  await page.getByRole('button', { name: /Ben/ }).click();
+  await sheet.getByRole('radio', { name: 'Mitglied' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Mitglied' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+
+  await page.goto('/#/settings/account');
+  await page.getByRole('radio', { name: 'Hell' }).click();
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await expect(page).toHaveURL(/\/logged-out/);
+  expect(await page.evaluate(async () => [(await indexedDB.databases()).length, { ...localStorage }])).toEqual([0, { theme: 'light' }]);
 });
 
 test('an admin changes a role in a member\'s sheet, a name no login has is refused there, and a user picks their colour', async ({ page }) => {
@@ -117,7 +177,7 @@ test('a user changes their password in a sheet, and their phone greets them when
   const dora = await context.newPage();
   await dora.goto('/login');
   await dora.getByLabel('Name').fill('Dora');
-  await dora.getByLabel('Passwort').fill('doras first password');
+  await dora.getByLabel('Passwort', { exact: true }).fill('doras first password');
   await dora.getByRole('button', { name: 'Anmelden' }).click();
   await expect(dora.getByRole('heading', { name: 'Einkaufsliste' })).toBeVisible();
 

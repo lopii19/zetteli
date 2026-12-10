@@ -1,26 +1,37 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
-import { aisles, categoryOrder, normalize } from './model.js';
+import { aisles, categoryName, categoryOrder, normalize } from './model.js';
 import { productSheet } from './item.js';
-import { accents, api, ask, day, fail, h, icon, languages, locale, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
+import * as db from './db.js';
+import { accents, api, APIError, ask, day, fail, h, icon, lang, languages, locale, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 import { status } from './list.js';
 import { askFolder, folderTaken } from './recipes.js';
 
 // The members and, for an admin, the stays that let guests in, fetched when settings open: they change seldom and only
-// online.
+// online. Until the server has answered members is null, and why it did not, if so. asking is the request under way.
 let members = null;
 let stays = [];
+let asking = null;
 
 async function loadMembers() {
-  members = await api('GET', path('/members'));
-  stays = state.household.role === 'admin' ? await api('GET', path('/stays')) : [];
+  const household = state.household.id;
+  const got = await Promise.all([api('GET', path('/members')), state.household.role === 'admin' ? api('GET', path('/stays')) : []]);
+  // An answer that comes after the app went on to another household is not that one's.
+  if (household === state.household?.id) [members, stays] = got;
 }
 
-export async function settingsScreen(arg, kept) {
+export function settingsScreen(arg, kept) {
   const admin = state.household.role === 'admin';
-  if (!kept.asked || !members) await loadMembers().catch(() => { members = null; });
-  kept.asked = true;
+  // What the phone has shows at once, and the members when the server has answered. Members it sent before stay
+  // when it cannot be reached.
+  if (!asking && (!kept.asked || members === null)) {
+    kept.asked = true;
+    asking = loadMembers().catch((e) => { if (!Array.isArray(members)) members = e; }).finally(() => {
+      asking = null;
+      render();
+    });
+  }
   const [page, id] = arg.split('/');
   const store = page === 'stores' && state.data.stores.find((x) => x.id === id);
   const pages = {
@@ -44,7 +55,7 @@ export async function settingsScreen(arg, kept) {
 const logout = () => h('form', { method: 'post', action: '/logout', onsubmit: forget }, h('button', { class: 'round danger', 'aria-label': t('nav.logout') }, icon('logout', 20)));
 
 // householdSub is a household in a line: the user's role in it, how many members it has and its currency.
-const householdSub = (x) => [t(`role.${x.role}`), x.members && tn('households.members', x.members), x.currency].filter(Boolean).join(' · ');
+const householdSub = (x) => [t(x.until ? 'role.guest' : `role.${x.role}`), x.members && tn('households.members', x.members), x.currency].filter(Boolean).join(' · ');
 
 // overview leads to the user's own settings and to each part of the household's, with what it holds. The household's
 // card switches to another one and has its accent, which each member chooses for themselves.
@@ -86,9 +97,10 @@ function overview() {
           [tn('settings.category_count', state.data.categories.length), staples.length > 0 && t('settings.staples_named', { names: staples.join(', ') })].filter(Boolean).join(' · ')),
         row('#/settings/products', 'list', t('products.title'), tn('products.count', state.data.products.length)),
         row('#/settings/recipes', 'book', t('recipes.title'),
-          [tn('settings.folder_count', state.data.folders.length), state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
+          // The recipe sites are on the page for its admins only.
+          [tn('settings.folder_count', state.data.folders.length), state.household.role === 'admin' && state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
         state.household.prices !== false && row('#/receipts', 'receipt', t('receipts.title'), review > 0 ? `${t('receipts.to_review')}: ${review}` : t('receipts.import_hint')),
-        row('#/settings/members', 'users', t('members.title'), members?.map((m) => m.name).join(', ')),
+        row('#/settings/members', 'users', t('members.title'), Array.isArray(members) && members.map((m) => m.name).join(', ')),
         state.me.admin && row('/instance', 'server', t('instance.title'), t('settings.instance_sub')))));
 }
 
@@ -107,45 +119,56 @@ async function saveAccent(accent) {
 // add to and mark as usually at home.
 function categories(admin) {
   const saveOrder = (ids) => change(...ids.map((id, i) => ({ entity: 'categories', entity_id: id, fields: { position: i + 1 } })));
+  // Which VAT rate a category has matters only where a store claims the VAT back.
+  const refund = state.household.prices !== false && state.data.stores.some((s) => s.vat_refund);
   return h('section', { class: 'stack-l' },
     orderList(state.data.categories, admin, saveOrder, {
       add: t('settings.add_category'),
       addName: (name) => addCategory(name),
       extra: (c) => [
         c.store_id && h('span', { class: 'tag' }, state.data.stores.find((s) => s.id === c.store_id)?.name),
+        refund && h('button', {
+          class: 'icon staple', 'aria-pressed': String(c.vat_rate === 'standard'), disabled: !admin, 'aria-label': t('settings.vat_toggle', { name: c.name }),
+          onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { vat_rate: c.vat_rate === 'standard' ? 'reduced' : 'standard' } }),
+        }, icon('percent', 18)),
         h('button', {
           class: 'icon staple', 'aria-pressed': String(!!c.staple), disabled: !admin, 'aria-label': t('settings.staple_toggle', { name: c.name }),
           onclick: () => change({ entity: 'categories', entity_id: c.id, fields: { staple: !c.staple } }),
         }, icon('home', 18)),
       ],
     }),
-    h('p', { class: 'hint' }, t(admin ? 'settings.categories_hint' : 'settings.categories_hint_member')));
+    h('p', { class: 'hint' }, t(admin ? 'settings.categories_hint' : 'settings.categories_hint_member')),
+    refund && h('p', { class: 'hint' }, t('settings.categories_vat_hint')));
 }
 
 // categoryTaken is whether another category of the household, or aisle of the same store, has the name; a store's
-// aisle may have the name of one of the household's or of another store's.
+// aisle may have the name of one of the household's or of another store's. A default category has its name in every
+// language: "Pantry" is taken where "Vorrat" shows.
 const categoryTaken = (name, storeID, except) => state.data.categories.some((c) => c.id !== except?.id
-  && (c.store_id ?? null) === (storeID ?? null) && normalize(c.name) === normalize(name));
+  && (c.store_id ?? null) === (storeID ?? null) && normalize(c.name) === normalize(categoryName(name, lang)));
 
-// addCategory makes a category of the household, or an aisle only store has, which goes last in the store's order.
+// addCategory makes a category of the household, or an aisle only store has, which goes last in the store's order. A
+// name that is taken makes none, which is false.
 function addCategory(name, store = null) {
-  if (categoryTaken(name, store?.id)) return toast(t('error.duplicate'), 'error');
+  if (categoryTaken(name, store?.id)) {
+    toast(t('error.duplicate'), 'error');
+    return false;
+  }
   const id = crypto.randomUUID();
   const position = Math.max(0, ...state.data.categories.map((c) => c.position)) + 1;
   return change({ entity: 'categories', entity_id: id, fields: { name, position, store_id: store?.id ?? null } },
     ...(store?.category_order.length ? [{ entity: 'stores', entity_id: store.id, fields: { category_order: [...store.category_order, id] } }] : []));
 }
 
-// addRow is the last row of a list: what is typed into it is added with Enter or the plus.
+// addRow is the last row of a list: what is typed into it is added with Enter or the plus, and stays to be corrected
+// when add refuses it with false.
 const addRow = (label, add, placeholder = label) => h('form', {
   class: 'add-row',
   onsubmit: (e) => {
     e.preventDefault();
     const input = e.target.elements.added;
     const name = input.value.trim();
-    if (!name) return;
-    input.value = '';
-    add(name);
+    if (name && add(name) !== false) input.value = '';
   },
 }, h('button', { 'aria-label': label }, icon('plus', 18)), h('input', { name: 'added', autocomplete: 'off', enterkeyhint: 'done', placeholder, 'aria-label': label }));
 
@@ -169,8 +192,9 @@ function orderList(order, admin, saveOrder, { own = () => true, extra = () => nu
     const name = e.target.value.trim();
     const taken = name && categoryTaken(name, c.store_id, c);
     if (taken) toast(t('error.duplicate'), 'error');
-    // A default category shows in the member's language: left unchanged it keeps the name the household has.
-    if (name && !taken && name !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name } });
+    // A default category shows in the member's language: left unchanged, or given its name in another language, it
+    // keeps the name the household has.
+    if (name && !taken && categoryName(name, lang) !== c.name) change({ entity: 'categories', entity_id: c.id, fields: { name } });
     else e.target.value = c.name;
   };
   // The server refuses a category with products, so the phone says so before.
@@ -286,6 +310,10 @@ const deleteStore = (store) => h('button', {
   },
 }, icon('trash', 20));
 
+// knownCurrency is whether three letters are a currency there is: one nobody has gets no rate, so prices in it would
+// never compare.
+const knownCurrency = (code) => Intl.supportedValuesOf('currency').includes(code.trim().toUpperCase());
+
 // storeSettings are whether a store has prices, and its currency and VAT refund: a store abroad has its own currency,
 // and where the VAT can be claimed back, prices compare without it.
 function storeSettings(store) {
@@ -293,10 +321,20 @@ function storeSettings(store) {
   const household = state.household.currency;
   const currency = store.currency ?? household;
   const rate = state.data.rates?.[currency];
-  const number = (id, label, field, suffix) => h('div', { class: 'row-field' }, h('label', { for: id }, label),
+  const rateDay = state.data.rate_dates?.[currency];
+  // A field left empty forgets its number. Anything else is a number from nothing to max, or the field goes back to
+  // what it had.
+  const number = (id, label, field, suffix, max) => h('div', { class: 'row-field' }, h('label', { for: id }, label),
     h('span', { class: 'inputs' },
       h('input', { id, type: 'text', inputmode: 'decimal', class: 'amount', value: store[field] ?? '', placeholder: '–',
-        onchange: (e) => save({ [field]: parseNumber(e.target.value) }) }),
+        onchange: (e) => {
+          const value = parseNumber(e.target.value);
+          if (e.target.value.trim() && (value === null || value < 0 || value > max)) {
+            e.target.value = store[field] ?? '';
+            return toast(t('error.invalid'), 'error');
+          }
+          return save({ [field]: value });
+        } }),
       h('span', { class: 'suffix' }, suffix)));
   const on = store.prices !== false;
   const switchRow = h('label', { class: 'row-field switch' }, h('span', {}, t('settings.prices')),
@@ -311,23 +349,30 @@ function storeSettings(store) {
       switchRow,
       h('div', { class: 'row-field' }, h('label', { for: 'currency' }, t('field.currency')),
         h('input', { id: 'currency', class: 'amount', maxlength: 3, autocapitalize: 'characters', value: store.currency ?? '', placeholder: household,
-          onchange: (e) => {
+          onchange: async (e) => {
             const value = e.target.value.trim().toUpperCase();
-            // A currency nobody has gets no rate, so the store's prices would never compare.
-            if (value && !Intl.supportedValuesOf('currency').includes(value)) {
-              e.target.value = store.currency ?? '';
-              return toast(t('error.invalid'), 'error');
+            const next = value && value !== household ? value : null;
+            const back = () => { e.target.value = store.currency ?? ''; };
+            if (value && !knownCurrency(value)) {
+              back();
+              return toast(t('error.currency'), 'error');
             }
-            return save({ currency: value && value !== household ? value : null });
+            // The store's prices are numbers in its currency: in another one they would mean other amounts.
+            const priced = state.data.prices.filter((p) => p.store_id === store.id).length;
+            if (next !== (store.currency ?? null) && priced && !await sure({
+              title: `${t('field.currency')}: ${next ?? household}`, detail: tn('settings.currency_priced', priced, { from: currency, to: next ?? household }), ok: t('settings.currency_change'),
+            })) return back();
+            return save({ currency: next });
           } })),
       currency !== household && h('div', { class: 'row-field' }, h('span', {}, t('settings.rate')),
-        h('span', { class: 'meta' }, rate ? `1 ${currency} = ${money(rate, household)}` : t('settings.rate_missing'))),
+        h('span', { class: 'meta' }, rate ? [`1 ${currency} = ${money(rate, household)}`, rateDay && day(rateDay)].filter(Boolean).join(' · ') : t('settings.rate_missing'))),
       h('label', { class: 'row-field switch' }, h('span', {}, t('settings.vat_refund')),
         h('input', { type: 'checkbox', role: 'switch', checked: store.vat_refund, onchange: (e) => save({ vat_refund: e.target.checked }) })),
       store.vat_refund && [
-        number('vat-reduced', t('settings.vat_reduced'), 'vat_reduced', '%'),
-        number('vat-standard', t('settings.vat_standard'), 'vat_standard', '%'),
-        number('vat-minimum', t('settings.vat_minimum'), 'vat_minimum', currency),
+        number('vat-reduced', t('settings.vat_reduced'), 'vat_reduced', '%', 100),
+        number('vat-standard', t('settings.vat_standard'), 'vat_standard', '%', 100),
+        // ponytail: a ceiling that only keeps a slip of the finger out; the server takes any number.
+        number('vat-minimum', t('settings.vat_minimum'), 'vat_minimum', currency, 1e6),
       ]),
     h('p', { class: 'hint' }, t(store.vat_refund ? 'settings.vat_hint_on' : 'settings.vat_hint_off')));
 }
@@ -421,7 +466,8 @@ const avatar = (m, cls = 'avatar who small') => h('span', { class: cls, ...colou
 // membersSection lists the household's members with their roles, and its guests. An admin taps a member to change
 // their role or remove them, adds one, and invites guests for a stay; a member reads who to ask, and leaves.
 function membersSection(admin) {
-  if (!members) return h('p', { class: 'hint' }, t('members.offline'));
+  if (!members) return h('p', { class: 'hint' }, t('app.loading'));
+  if (!Array.isArray(members)) return h('p', { class: 'hint' }, members instanceof APIError ? t(members.message) : t('members.offline'));
   const [own, guests] = [members.filter((m) => !m.stay), members.filter((m) => m.stay)];
   const admins = own.filter((m) => m.role === 'admin');
   const row = (m) => [
@@ -551,8 +597,8 @@ const roleChoice = (role, pick, fixed = false) => [
   h('p', { class: 'hint' }, fixed ? t('error.last_admin') : t(`role.${role}_hint`)),
 ];
 
-// memberSheet rises over the members with one of them, for an admin: their role, which is saved as it is chosen, and
-// the red button that removes them, or with which the admin leaves.
+// memberSheet rises over the members with one of them, for an admin: their role, which is saved as it is chosen, their
+// own after a yes, and the red button that removes them, or with which the admin leaves.
 function memberSheet(id) {
   const error = h('p', { class: 'error', role: 'alert' });
   const dialog = h('dialog', { class: 'sheet bottom' });
@@ -583,7 +629,12 @@ function memberSheet(id) {
             } else if (await sure({ title: `${t('members.remove')}: ${m.name}`, ok: t('members.remove') })) save('DELETE');
           },
         }, icon('trash', 20))),
-      roleChoice(m.role, (role) => role !== m.role && save('PUT', { role }), only),
+      roleChoice(m.role, async (role) => {
+        if (role === m.role) return;
+        // An admin who gives up the role cannot take it back, so that takes a yes.
+        if (m.id === state.me.id && !await sure({ title: t('members.step_down'), detail: t('members.step_down_detail'), ok: t('members.step_down') })) return;
+        save('PUT', { role });
+      }, only),
       error,
       h('div', { class: 'buttons' }, h('button', { class: 'primary' }, t('action.done')))));
   };
@@ -614,7 +665,7 @@ function addMemberSheet() {
     },
   },
   h('h2', {}, t('members.add')),
-  h('label', { class: 'field' }, t('field.login_name'), h('input', { name: 'login', required: true, autocomplete: 'off', autocapitalize: 'none', autofocus: true })),
+  h('label', { class: 'field' }, t('field.login_name'), h('input', { name: 'login', required: true, autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', autofocus: true })),
   choice,
   error,
   h('div', { class: 'buttons' },
@@ -639,10 +690,11 @@ async function leave() {
 }
 
 // swatches offer the app's accents and, last, the phone's colour picker for a colour of one's own. pick gets the
-// choice; live gets the picker's colour while it is open.
-function swatches(label, current, pick, live = () => {}) {
+// choice; live gets the picker's colour while it is open. With none, a first swatch of that name picks no colour.
+function swatches(label, current, pick, live = () => {}, none = null) {
   const own = accents.includes(current) ? null : current;
   return h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label },
+    none && h('button', { type: 'button', class: 'swatch none', role: 'radio', 'aria-label': none, 'aria-checked': String(!current), onclick: () => pick('') }, icon('check', 18)),
     accents.map((name) => h('button', {
       type: 'button', class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`), 'aria-checked': String(name === current),
       onclick: () => pick(name),
@@ -659,7 +711,8 @@ function swatches(label, current, pick, live = () => {}) {
 }
 
 // account is what goes with the user to every device, their language, colour, hand and password, and whether this
-// device shows the app light or dark. The language and the look are each chosen from a row of small buttons.
+// device shows the app light or dark. The language and the look are each chosen from a row of small buttons. A user
+// without a household has it too.
 function account() {
   const host = URL.canParse(state.me.account_url) && new URL(state.me.account_url).host;
   const theme = localStorage.getItem('theme') || 'system';
@@ -682,7 +735,7 @@ function account() {
             await api('PUT', '/api/me', { name });
             members = null;
             await refreshMe();
-            sync();
+            if (state.household) sync();
             if (state.me.local) toast(t('settings.name_login', { name }));
           } catch (err) {
             e.target.value = state.me.name;
@@ -706,7 +759,8 @@ function account() {
       })))),
     h('li', { class: 'colour' }, h('span', { class: 'lines' }, t('field.colour'), h('span', { class: 'sub' }, t('settings.colour_hint'))),
       // The household's phones get the colour with its members, this one with the next sync.
-      swatches(t('field.colour'), state.me.colour || null, (colour) => api('PUT', '/api/me', { colour }).then(() => refreshMe()).then(sync, fail))),
+      swatches(t('field.colour'), state.me.colour || null, (colour) => api('PUT', '/api/me', { colour }).then(() => refreshMe()).then(() => state.household && sync(), fail),
+        undefined, t('accent.none'))),
     h('li', { class: 'row-field switch' }, h('label', { class: 'grow', for: 'hand' }, t('field.left_handed')),
       h('input', {
         id: 'hand', type: 'checkbox', role: 'switch', checked: !!state.me.left_handed,
@@ -767,6 +821,8 @@ function passwordSheet() {
     },
   },
   h('h2', {}, t('password.title')),
+  // Whose password it is, for the phone's password manager to save the new one under.
+  h('input', { name: 'username', autocomplete: 'username', value: state.me.name, hidden: true }),
   h('label', { class: 'field' }, t('field.password_current'), h('input', { name: 'current', type: 'password', required: true, autocomplete: 'current-password', autofocus: true })),
   h('div', { class: 'field' }, h('label', { for: 'new-password' }, t('field.password_new')), h('span', { class: 'reveal' }, input, reveal)),
   length,
@@ -784,16 +840,26 @@ function passwordSheet() {
   openSheet(dialog);
 }
 
-// forget drops what the phone keeps before signing out, so the next person to sign in on it sees none of it. Changes
-// not sent yet would be lost: that takes a yes.
+// forget drops what the phone keeps before signing out, so the next person to sign in on it sees none of it; how the
+// device shows the app stays. Changes not sent yet, in any of the user's households, would be lost: that takes a yes.
+// Without a connection the server would keep the session, so nothing is dropped.
 async function forget(e) {
   e.preventDefault();
-  if (state.queue.length && !await sure({ title: t('nav.logout'), detail: tn('settings.logout_unsent', state.queue.length), ok: t('nav.logout') })) return;
+  try {
+    await api('GET', '/api/me');
+  } catch (err) {
+    if (!(err instanceof APIError)) return toast(t('settings.logout_offline'), 'error');
+  }
+  const others = await Promise.all(state.me.households.filter((x) => x.id !== state.household?.id).map((x) => db.load(`household:${x.id}`)));
+  const unsent = state.queue.length + others.reduce((n, kept) => n + (kept?.queue.length ?? 0), 0);
+  if (unsent && !await sure({ title: t('nav.logout'), detail: tn('settings.logout_unsent', unsent), ok: t('nav.logout') })) return;
+  const theme = localStorage.getItem('theme');
   await new Promise((resolve) => {
     const r = indexedDB.deleteDatabase('ration');
-    r.onsuccess = r.onerror = r.onblocked = resolve;
+    r.onsuccess = r.onerror = resolve;
   });
   localStorage.clear();
+  if (theme) localStorage.setItem('theme', theme);
   e.target.submit();
 }
 
@@ -808,9 +874,43 @@ async function setHousehold(x, field, on) {
   }
 }
 
-// detailsSheet changes the household's name and time zone, for its admins. Its currency stays: prices compare in it.
+// zoneSelect offers the time zones the phone knows, with the one chosen.
+const zoneSelect = (chosen) => h('select', { name: 'time_zone' }, Intl.supportedValuesOf('timeZone').concat(chosen).filter((z, i, all) => all.indexOf(z) === i).sort()
+  .map((z) => h('option', { value: z, selected: z === chosen }, z)));
+
+// currencyField asks for a currency by its three letters, and takes one there is.
+const currencyField = (value) => h('label', { class: 'field' }, t('field.currency'), h('input', {
+  name: 'currency', value, required: true, autocomplete: 'off', maxlength: 3, autocapitalize: 'characters',
+  oninput: (e) => e.target.setCustomValidity(knownCurrency(e.target.value) ? '' : t('error.currency')),
+}));
+
+// nameField asks for a household's name. One that another household of the user has is refused: the two could not be
+// told apart where they are listed.
+const nameField = (except = null, attrs = {}) => h('label', { class: 'field' }, t('field.name'), h('input', {
+  name: 'name', value: except?.name ?? '', required: true, maxlength: 60, autocomplete: 'off', ...attrs,
+  oninput: (e) => e.target.setCustomValidity(state.me.households.some((x) => x.id !== except?.id && normalize(x.name) === normalize(e.target.value)) ? t('error.duplicate') : ''),
+}));
+
+// deleteHousehold deletes a household with all it holds, for its admins, after a yes to its name. It says whether it did.
+async function deleteHousehold(x) {
+  if (!await sure({ title: `${t('instance.delete_household')}: ${x.name}`, detail: t('households.delete_detail') })) return false;
+  try {
+    await api('DELETE', `/api/households/${x.id}/`);
+    members = null;
+    await refreshMe();
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+}
+
+// detailsSheet changes the household's name and time zone and, while it has no price, its currency, for its admins:
+// prices compare in it. The red bin deletes the household.
 function detailsSheet() {
   const error = h('p', { class: 'error', role: 'alert' });
+  const priced = state.server.prices.length > 0;
+  const zone = h('label', { class: 'field' }, t('field.time_zone'), zoneSelect(state.household.time_zone));
   const form = h('form', {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -823,11 +923,10 @@ function detailsSheet() {
       }
     },
   },
-  h('h2', {}, t('households.edit')),
-  h('label', { class: 'field' }, t('field.name'), h('input', { name: 'name', value: state.household.name, required: true, autocomplete: 'off' })),
-  h('label', { class: 'field' }, t('field.time_zone'),
-    h('select', { name: 'time_zone' }, Intl.supportedValuesOf('timeZone').concat(state.household.time_zone).filter((z, i, all) => all.indexOf(z) === i).sort()
-      .map((z) => h('option', { value: z, selected: z === state.household.time_zone }, z)))),
+  h('div', { class: 'sheet-head' }, h('h2', {}, t('households.edit')),
+    h('button', { type: 'button', class: 'round small danger', 'aria-label': t('instance.delete_household'), onclick: async () => await deleteHousehold(state.household) && dialog.close() }, icon('trash', 20))),
+  nameField(state.household),
+  priced ? [zone, h('p', { class: 'hint' }, t('instance.currency_fixed'))] : h('div', { class: 'pair' }, currencyField(state.household.currency), zone),
   error,
   h('div', { class: 'buttons' },
     h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
@@ -840,7 +939,6 @@ function detailsSheet() {
 // newHousehold asks for a household's name, accent, currency and time zone, creates it with the user as its admin
 // and shows it; done follows. The accent starts as the first one no other household of the user has.
 function newHousehold(done) {
-  const field = (name, label, attrs = {}) => h('label', { class: 'field' }, label, h('input', { name, required: true, autocomplete: 'off', ...attrs }));
   const error = h('p', { class: 'error', role: 'alert' });
   let accent = accents.find((a) => !state.me.households.some((x) => x.accent === a)) ?? accents[0];
   const look = h('div', { class: 'field' });
@@ -865,11 +963,11 @@ function newHousehold(done) {
     },
   },
   h('h2', {}, t('households.new')),
-  field('name', t('field.name'), { autofocus: true }),
+  nameField(null, { autofocus: true }),
   look,
   h('div', { class: 'pair' },
-    field('currency', t('field.currency'), { value: state.household?.currency ?? 'CHF', maxlength: 3, pattern: '[A-Za-z]{3}', autocapitalize: 'characters' }),
-    field('time_zone', t('field.time_zone'), { value: Intl.DateTimeFormat().resolvedOptions().timeZone })),
+    currencyField(state.household?.currency ?? 'CHF'),
+    h('label', { class: 'field' }, t('field.time_zone'), zoneSelect(state.household?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone))),
   error,
   h('div', { class: 'buttons' },
     h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
@@ -889,6 +987,8 @@ let awayOpen = false;
 // switch; redraw draws the list again.
 function householdList(chosen, redraw) {
   const away = state.me.households.filter((x) => x.hidden || x.archived);
+  // With none left to show, those put away are what there is to see.
+  if (!state.household) awayOpen = true;
   const set = async (x, field, on) => {
     await setHousehold(x, field, on);
     redraw();
@@ -896,7 +996,8 @@ function householdList(chosen, redraw) {
   const settle = async (x, field, key) => await sure({ title: `${t(`households.${key}`)}: ${x.name}`, detail: t(`households.${key}_detail`), ok: t(`households.${key}`) })
     && set(x, field, true);
   return [
-    h('ul', { class: 'cards' }, listed(state.me.households).map((x) => {
+    // "Haushalt 2" stands before "Haushalt 10".
+    h('ul', { class: 'cards' }, listed(state.me.households).sort((a, b) => a.name.localeCompare(b.name, locale, { numeric: true })).map((x) => {
       const current = x.id === state.household?.id;
       return h('li', { class: 'card', 'data-id': x.id, 'aria-current': current ? 'true' : null, ...swatchOf(x.accent) },
         h('div', { class: 'split' },
@@ -910,7 +1011,8 @@ function householdList(chosen, redraw) {
           },
           h('span', { class: 'dot' }),
           h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, householdSub(x)))),
-          h('button', {
+          // A guest is in the one household of their stay, with nothing to hide it from.
+          !state.me.guest && h('button', {
             class: 'icon', 'aria-label': t('households.more', { name: x.name }), 'aria-expanded': String(more === x.id),
             onclick: () => {
               more = more === x.id ? null : x.id;
@@ -926,10 +1028,11 @@ function householdList(chosen, redraw) {
     away.length > 0 && h('details', { class: 'away', open: awayOpen, ontoggle: (e) => { awayOpen = e.target.open; } },
       h('summary', { class: 'link' }, `${t('households.away')} (${away.length})`),
       h('ul', { class: 'card rows' }, away.map((x) => h('li', { class: 'row-field' },
-        h('span', { class: 'grow' }, x.name),
-        h('span', { class: 'meta' }, t(x.archived ? 'households.archived' : 'households.hidden')),
+        h('span', { class: 'lines' }, x.name, h('span', { class: 'sub' }, t(x.archived ? 'households.archived' : 'households.hidden'))),
         h('button', { class: 'pill', onclick: () => set(x, x.archived ? 'archived' : 'hidden', false) },
-          t(x.archived ? 'households.restore' : 'households.show')))))),
+          t(x.archived ? 'households.restore' : 'households.show')),
+        // Only its admins see an archived household, and they may delete it.
+        x.archived && bin(x.name, async () => await deleteHousehold(x) && redraw()))))),
   ];
 }
 
@@ -945,25 +1048,44 @@ function householdsSheet() {
     render();
   };
   // Without a household left to show, the app shows the households' own screen.
-  const draw = () => (state.household ? dialog.replaceChildren(h('div', { class: 'sheet-body' }, h('h2', {}, t('households.title')), householdList(close, draw))) : dialog.close());
+  // With many households the sheet fills the screen, and there is nothing beside it to tap: it has a button too.
+  const draw = () => (state.household ? dialog.replaceChildren(h('div', { class: 'sheet-body' },
+    h('div', { class: 'sheet-head' }, h('h2', {}, t('households.title')), h('button', { class: 'round small', 'aria-label': t('action.done'), onclick: close }, icon('close', 20))),
+    householdList(close, draw))) : dialog.close());
   dialog.addEventListener('close', () => dialog.remove());
   draw();
   openSheet(dialog);
 }
 
 // The households on a screen of their own: what the app shows to a user without one, and where the household's name
-// on top of the main screens leads.
+// on top of the main screens leads. It leads back to the main screen it was opened from, and so does choosing a
+// household. A user without a household still has their own page, which the app shows here.
 export function householdsScreen() {
-  const toList = () => {
-    location.hash = '#/';
+  if (!state.household && location.hash === '#/settings/account') {
+    return h('div', { class: 'screen settings' },
+      h('div', { class: 'topbar' }, h('a', { class: 'pill back', href: '#/households' }, icon('back', 22), t('households.title')), logout()),
+      h('h1', {}, state.me.name),
+      account());
+  }
+  const titles = { '#/': 'list.title', '#/plan': 'plan.title', '#/recipes': 'recipes.title', '#/settings': 'settings.title' };
+  const from = (state.from || '#/') in titles ? state.from || '#/' : '#/settings';
+  const back = () => {
+    location.hash = from;
     render();
   };
+  const away = state.me.households.length > 0;
   return h('div', { class: 'screen households' },
     h('div', { class: 'topbar' },
-      state.household ? h('a', { class: 'pill back', href: '#/settings' }, icon('back', 22), t('settings.title')) : [h('span'), logout()]),
+      state.household ? h('a', { class: 'pill back', href: from }, icon('back', 22), t(titles[from])) : [h('span'), logout()]),
     h('h1', {}, t('households.title')),
-    !state.household && h('p', { class: 'hint' }, t('household.none')),
-    householdList(toList, render),
+    !state.household && h('p', { class: 'hint' }, t(away ? 'household.none_shown' : state.me.guest ? 'join.ended_hint' : 'household.none')),
+    !state.household && h('a', { class: 'row card', href: '#/settings/account' },
+      h('span', { class: 'avatar plain', 'aria-hidden': 'true' }, state.me.name.slice(0, 1).toUpperCase()),
+      h('span', { class: 'lines' },
+        h('span', { class: 'name' }, state.me.name),
+        h('span', { class: 'sub' }, t(state.me.local || state.me.account_url ? 'settings.account_sub' : 'settings.account_sub_plain'))),
+      icon('chevron', 18)),
+    householdList(back, render),
     state.household && !state.me.guest && h('p', { class: 'hint' }, t('households.hint')),
     state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)));
 }

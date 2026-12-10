@@ -67,7 +67,7 @@ test('with the session gone, changes stay on the phone and go to the server afte
 
   await status.getByRole('link', { name: 'Anmelden' }).click();
   await anna.page.getByLabel('Name').fill('anna');
-  await anna.page.getByLabel('Passwort').fill('anna');
+  await anna.page.getByLabel('Passwort', { exact: true }).fill('anna');
   await anna.page.getByRole('button', { name: 'Anmelden' }).click();
   await expect(item(ben.page, 'Flour')).toHaveClass(/checked/);
 });

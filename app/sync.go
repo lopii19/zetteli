@@ -592,14 +592,18 @@ func (a *app) changes(w http.ResponseWriter, r *http.Request, m *member) {
 		out["deleted"] = deleted
 		// The rates change without the household: a phone gets them with every answer.
 		rows, _ := tx.Query(ctx, `
-			SELECT r.currency, r.rate::text FROM exchange_rates r JOIN households h ON h.currency = r.quote
+			SELECT r.currency, r.rate::text, r.date::text FROM exchange_rates r JOIN households h ON h.currency = r.quote
 			WHERE h.id = current_household() AND r.currency IN (SELECT currency FROM stores)`)
-		var currency, rate string
-		rates := map[string]json.Number{}
-		if _, err := pgx.ForEachRow(rows, []any{&currency, &rate}, func() error { rates[currency] = json.Number(rate); return nil }); err != nil {
+		var currency, rate, date string
+		// A rate is the latest one published, which after a weekend is days old: its day goes with it.
+		rates, dates := map[string]json.Number{}, map[string]string{}
+		if _, err := pgx.ForEachRow(rows, []any{&currency, &rate, &date}, func() error {
+			rates[currency], dates[currency] = json.Number(rate), date
+			return nil
+		}); err != nil {
 			return err
 		}
-		out["rates"] = rates
+		out["rates"], out["rate_dates"] = rates, dates
 		// The members' names and colours, for what says who did it: few, so a phone gets them with every answer too.
 		type who struct {
 			ID     int64  `json:"id"`

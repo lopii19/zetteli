@@ -265,6 +265,11 @@ func (a *app) apiUser(next func(http.ResponseWriter, *http.Request, *user)) http
 func (a *app) requireInstanceAdmin(next func(http.ResponseWriter, *http.Request, *user)) http.HandlerFunc {
 	return a.requireUser(func(w http.ResponseWriter, r *http.Request, u *user) {
 		if !u.Admin {
+			// Someone else who opens one of the instance's pages goes on to the app.
+			if r.Method == http.MethodGet {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
 			http.Error(w, "instance admins only", http.StatusForbidden)
 			return
 		}

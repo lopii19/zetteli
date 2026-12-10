@@ -119,8 +119,9 @@ func (a *app) me(w http.ResponseWriter, r *http.Request, u *user) {
 }
 
 // updateMe remembers, on every device, the language a user picked, or forgets it to follow the browser again, their
-// hand, the colour the others see them in and their name. What the request leaves out stays. A local user signs in
-// by their name, so it changes with it; single sign-on brings a user's name with every login, and so keeps it.
+// hand, the colour the others see them in, or forgets it for one by their place among the members, and their name.
+// What the request leaves out stays. A local user signs in by their name, so it changes with it; single sign-on
+// brings a user's name with every login, and so keeps it.
 func (a *app) updateMe(w http.ResponseWriter, r *http.Request, u *user) {
 	var in struct {
 		Language   *string `json:"language"`
@@ -140,13 +141,15 @@ func (a *app) updateMe(w http.ResponseWriter, r *http.Request, u *user) {
 		}
 		in.Name = &name
 	}
-	// A stay's guests come back by their name, so two of one name would be one.
-	tag, err := a.db.Exec(r.Context(), `
+	// A stay's guests come back by their name, so two of one name would be one, and a guest by a member's name could
+	// not be told from them.
+	tag, err := a.db.Exec(allHouseholds(r.Context()), `
 		UPDATE users u SET language = CASE WHEN $2::text IS NULL THEN language ELSE NULLIF($2, '') END, left_handed = coalesce($3, left_handed),
-		    colour = coalesce($4, colour), name = coalesce($5, name),
+		    colour = CASE WHEN $4::text IS NULL THEN colour ELSE NULLIF($4, '') END, name = coalesce($5, name),
 		    subject = CASE WHEN $5::text IS NULL OR stay_id IS NOT NULL THEN subject ELSE $6 END
 		WHERE id = $1 AND NOT ($5::text IS NOT NULL AND stay_id IS NOT NULL
-		    AND EXISTS (SELECT FROM users o WHERE o.stay_id = u.stay_id AND o.id <> u.id AND lower(o.name) = lower($5)))`,
+		    AND EXISTS (SELECT FROM household_members mine JOIN household_members m ON m.household_id = mine.household_id JOIN users o ON o.id = m.user_id
+		                WHERE mine.user_id = u.id AND o.id <> u.id AND lower(o.name) = lower($5)))`,
 		u.ID, in.Language, in.LeftHanded, in.Colour, in.Name, localSubject(deref(in.Name)))
 	if key, ok := inputError(err); ok {
 		writeError(w, http.StatusUnprocessableEntity, key)
@@ -271,18 +274,22 @@ func (a *app) setAccent(w http.ResponseWriter, r *http.Request, m *member) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// setDetails renames the household and changes its time zone, for its admins. Its currency stays: prices compare in it.
+// setDetails renames the household and changes its time zone and, while it has no price, its currency, for its
+// admins. With a price recorded the currency stays: prices compare in it.
 func (a *app) setDetails(w http.ResponseWriter, r *http.Request, m *member) {
 	var in struct {
 		Name     string `json:"name"`
 		TimeZone string `json:"time_zone"`
+		Currency string `json:"currency"`
 	}
 	if !decodeBody(w, r, &in) {
 		return
 	}
 	err := oneRow(a.db.Exec(r.Context(), `
-		UPDATE households SET name = $1, time_zone = z.name FROM pg_timezone_names z
-		WHERE id = current_household() AND z.name = $2 AND $1 <> ''`, strings.TrimSpace(in.Name), strings.TrimSpace(in.TimeZone)))
+		UPDATE households SET name = $1, time_zone = z.name,
+		    currency = CASE WHEN $3 = '' OR EXISTS (SELECT FROM prices WHERE household_id = current_household()) THEN currency ELSE upper($3) END
+		FROM pg_timezone_names z
+		WHERE id = current_household() AND z.name = $2 AND $1 <> ''`, strings.TrimSpace(in.Name), strings.TrimSpace(in.TimeZone), strings.TrimSpace(in.Currency)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusUnprocessableEntity, "error.invalid")
 		return
@@ -292,6 +299,15 @@ func (a *app) setDetails(w http.ResponseWriter, r *http.Request, m *member) {
 		return
 	}
 	if err != nil {
+		serverError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeHousehold deletes the household with all it holds, for its admins, as the instance's admins do on their page.
+func (a *app) removeHousehold(w http.ResponseWriter, r *http.Request, m *member) {
+	if _, err := a.db.Exec(allHouseholds(r.Context()), "DELETE FROM households WHERE id::text = $1", m.household); err != nil {
 		serverError(w, err)
 		return
 	}

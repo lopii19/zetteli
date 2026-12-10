@@ -107,6 +107,10 @@ func (a *app) renderLogin(w http.ResponseWriter, r *http.Request, errKey string,
 			return
 		}
 		data["Known"] = known
+		// Whoever is greeted reads the page in the language they picked.
+		if known != nil && known.Language != "" {
+			data["Lang"] = known.Language
+		}
 	}
 	a.render(w, r, "login", data)
 }
@@ -121,8 +125,8 @@ func (a *app) knownUser(r *http.Request) (*knownUser, error) {
 	hash := sha256.Sum256([]byte(c.Value))
 	var k knownUser
 	err = a.db.QueryRow(r.Context(), `
-		SELECT u.name, u.subject, coalesce(u.colour, '') FROM devices d JOIN users u ON u.id = d.user_id
-		WHERE d.token_hash = $1 AND u.active AND u.password IS NOT NULL`, hash[:]).Scan(&k.Name, &k.Login, &k.Colour)
+		SELECT u.name, u.subject, coalesce(u.colour, ''), coalesce(u.language, '') FROM devices d JOIN users u ON u.id = d.user_id
+		WHERE d.token_hash = $1 AND u.active AND u.password IS NOT NULL`, hash[:]).Scan(&k.Name, &k.Login, &k.Colour, &k.Language)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -130,7 +134,7 @@ func (a *app) knownUser(r *http.Request) (*knownUser, error) {
 	return &k, err
 }
 
-type knownUser struct{ Name, Login, Colour string }
+type knownUser struct{ Name, Login, Colour, Language string }
 
 // localLogin signs a user in, or creates the first one as the admin of an instance that has none.
 func (a *app) localLogin(w http.ResponseWriter, r *http.Request) {

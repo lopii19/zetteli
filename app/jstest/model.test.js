@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, aisles, apply, backChanges, bought, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, scale, translateCategories, showing, shows, suggestions, withoutPrices } from '../static/model.js';
+import { addToList, aisles, apply, backChanges, bought, categoryName, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, scale, translateCategories, showing, shows, suggestions, withoutPrices } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -147,6 +147,10 @@ test('a pull replaces changed rows and drops those gone, or replaces all', () =>
   assert.equal(d.products.find((p) => p.id === 'p1').name, 'Salatgurke');
   assert.deepEqual(d.items.map((i) => i.id), ['i1', 'i2']);
   assert.deepEqual(merge(household(), { full: true, stores: [], categories: [], products: [], items: [], deleted: [] }).items, []);
+  // A rate comes with the day it is of, and both stay when a pull brings none.
+  const rated = merge(household(), { full: false, deleted: [], rates: { EUR: 0.94 }, rate_dates: { EUR: '2026-11-27' } });
+  assert.deepEqual(merge(rated, { full: false, deleted: [] }).rate_dates, { EUR: '2026-11-27' });
+  assert.deepEqual(apply(rated, []).rate_dates, { EUR: '2026-11-27' });
 });
 
 test('adding a product on the list adds to its amount, and unchecks one checked off', () => {
@@ -453,6 +457,10 @@ test('a ready entry steps back to planned with nothing bought yet, and a planned
 test("a default category shows in the member's language, one renamed as it is", () => {
   const data = { categories: [{ id: 'a', name: 'Vorrat' }, { id: 'b', name: 'Unser Vorrat' }, { id: 'c', name: 'Despensa' }] };
   assert.deepEqual(translateCategories(data, 'en').categories.map((c) => c.name), ['Pantry', 'Unser Vorrat', 'Pantry']);
+  // So a name typed in another language, in any case, is the one the member sees: the server tells names apart so.
+  assert.equal(categoryName('pantry', 'de'), 'Vorrat');
+  assert.equal(categoryName('Drinks', 'de'), 'Getränke');
+  assert.equal(categoryName('Unser Vorrat', 'de'), 'Unser Vorrat');
 });
 
 test('a household or a store without prices shows none, and a store has the household\'s aisles and its own', () => {

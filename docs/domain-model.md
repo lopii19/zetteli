@@ -6,7 +6,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 
 | Entity | What it is |
 | --- | --- |
-| Household | What everything below belongs to: a name, a currency, a time zone, whether it follows prices, an accent colour and members, each of whom can see it in a colour of their own. An instance keeps several, each apart from the others. An admin can archive it, and each member can hide it from their own list. |
+| Household | What everything below belongs to: a name, a currency, a time zone, whether it follows prices, an accent colour and members, each of whom can see it in a colour of their own. An instance keeps several, each apart from the others. An admin can archive or delete it, and each member can hide it from their own list. |
 | User | A login (OIDC subject or local user), or a guest of a stay, who has none, with a language, a hand and the colour the others see them in, a member of zero or more households with a role in each (admin or member). A member leaves a household by themselves; an admin removes anyone. |
 | Stay | A household's invitation to guests, such as for a holiday: a name, a last day and the token of its link. Whoever opens the link becomes a guest by typing a name. The stay and its guests are deleted when an admin ends it or its last day is over. |
 | Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories, a currency, by default the household's, and a switch for whether its prices are followed. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
@@ -15,7 +15,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 | Ingredient mapping | An ingredient name as a recipe writes it ("Zwiebeln", "rote Zwiebel") and the product it means. Learned the first time a recipe is added to the list. |
 | List item | A product on the list, once at most: amount and unit (g, kg, ml, l, pieces or bunches), a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
 | Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source: entered, recorded with a trip, or from a receipt. |
-| Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used. |
+| Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used, and the phones get it with its day. |
 | Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought, each with the store's own price at the time and what the item cost by it. That price is recorded again as the store's price. "Done shopping" in a store's view makes one trip to that store of what was checked off there or in "All"; in "All" it takes every checked item, to the store chosen in the trip's sheet or to none, and then without prices. The morning cleanup makes one trip for each store its items were checked off in. |
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
@@ -40,7 +40,7 @@ The "All" view shows every item, in the household's default category order.
 
 ```text
 comparable price = price, without VAT if the store's refund switch is on,
-                   × today's rate from the store's currency to the household's
+                   × the latest rate from the store's currency to the household's
 unit price       = comparable price / package amount, per kg, l or piece
 price here       = latest price of the product at the current store, in the store's currency
 cheapest         = the store whose latest price has the lowest unit price

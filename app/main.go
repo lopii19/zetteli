@@ -148,6 +148,7 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("PUT /accent", householdUser(a.setAccent))
 	household.HandleFunc("PUT /prices", requireAdmin(a.setPrices))
 	household.HandleFunc("PUT /details", requireAdmin(a.setDetails))
+	household.HandleFunc("DELETE /{$}", requireAdmin(a.removeHousehold))
 	household.HandleFunc("GET /members", householdUser(a.members))
 	household.HandleFunc("POST /members", requireAdmin(a.addMember))
 	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))

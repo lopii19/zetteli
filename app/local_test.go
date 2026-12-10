@@ -144,11 +144,19 @@ func TestLocalUsers(t *testing.T) {
 	}
 	// That browser greets her and asks only for her password, unless someone else signs in; a new one asks for a name.
 	expect(t, request(t, h, "GET", "/login", nil, device), http.StatusOK, de["login.welcome"]+", Anna")
-	expect(t, request(t, h, "GET", "/login", nil, device), http.StatusOK, `<input type="hidden" name="name" value="anna">`)
+	expect(t, request(t, h, "GET", "/login", nil, device), http.StatusOK, `<input name="name" value="anna" autocomplete="username" hidden>`)
+	// The greeting is in the language she picked, whatever the browser asks for.
+	for _, l := range [][2]string{{"en", translations["en"]["login.welcome"]}, {"", de["login.welcome"]}} {
+		if _, err := testDB.Exec(context.Background(), "UPDATE users SET language = NULLIF($1, '') WHERE name = 'Anna'", l[0]); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, request(t, h, "GET", "/login", nil, device), http.StatusOK, l[1]+", Anna")
+	}
 	expect(t, request(t, h, "GET", "/login?other", nil, device), http.StatusOK, `autocomplete="username"`)
 	expect(t, request(t, h, "GET", "/login", nil), http.StatusOK, `autocomplete="username"`)
 	for i := range maxFailures {
-		expect(t, request(t, h, "POST", "/login", localLoginForm("Anna", fmt.Sprint("guess ", i)), device), http.StatusUnauthorized, de["error.login"])
+		// She typed no name there, so only the password can be wrong.
+		expect(t, request(t, h, "POST", "/login", localLoginForm("Anna", fmt.Sprint("guess ", i)), device), http.StatusUnauthorized, de["error.password"])
 	}
 	for i := range maxFailures {
 		request(t, h, "POST", "/login", localLoginForm("Anna", fmt.Sprint("guess ", i)))

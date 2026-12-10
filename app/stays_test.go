@@ -91,6 +91,9 @@ func TestGuestsJoinAStay(t *testing.T) {
 	// members. She comes back on another phone as the same guest, however she writes her name.
 	expect(t, request(t, h, "GET", link, nil), http.StatusOK, `<button class="pill" name="name" value="Mara"><span class="avatar who" data-who="2" aria-hidden="true">M</span>Mara</button>`)
 	expect(t, request(t, h, "GET", "/api/me", nil, join(link, "mara")), http.StatusOK, fmt.Sprintf(`{"id":%d,"name":"Mara"`, maraID))
+	// A member's name makes no guest, typed at the link or taken later.
+	expect(t, request(t, h, "POST", link, url.Values{"name": {"dora"}}), http.StatusUnprocessableEntity, de["error.duplicate"])
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"name":"Dora"}`, mara), http.StatusUnprocessableEntity, "error.duplicate")
 
 	// Carla has a login and opens the link signed in: she joins as herself, a member until the stay goes, whom nobody
 	// makes an admin.

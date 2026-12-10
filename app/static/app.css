@@ -28,7 +28,7 @@
   --soft: #3a3a3c;
   --muted: #6c6c70;
   --accent: #ffcc00;
-  --accent-ink: #946f00;
+  --accent-ink: #826200;
   --danger: #d70015;
   --ok: #1f7a35;
   --info: #0071a4;
@@ -40,13 +40,10 @@
 :root[data-accent="orange"] { --accent: #ff9f0a; --accent-ink: #ff9f0a; }
 :root[data-accent="blue"] { --accent: #0a84ff; --accent-ink: #4ea1ff; }
 :root[data-accent="purple"] { --accent: #bf5af2; --accent-ink: #cf82f5; }
-:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #b35c00; }
-:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0069dc; }
-:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #9d41cb; }
-/* A colour of the household's own choosing, which theme.js sets with the text on it.
-   ponytail: the ink is a fixed mix, so a very dark colour reads badly on the dark theme; clamp its lightness if that bites. */
-:root[data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, white); }
-:root[data-theme="light"][data-accent="custom"] { --accent-ink: color-mix(in oklab, var(--accent) 80%, black); }
+:root[data-theme="light"][data-accent="orange"] { --accent: #ff9500; --accent-ink: #9f5200; }
+:root[data-theme="light"][data-accent="blue"] { --accent: #007aff; --accent-ink: #0063cf; }
+:root[data-theme="light"][data-accent="purple"] { --accent: #af52de; --accent-ink: #943dbf; }
+/* A colour of the household's own choosing comes from theme.js, with its ink and the text on it. */
 
 * { box-sizing: border-box; }
 
@@ -510,7 +507,7 @@ dialog.sheet[open]::backdrop { animation: fade 0.2s ease-out; }
 }
 .row-field > input { flex: 1; max-width: 60%; }
 .row-field a, .row-field > button.grow { color: var(--text); text-decoration: none; padding: 10px 0; }
-.row-field > button.grow { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.row-field > button.grow { border: 0; background: none; font: inherit; text-align: left; cursor: pointer; min-height: 44px; }
 .row-field svg { color: var(--muted); }
 .row-field .danger svg { color: inherit; }
 .inputs { display: flex; gap: 8px; align-items: center; }
@@ -528,6 +525,7 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .stack-l { gap: 14px; }
 .section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 6px; }
 .section-head h2 { margin: 0; }
+.section-head .hint { flex: none; }
 .buttons { display: flex; gap: 8px; align-items: center; }
 
 .order li {
@@ -555,6 +553,9 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .order + .add-row { border-top: 1px solid var(--line); }
 .meta.count { min-width: 5.2em; text-align: right; font-variant-numeric: tabular-nums; }
 .order .icon { width: 38px; }
+/* Narrow so that the name has room; a finger has the gaps beside them too. */
+.order :is(.icon, .handle) { position: relative; }
+.order :is(.icon, .handle)::after { content: ""; position: absolute; inset: 0 -3px; }
 .order li.dragging { background: var(--raised); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); position: relative; z-index: 1; border-radius: 10px; }
 /* The stores, dragged into the order of the list's views: each row leads to its store. */
 .order.stores li { padding: 0; }
@@ -651,8 +652,12 @@ dialog.bottom { margin: auto auto var(--kb, 0px); max-height: calc(100% - var(--
 /* A password field with the button that shows it as typed. */
 .reveal { position: relative; display: block; }
 .reveal input { width: 100%; padding-right: 48px; }
-.reveal .icon { position: absolute; right: 2px; top: 2px; color: var(--muted); }
+.reveal .icon { position: absolute; right: 2px; top: calc(50% - 22px); color: var(--muted); }
 .reveal .icon[aria-pressed="true"] { color: var(--accent-ink); }
+/* In a row, as on the sign-in's own form, the field with its button takes the field's place; a field there is as high
+   as a finger needs. */
+.door .row-field input { height: 44px; }
+.row-field .reveal { flex: 1; max-width: 60%; }
 .sheet .length { display: flex; align-items: center; gap: 6px; }
 .sheet .length.ok { color: var(--ok); }
 .sheet .length.error { color: var(--danger); }
@@ -790,6 +795,8 @@ a.thumb { position: relative; }
 [data-who="3"] { --swatch: #30d158; }
 .by, .avatar.who { background: var(--swatch); color: #000; }
 :is(.by, .avatar.who):is([style], [data-colour]) { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
+/* A circle in a colour of one's own keeps a rim, so that one as dark or as light as the page behind it still shows. */
+.avatar.who:is([style], [data-colour]) { box-shadow: inset 0 0 0 1px var(--strong-line); }
 /* A picture's place: the photo over an icon of what it is, which shows when there is no photo. The place keeps its
    shape and the photo is cut to it: without the fixed row, a portrait photo makes it as tall as itself. */
 .cover { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; place-items: center; background: var(--raised); color: var(--muted); }
@@ -982,14 +989,18 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* The last swatch opens the phone's colour picker: every colour until one is chosen, then that one. */
 .swatch.own { position: relative; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
 .swatch.own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-.swatch.own.on { background: var(--swatch); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
+.swatch.own.on { background: var(--swatch); box-shadow: inset 0 0 0 1px var(--strong-line), 0 0 0 2px var(--card), 0 0 0 4px var(--swatch); }
 .swatch.own:not(.on) svg { display: none; }
+/* No colour of one's own: the first swatch on the user's page, an empty ring. */
+.swatch.none { background: none; box-shadow: inset 0 0 0 1.5px var(--strong-line); color: var(--text); }
+.swatch.none[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--strong-line), 0 0 0 2px var(--card), 0 0 0 4px var(--strong-line); }
 /* The check on a colour of one's own is white on a dark one. */
 .swatch.own.on svg { color: oklch(from var(--swatch) clamp(0, (0.62 - l) * 1000, 1) 0 0); }
 
 /* The settings' overview: the account, the household's card with its accent, and a row per part of the household */
 
-.card.household { box-shadow: inset 0 0 0 2px var(--accent); }
+/* An outline, which lies over the lines between the card's rows. */
+.card.household { outline: 2px solid var(--accent); outline-offset: -2px; }
 .card.household .row { padding: 14px 12px 10px 16px; }
 .card.household .glyph { width: 48px; height: 48px; border-radius: 14px; background: var(--accent); color: var(--on-accent); }
 .card.household .name { font-size: 20px; font-weight: 700; }
@@ -1001,7 +1012,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* A choice of a few: the language and the look on the user's page, each a row of small buttons, the chosen one raised;
    in a sheet, such as a member's role, it is as wide as the sheet. */
 .choice { display: flex; gap: 2px; padding: 3px; border-radius: 22px; background: var(--raised); }
-.choice button { min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; color: var(--text); display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+.choice button { position: relative; min-width: 44px; height: 38px; padding: 0 12px; border: 0; border-radius: 19px; background: none; color: var(--text); display: grid; place-items: center; font-size: 15px; font-weight: 600; }
+/* A finger has the whole height of the row of buttons. */
+.choice button::after { content: ""; position: absolute; inset: -3px 0; }
 .choice button[aria-checked="true"] { background: var(--strong-line); color: var(--accent-ink); }
 .row-field .choice svg { color: inherit; }
 .sheet .choice button { flex: 1; }
@@ -1011,9 +1024,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 dialog.households { padding: 0; }
 /* The currency, three letters, beside the time zone, which takes the rest. */
 .sheet .pair { display: flex; gap: 12px; }
-.sheet .pair .field { flex: 1; min-width: 0; }
-.sheet .pair .field:first-child { flex: 0 0 6rem; }
-.sheet .pair input { width: 100%; }
+.sheet .pair > * { flex: 1; min-width: 0; }
+.sheet .pair > :first-child { flex: 0 0 6rem; }
+.sheet .pair :is(input, select) { width: 100%; }
 .sheet-body { display: flex; flex-direction: column; gap: 16px; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); }
 dialog.households .card { background: var(--raised); }
 .households li[aria-current] { box-shadow: inset 0 0 0 2px var(--swatch); }
@@ -1071,7 +1084,7 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 
 /* The household the screen is of, right above its title. */
 /* The household and the title below it sit in the same place on every screen, whatever its gap. */
-.household-name { padding: 12px 0; margin: calc(8px - var(--gap)) 0 calc(-10px - var(--gap)); align-self: flex-start; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
+.household-name { padding: 12px 0; margin: calc(8px - var(--gap)) 0 calc(-10px - var(--gap)); align-self: flex-start; max-width: 100%; overflow-wrap: anywhere; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--soft); text-decoration: none; }
 
 /* On a narrow screen a row's button goes below its name before the name breaks inside a word. */
 .row.card:is(.entry, .pick) { flex-wrap: wrap; }
@@ -1091,6 +1104,8 @@ a.link { display: inline-flex; align-items: center; gap: 4px; text-decoration: n
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .tag.accent { background: color-mix(in srgb, var(--accent) 22%, var(--card)); color: var(--accent-ink); }
 .household-name .tag { letter-spacing: 0; text-transform: none; }
+/* A guest who is signed out may be so because the stay was ended: the days it had left no longer show. */
+.screen:has(.status.out) .household-name .tag { display: none; }
 .tag.last { background: color-mix(in srgb, #ff9f0a 22%, var(--card)); color: #ff9f0a; }
 :root[data-theme="light"] .tag.last { color: #b35c00; }
 .tag.off { background: none; border: 1px solid var(--strong-line); color: var(--muted); }

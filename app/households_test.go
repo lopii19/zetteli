@@ -27,7 +27,8 @@ func TestHouseholdsAreApart(t *testing.T) {
 	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Moon/Base"}, "admin": {"Ben"}}, http.StatusUnprocessableEntity, de["error.invalid"])
 	create(url.Values{"name": {"Mond"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Nobody"}}, http.StatusUnprocessableEntity, de["error.no_login"])
 	expect(t, request(t, h, "GET", "/instance", nil, anna), http.StatusOK, `<span class="name">Beispiel</span>`)
-	expect(t, request(t, h, "GET", "/instance", nil, ben), http.StatusForbidden, "")
+	expect(t, request(t, h, "GET", "/instance", nil, ben), http.StatusSeeOther, "")
+	expect(t, request(t, h, "POST", "/instance/households", url.Values{"name": {"Bens"}, "currency": {"CHF"}, "time_zone": {"Europe/Zurich"}, "admin": {"Ben"}}, ben), http.StatusForbidden, "")
 	muster, beispiel := householdID(t, "Muster"), householdID(t, "Beispiel")
 	// Each household opens on a page of its own; a refused one to add opens its form again, with what was typed.
 	expect(t, request(t, h, "GET", fmt.Sprintf("/instance/households/%d", muster), nil, anna), http.StatusOK, `value="Muster"`)
@@ -170,6 +171,21 @@ func TestOwnHouseholds(t *testing.T) {
 	expect(t, in("PUT", "/details", `{"name":" WG Nord ","time_zone":"Europe/Lisbon"}`, ben), http.StatusNoContent, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"name":"WG Nord","currency":"CHF","time_zone":"Europe/Lisbon"`)
 	expect(t, in("PUT", "/details", `{"name":"WG","time_zone":"Europe/Zurich"}`, ben), http.StatusNoContent, "")
+	// The currency is corrected while the household has no price, to three letters; with one it stays.
+	expect(t, in("PUT", "/details", `{"name":"WG","time_zone":"Europe/Zurich","currency":"euro"}`, ben), http.StatusUnprocessableEntity, "error.invalid")
+	expect(t, in("PUT", "/details", `{"name":"WG","time_zone":"Europe/Zurich","currency":"eur"}`, ben), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"name":"WG","currency":"EUR"`)
+	expect(t, in("PUT", "/details", `{"name":"WG","time_zone":"Europe/Zurich","currency":"CHF"}`, ben), http.StatusNoContent, "")
+	bens, store, product := phone{t, h, wg, ben}, newUUID(), newUUID()
+	if r := bens.send(
+		set("stores", store, 1, map[string]any{"name": "Laden", "position": 1, "category_order": []string{}}),
+		set("products", product, 1, map[string]any{"name": "Brot", "category_id": bens.pull(-1).Categories[0].ID, "store_ids": []string{}}),
+		set("prices", newUUID(), 2, map[string]any{"product_id": product, "store_id": store, "price": 3, "package_amount": 1, "package_unit": "pc", "source": "entered", "at": "2026-11-30T10:00:00Z"}),
+	); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	expect(t, in("PUT", "/details", `{"name":"WG","time_zone":"Europe/Zurich","currency":"EUR"}`, ben), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"name":"WG","currency":"CHF"`)
 	expect(t, in("PUT", "/accent", `{"accent":"pink"}`, ben), http.StatusUnprocessableEntity, `"error":"error.invalid"`)
 	// Each member changes the household's colour for themselves, to one of the app's accents or one of their own.
 	expect(t, in("PUT", "/accent", `{"accent":"#0b6e4f"}`, dora), http.StatusNoContent, "")
@@ -188,12 +204,23 @@ func TestOwnHouseholds(t *testing.T) {
 	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"colour":"#0b6e4f"}`, dora), http.StatusNoContent, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"left_handed":true,"colour":"#0b6e4f"`)
 	expect(t, in("GET", "/changes", "", ben), http.StatusOK, `"name":"Dora","colour":"#0b6e4f"}`)
+	// No colour is one by their place among the members again.
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"colour":""}`, dora), http.StatusNoContent, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"left_handed":true,"colour":""`)
 
 	// A member takes nobody out of the household but themselves, and the last admin stays.
 	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Ben")), "", dora), http.StatusForbidden, "")
 	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Ben")), "", ben), http.StatusUnprocessableEntity, `"error":"error.last_admin"`)
 	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Dora")), "", dora), http.StatusNoContent, "")
 	expect(t, in("GET", "/changes", "", dora), http.StatusNotFound, "")
+
+	// Only an admin deletes the household, with all it holds; Dora's own of the same name stays.
+	expect(t, in("POST", "/members", `{"login":"Dora","role":"member"}`, ben), http.StatusNoContent, "")
+	expect(t, in("DELETE", "/", "", dora), http.StatusForbidden, "")
+	expect(t, in("DELETE", "/", "", ben), http.StatusNoContent, "")
+	expect(t, in("GET", "/changes", "", ben), http.StatusNotFound, "")
+	expect(t, request(t, h, "GET", "/api/me", nil, ben), http.StatusOK, `"households":[]`)
+	expect(t, request(t, h, "GET", "/api/me", nil, dora), http.StatusOK, `"name":"WG","currency":"EUR","time_zone":"Europe/Berlin","role":"admin"`)
 }
 
 func householdID(t *testing.T, name string) int64 {
