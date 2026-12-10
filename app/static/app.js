@@ -3,7 +3,7 @@
 
 import { entryScreen, ingredientsScreen, recipeScreen } from './entry.js';
 import * as db from './db.js';
-import { listScreen } from './list.js';
+import { listScreen, tripsScreen } from './list.js';
 import { historyScreen, planScreen } from './plan.js';
 import { recipesScreen, staplesScreen } from './recipes.js';
 import { receiptScreen, receiptsScreen } from './receipts.js';
@@ -13,7 +13,7 @@ import { chooseHousehold, listed, onRender, render, state } from './state.js';
 
 const root = document.getElementById('app');
 const screens = { '': listScreen, settings: settingsScreen, households: householdsScreen, plan: planScreen, history: historyScreen, recipes: recipesScreen, recipe: recipeScreen, staples: staplesScreen, entry: entryScreen, ingredients: ingredientsScreen,
-  receipts: receiptsScreen, receipt: receiptScreen };
+  receipts: receiptsScreen, receipt: receiptScreen, trips: tripsScreen };
 
 navigator.serviceWorker?.register('/sw.js');
 
@@ -83,7 +83,11 @@ onRender(async () => {
     return;
   }
   const fresh = shownHash !== location.hash;
-  if (fresh) kept = {};
+  if (fresh) {
+    kept = {};
+    // Where the screen was opened from, for a page that leads back there.
+    state.from = shownHash;
+  }
   const [, name = '', ...rest] = location.hash.split('/');
   shownHash = location.hash;
   // A screen that needs no request renders at once, so a tap that opens it can focus its field: an iPhone shows the

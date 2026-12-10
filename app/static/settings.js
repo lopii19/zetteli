@@ -4,6 +4,8 @@ import { aisles, categoryOrder, normalize } from './model.js';
 import { productSheet } from './item.js';
 import { accents, api, ask, day, fail, h, icon, languages, locale, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
+import { status } from './list.js';
+import { askFolder, folderTaken } from './recipes.js';
 
 // The members and, for an admin, the stays that let guests in, fetched when settings open: they change seldom and only
 // online.
@@ -56,11 +58,12 @@ function overview() {
   return h('div', { class: 'screen settings' },
     nav('settings', state.household),
     h('h1', {}, t('settings.title')),
+    status(true),
     h('a', { class: 'row card', href: '#/settings/account' },
       avatar(state.me, 'avatar who'),
       h('span', { class: 'lines' },
         h('span', { class: 'name' }, state.me.name),
-        h('span', { class: 'sub' }, t('settings.account_sub'))),
+        h('span', { class: 'sub' }, t(state.me.local || state.me.account_url ? 'settings.account_sub' : 'settings.account_sub_plain'))),
       icon('chevron', 18)),
     h('section', {},
       h('h2', {}, t('settings.household')),
@@ -74,7 +77,9 @@ function overview() {
           dispatchEvent(new Event('themechange'));
         }),
         state.household.role === 'admin' && h('label', { class: 'row-field switch' }, h('span', {}, t('settings.prices')),
-          h('input', { type: 'checkbox', role: 'switch', checked: state.household.prices !== false, onchange: (e) => setHousehold(state.household, 'prices', e.target.checked) }))),
+          h('input', { type: 'checkbox', role: 'switch', checked: state.household.prices !== false, onchange: (e) => setHousehold(state.household, 'prices', e.target.checked) })),
+        state.household.role === 'admin' && h('div', { class: 'row-field' },
+          h('button', { type: 'button', class: 'grow', onclick: detailsSheet }, t('households.edit')), icon('chevron', 18))),
       h('ul', { class: 'card rows' },
         row('#/settings/stores', 'store', t('settings.stores_aisles'), tn('settings.store_count', state.data.stores.length)),
         row('#/settings/categories', 'grid', t('settings.categories'),
@@ -114,7 +119,7 @@ function categories(admin) {
         }, icon('home', 18)),
       ],
     }),
-    h('p', { class: 'hint' }, t('settings.categories_hint')));
+    h('p', { class: 'hint' }, t(admin ? 'settings.categories_hint' : 'settings.categories_hint_member')));
 }
 
 // categoryTaken is whether another category of the household, or aisle of the same store, has the name; a store's
@@ -211,11 +216,15 @@ function storeList(admin) {
   const sub = (x) => [t(x.category_order.length ? 'settings.own_aisles' : 'settings.default_aisles'), x.currency, x.vat_refund && t('settings.vat_refund'),
     x.prices === false && t('settings.no_prices')]
     .filter(Boolean).join(' · ');
+  // The stores stand in the order of the list's views, which an admin drags.
+  const saveOrder = (ids) => change(...ids.map((id, i) => ({ entity: 'stores', entity_id: id, fields: { position: i + 1 } })));
   return [
-    state.data.stores.length > 0 && h('ul', { class: 'card rows' }, state.data.stores.map((x) => h('li', {}, h('a', { class: 'row', href: `#/settings/stores/${x.id}` },
-      h('span', { class: 'glyph' }, icon('store', 18)),
-      h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, sub(x))),
-      icon('chevron', 16))))),
+    state.data.stores.length > 0 && h('ol', { class: 'card order stores', onpointerdown: admin && sortable(saveOrder) }, state.data.stores.map((x) => h('li', { 'data-id': x.id },
+      admin && state.data.stores.length > 1 && h('button', { class: 'handle', 'aria-label': t('settings.move', { name: x.name }) }, icon('grip', 18)),
+      h('a', { class: 'row', href: `#/settings/stores/${x.id}` },
+        h('span', { class: 'glyph' }, icon('store', 18)),
+        h('span', { class: 'lines' }, h('span', { class: 'name' }, x.name), h('span', { class: 'sub' }, sub(x))),
+        icon('chevron', 16))))),
     admin && h('button', {
       class: 'row dashed',
       onclick: async () => {
@@ -304,7 +313,12 @@ function storeSettings(store) {
         h('input', { id: 'currency', class: 'amount', maxlength: 3, autocapitalize: 'characters', value: store.currency ?? '', placeholder: household,
           onchange: (e) => {
             const value = e.target.value.trim().toUpperCase();
-            save({ currency: value && value !== household ? value : null });
+            // A currency nobody has gets no rate, so the store's prices would never compare.
+            if (value && !Intl.supportedValuesOf('currency').includes(value)) {
+              e.target.value = store.currency ?? '';
+              return toast(t('error.invalid'), 'error');
+            }
+            return save({ currency: value && value !== household ? value : null });
           } })),
       currency !== household && h('div', { class: 'row-field' }, h('span', {}, t('settings.rate')),
         h('span', { class: 'meta' }, rate ? `1 ${currency} = ${money(rate, household)}` : t('settings.rate_missing'))),
@@ -324,7 +338,9 @@ function recipeFolders() {
   const folders = [...state.data.folders].sort((a, b) => a.name.localeCompare(b.name));
   const rename = (f, e) => {
     const name = e.target.value.trim();
-    if (name && name !== f.name) change({ entity: 'folders', entity_id: f.id, fields: { name } });
+    const taken = name && folderTaken(name, f);
+    if (taken) toast(t('error.duplicate'), 'error');
+    if (name && !taken && name !== f.name) change({ entity: 'folders', entity_id: f.id, fields: { name } });
     else e.target.value = f.name;
   };
   return h('section', {},
@@ -339,7 +355,7 @@ function recipeFolders() {
     h('button', {
       class: 'row dashed',
       onclick: async () => {
-        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+        const r = await askFolder();
         if (r.action === 'ok' && r.value) change({ entity: 'folders', entity_id: crypto.randomUUID(), fields: { name: r.value } });
       },
     }, icon('plus', 20), h('span', { class: 'name' }, t('recipes.new_folder'))),
@@ -652,6 +668,28 @@ function account() {
   }, label)));
   const setLanguage = (language) => api('PUT', '/api/me', { language }).then(() => location.reload(), fail);
   return h('ul', { class: 'card rows' },
+    // Single sign-on brings the name with every login, so only a local user or a guest changes theirs here.
+    (state.me.local || state.me.guest) && h('li', { class: 'row-field' }, h('label', { for: 'own-name' }, t('field.name')),
+      h('input', {
+        id: 'own-name', class: 'name', value: state.me.name, required: true, maxlength: 40, autocomplete: 'off', enterkeyhint: 'done',
+        onchange: async (e) => {
+          const name = e.target.value.trim();
+          if (!name || name === state.me.name) {
+            e.target.value = state.me.name;
+            return;
+          }
+          try {
+            await api('PUT', '/api/me', { name });
+            members = null;
+            await refreshMe();
+            sync();
+            if (state.me.local) toast(t('settings.name_login', { name }));
+          } catch (err) {
+            e.target.value = state.me.name;
+            fail(err);
+          }
+        },
+      })),
     h('li', { class: 'row-field' }, h('span', { class: 'grow', id: 'language' }, t('field.language')),
       picker('language', [
         { label: t('language.auto'), 'aria-label': t('language.browser'), on: !state.me.language, pick: () => setLanguage('') },
@@ -768,6 +806,35 @@ async function setHousehold(x, field, on) {
   } catch (e) {
     fail(e);
   }
+}
+
+// detailsSheet changes the household's name and time zone, for its admins. Its currency stays: prices compare in it.
+function detailsSheet() {
+  const error = h('p', { class: 'error', role: 'alert' });
+  const form = h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await api('PUT', path('/details'), Object.fromEntries(new FormData(form)));
+        dialog.close();
+        await refreshMe();
+      } catch (err) {
+        error.textContent = reason(err);
+      }
+    },
+  },
+  h('h2', {}, t('households.edit')),
+  h('label', { class: 'field' }, t('field.name'), h('input', { name: 'name', value: state.household.name, required: true, autocomplete: 'off' })),
+  h('label', { class: 'field' }, t('field.time_zone'),
+    h('select', { name: 'time_zone' }, Intl.supportedValuesOf('timeZone').concat(state.household.time_zone).filter((z, i, all) => all.indexOf(z) === i).sort()
+      .map((z) => h('option', { value: z, selected: z === state.household.time_zone }, z)))),
+  error,
+  h('div', { class: 'buttons' },
+    h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
+    h('button', { class: 'primary' }, t('action.save'))));
+  const dialog = h('dialog', { class: 'sheet bottom' }, form);
+  dialog.addEventListener('close', () => dialog.remove());
+  openSheet(dialog);
 }
 
 // newHousehold asks for a household's name, accent, currency and time zone, creates it with the user as its admin
@@ -897,6 +964,6 @@ export function householdsScreen() {
     h('h1', {}, t('households.title')),
     !state.household && h('p', { class: 'hint' }, t('household.none')),
     householdList(toList, render),
-    state.household && h('p', { class: 'hint' }, t('households.hint')),
+    state.household && !state.me.guest && h('p', { class: 'hint' }, t('households.hint')),
     state.me.admin && h('a', { class: 'pill', href: '/instance' }, t('instance.title'), icon('chevron', 18)));
 }

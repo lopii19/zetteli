@@ -108,7 +108,10 @@ func TestGuestsJoinAStay(t *testing.T) {
 
 	// Ben removes a guest, who is signed out.
 	jonas := join(link, "Jonas")
-	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Jonas")), "", ben), http.StatusNoContent, "")
+	// A guest changes their name, but not to another guest's: the stay's link tells them apart by it.
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"name":"mara"}`, jonas), http.StatusUnprocessableEntity, "error.duplicate")
+	expect(t, requestJSON(t, h, "PUT", "/api/me", `{"name":" Jonas K "}`, jonas), http.StatusNoContent, "")
+	expect(t, in("DELETE", fmt.Sprintf("/members/%d", userID(t, "Jonas K")), "", ben), http.StatusNoContent, "")
 	expect(t, request(t, h, "GET", "/api/me", nil, jonas), http.StatusUnauthorized, "")
 
 	// Ben ends the stay: its guests are signed out and its link opens nothing.

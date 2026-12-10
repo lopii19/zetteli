@@ -111,7 +111,7 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("GET /auth/callback", a.callback)
 	mux.HandleFunc("POST /logout", a.logout)
 	mux.HandleFunc("GET /logged-out", func(w http.ResponseWriter, r *http.Request) {
-		data := map[string]any{"SignedOut": true}
+		data := map[string]any{"SignedOut": true, "Guest": r.URL.Query().Has("guest")}
 		if a.oidc != nil {
 			data["Provider"] = a.oidc.host
 		}
@@ -147,6 +147,7 @@ func (a *app) routes() http.Handler {
 	household.HandleFunc("PUT /archived", requireAdmin(a.archiveHousehold))
 	household.HandleFunc("PUT /accent", householdUser(a.setAccent))
 	household.HandleFunc("PUT /prices", requireAdmin(a.setPrices))
+	household.HandleFunc("PUT /details", requireAdmin(a.setDetails))
 	household.HandleFunc("GET /members", householdUser(a.members))
 	household.HandleFunc("POST /members", requireAdmin(a.addMember))
 	household.HandleFunc("PUT /members/{id}", requireAdmin(a.updateMember))

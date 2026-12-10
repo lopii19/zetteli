@@ -4,6 +4,7 @@
 import { addToList, isChecked, isStaple, normalize, recipePicks } from './model.js';
 import { api, ask, fail, h, icon, locale, money, motion, nav, openSheet, t, toast, tn, today } from './ui.js';
 import { change, path, render, state, sync } from './state.js';
+import { status } from './list.js';
 import { photo, planRecipe, tile, tone } from './plan.js';
 
 // The recipes screen shows one group at a time: a folder, by its ID, a book or a site, by its name, or the household's own.
@@ -45,6 +46,7 @@ export function recipesScreen() {
   return h('div', { class: 'screen recipes' },
     nav('recipes', state.household),
     h('h1', {}, t('recipes.title')),
+    status(true),
     h('label', { class: 'search' }, icon('search', 18), h('input', {
       type: 'search', autocomplete: 'off', placeholder: t('recipes.search'), 'aria-label': t('recipes.search'), value: shelf.query,
       oninput: (e) => { shelf.query = e.target.value; render(); },
@@ -72,6 +74,15 @@ export function recipesScreen() {
 }
 
 const isLink = (text) => /^https?:\/\//i.test(text);
+
+// folderTaken is whether a folder other than except has the name, as the server compares them.
+export const folderTaken = (name, except) => state.data.folders.some((f) => f.id !== except?.id && f.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+// askFolder asks for a new folder's name and refuses one a folder has: the server would take it for that folder.
+export const askFolder = () => ask({
+  title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add'),
+  refuse: (name) => (folderTaken(name) ? t('error.duplicate') : ''),
+});
 
 // newRecipe is the sheet that adds a recipe, from the recipes screen or a link typed on the plan. A name makes one of
 // the household's own. A link fetches the recipe there and shows it before it is kept: closing the sheet takes out a
@@ -192,7 +203,7 @@ export function newRecipe(shown, text = '') {
       h('button', {
         type: 'button', class: 'chip dashed', 'aria-label': t('recipes.new_folder'),
         onclick: async () => {
-          const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+          const r = await askFolder();
           if (r.action !== 'ok' || !r.value) return;
           ownFolder = r.value;
           folderID = own;
@@ -297,7 +308,7 @@ export function folderChips(recipe) {
     h('button', {
       class: none ? 'chip dashed wide' : 'chip dashed', 'aria-label': t('recipes.new_folder'),
       onclick: async () => {
-        const r = await ask({ title: t('recipes.new_folder'), placeholder: t('recipes.folder_placeholder'), ok: t('action.add') });
+        const r = await askFolder();
         if (r.action !== 'ok' || !r.value) return;
         const id = crypto.randomUUID();
         change({ entity: 'folders', entity_id: id, fields: { name: r.value } }, { entity: 'recipes', entity_id: recipe.id, fields: { folder_id: id } });

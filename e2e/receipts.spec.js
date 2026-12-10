@@ -48,7 +48,10 @@ test('a receipt added when the trip ends is confirmed in the sheet, and what it 
   await expect(trip).toContainText('Mozzarella');
   await page.locator('#trip-receipt').setInputFiles(receipt);
   // The receipt's lines are remembered from the receipt before; the mozzarella is not on it.
-  await expect(trip).toContainText('Beleg gelesen');
+  await expect(trip).toContainText('Bezahlt');
+  // The trip is sent by now: a tap beside the sheet leaves it open, so that what is said about the receipt is kept.
+  await page.locator('.backdrop').click({ position: { x: 10, y: 10 } });
+  await expect(trip).toBeVisible();
   await expect(trip.locator('.receipt-line', { hasText: 'Mozzarella' })).toContainText('Abgehakt, aber nicht auf dem Beleg');
   await trip.getByRole('button', { name: '1 Zeile prüfen' }).click();
   await trip.getByRole('button', { name: /Zurück auf die Liste/ }).click();

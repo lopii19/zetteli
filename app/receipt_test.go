@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -251,7 +252,12 @@ func TestReceipts(t *testing.T) {
 	// The same line confirmed again, as a receipt with it twice does, stands for the match that is there.
 	annas.send(set("receipt_matches", newUUID(), 3, map[string]any{"text": "Peterli glatt", "product_id": petersilie}))
 	a.llm = nil
-	next := decode[struct{ ID string }](t, send(t, h, "POST", fmt.Sprintf("/api/households/%d/receipts", muster), "application/pdf", string(makePDF(migrosReceipt)), anna)).ID
+	// The same receipt sent again is the one the household has; the next day's is a new one.
+	if again := decode[struct{ ID string }](t, send(t, h, "POST", fmt.Sprintf("/api/households/%d/receipts", muster), "application/pdf", string(makePDF(migrosReceipt)), anna)).ID; again != rc.ID {
+		t.Errorf("the same receipt sent twice became %s, want %s", again, rc.ID)
+	}
+	later := append(slices.Clone(migrosReceipt[:len(migrosReceipt)-1]), "03.12.2026 18:05")
+	next := decode[struct{ ID string }](t, send(t, h, "POST", fmt.Sprintf("/api/households/%d/receipts", muster), "application/pdf", string(makePDF(later)), anna)).ID
 	d = decode[struct {
 		Receipts []struct {
 			ID      string

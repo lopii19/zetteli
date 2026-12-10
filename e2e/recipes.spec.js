@@ -36,6 +36,9 @@ test('a planned recipe goes on the list, turns ready once bought, and is cooked 
   // The pantry is usually at home, so rice starts unchecked and is chosen by hand.
   await expect(page.locator('.ingredient', { hasText: 'rice' }).getByRole('checkbox')).not.toBeChecked();
   await page.locator('.ingredient', { hasText: 'rice' }).getByRole('checkbox').check();
+  // Nothing goes on the list while an ingredient is unanswered: the rest are skipped, each by a tap.
+  await expect(page.getByRole('button', { name: 'Noch 4 Zutaten offen' })).toBeDisabled();
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Überspringen' }).click();
   await page.getByRole('button', { name: /Zutaten? auf die Liste/ }).click();
   await expect(page.locator('.toast')).toContainText('auf der Liste');
 
@@ -295,7 +298,9 @@ test('the history shows by recipe what was not cooked in a while and what most o
   await expect(long.locator('li')).toHaveText([/Tarte flambée.*2× · zuletzt vor 4 Wochen/]);
   const often = page.locator('section', { hasText: 'Am häufigsten' }).locator('li', { hasText: 'Potato gratin' });
   await expect(often).toContainText('1× · zuletzt');
-  await expect(often.getByRole('button', { name: 'In den Plan: Potato gratin' })).toHaveText('Planen');
+  // The gratin is in the plan, which has a recipe once: its row says so instead of planning it again.
+  await expect(often.getByRole('img', { name: 'Geplant' })).toBeVisible();
+  await expect(often.getByRole('button', { name: 'In den Plan: Potato gratin' })).toHaveCount(0);
 });
 
 test('a recipe shows its steps, which are edited a step a line', async ({ page }) => {

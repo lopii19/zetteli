@@ -529,7 +529,9 @@ export function recipePicks(data, householdCurrency, today, n = 3) {
   const planned = new Set(data.plan_entries.map((e) => e.recipe_id));
   const draw = (r) => [...today + r.id].reduce((a, c) => Math.imul(a ^ c.codePointAt(0), 16777619) >>> 0, 2166136261);
   // ponytail: only the day's draw of 12 is costed, so "cheap" is relative to those; cost all recipes if that misleads.
-  const pool = data.recipes.filter((r) => !planned.has(r.id)).map((r) => [draw(r), r]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(([, recipe]) => {
+  // What was cooked within the week is not suggested again.
+  const recent = new Set(data.cooked.filter((c) => Date.parse(today) - Date.parse(c.date.slice(0, 10)) < 7 * 864e5).map((c) => c.recipe_id));
+  const pool = data.recipes.filter((r) => !planned.has(r.id) && !recent.has(r.id)).map((r) => [draw(r), r]).sort((a, b) => a[0] - b[0]).slice(0, 12).map(([, recipe]) => {
     const portion = recipeCost(data, recipe, householdCurrency).portion || null;
     const last = data.cooked.filter((c) => c.recipe_id === recipe.id).map((c) => c.date).sort().at(-1);
     const days = last ? Math.round((Date.parse(today) - Date.parse(last.slice(0, 10))) / 864e5) : null;

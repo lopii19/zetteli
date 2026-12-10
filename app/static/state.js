@@ -20,6 +20,8 @@ export const state = {
   live: false,
   online: true,
   signedOut: false,
+  // The address the screen shown was opened from.
+  from: null,
   // When the phone last reached the server, and what the last exchange did, which the status line shows for a while.
   synced: null,
   recent: null,
@@ -204,6 +206,13 @@ async function run() {
     render();
     if (state.queue[0]?.hold) retry = setTimeout(sync, state.queue[0].hold - Date.now());
   } catch (e) {
+    // The household is no longer the user's, who was taken out of it or whose household was archived: the app goes on
+    // with those they still have, instead of sending to it for ever.
+    if (e.message === 'error.not_found') {
+      const { name } = state.household;
+      await refreshMe().then(() => toast(t('household.gone', { name }), 'error'), () => {});
+      return;
+    }
     reached(false, e);
     if (!state.signedOut) retry = setTimeout(sync, 10_000);
   }
