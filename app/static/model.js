@@ -1,6 +1,8 @@
 // What the list shows and how quick add reads its input. No DOM here, so node --test can run it (app/jstest).
 
-export const units = ['', 'g', 'kg', 'ml', 'l', 'pc'];
+// A package is measured in packageUnits. An item's amount may also count packages: without a unit, or in bunches.
+export const packageUnits = ['g', 'kg', 'ml', 'l', 'pc'];
+export const units = ['', ...packageUnits, 'bunch'];
 
 // shows tells whether the view of store, or of none for "All", shows a product: one bought there or anywhere.
 export function shows(product, store) {
@@ -83,6 +85,7 @@ const sameWords = (a, b) => {
 const unitWords = {
   g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', ml: 'ml', l: 'l', liter: 'l', litre: 'l',
   stk: 'pc', 'stk.': 'pc', stück: 'pc', stueck: 'pc', st: 'pc', 'st.': 'pc', pc: 'pc', pcs: 'pc', x: 'pc',
+  bund: 'bunch', bunch: 'bunch', molho: 'bunch',
 };
 const number = String.raw`(\d+(?:[.,]\d+)?|½|¼|¾)`;
 const unit = String.raw`(?:\s*(${Object.keys(unitWords).map((u) => u.replace('.', '\\.')).join('|')})(?=\s|$))?`;
@@ -257,14 +260,15 @@ export function addToList(data, product, { amount = null, unit = '', note = '' }
   } else if (amount != null && unit && item.unit && base[unit][0] === base[item.unit][0]) {
     fields.amount = item.amount + (amount * base[unit][1]) / base[item.unit][1];
   } else if (amount != null) {
-    const more = unit ? `${amount} ${unit === 'pc' ? '' : unit}`.trim() : String(amount);
+    const more = unit ? `${amount} ${unit === 'pc' || unit === 'bunch' ? '' : unit}`.trim() : String(amount);
     fields.note = [item.note, `+ ${more}`].filter(Boolean).join(' ');
   }
   return { entity: 'items', entity_id: item.id, fields };
 }
 
-// Units of one dimension compare with each other: in kilograms, litres or pieces.
-const base = { g: ['kg', 0.001], kg: ['kg', 1], ml: ['l', 0.001], l: ['l', 1], pc: ['pc', 1] };
+// Units of one dimension compare with each other: in kilograms, litres or pieces. A bunch compares with none: it is
+// a package, whatever that holds.
+const base = { g: ['kg', 0.001], kg: ['kg', 1], ml: ['l', 0.001], l: ['l', 1], pc: ['pc', 1], bunch: ['bunch', 1] };
 
 // prices reckons with a household's prices: in the currency of a store, or of the household for the "All" view, at
 // today's rates, and for a store with a VAT refund without VAT. See docs/domain-model.md §Prices.
@@ -314,10 +318,10 @@ export function prices(data, householdCurrency) {
   };
 
   // packages is how many packages an item asks for: its amount in the package's unit, rounded up, or its amount when
-  // it has no unit, or one.
+  // it has no unit or counts bunches, or one.
   const packages = (item, row) => {
     if (item.amount == null) return 1;
-    if (!item.unit) return Math.max(1, Math.ceil(item.amount));
+    if (!item.unit || item.unit === 'bunch') return Math.max(1, Math.ceil(item.amount));
     if (base[item.unit][0] !== base[row.package_unit][0]) return 1;
     return Math.max(1, Math.ceil((item.amount * base[item.unit][1]) / (row.package_amount * base[row.package_unit][1]) - 1e-9));
   };
@@ -401,11 +405,12 @@ export function doneShopping(data, store, householdCurrency, at = new Date().toI
 }
 
 const spoons = /^(el|tl|essl\.?|teel\.?|tbsp|tsp|prisen?|msp\.?|pinch(es)?|etwas|wenig|some|n\. ?b\.?)$/i;
-const pieces = /^(dosen?|packungen?|pck\.?|pkg\.?|bund|bünde|stk\.?|stück|stücke|scheiben?|cans?|packs?|bunch(es)?|pieces?|cloves?|slices?)$/i;
+const pieces = /^(dosen?|packungen?|pck\.?|pkg\.?|stk\.?|stück|stücke|scheiben?|cans?|packs?|pieces?|cloves?|slices?)$/i;
+const bunches = /^(bund|bünde|bunch(es)?|molhos?)$/i;
 const metric = { g: 'g', gr: 'g', gramm: 'g', kg: 'kg', ml: 'ml', cl: 'cl', dl: 'dl', l: 'l', liter: 'l' };
 
 // ingredient reads an ingredient as a recipe writes it: "400g Crème fraîche", "2 Dosen Champignons (optional)",
-// "1 EL Olivenöl". Spoons and pinches are no amount to buy; cans and bunches are pieces.
+// "1 EL Olivenöl". Spoons and pinches are no amount to buy; cans are pieces; a bunch is a package of its product.
 export function ingredient(text) {
   let rest = text.trim();
   const optional = /\boptional\b/i.test(rest);
@@ -427,8 +432,8 @@ export function ingredient(text) {
   } else if (word && spoons.test(word[1])) {
     amount = null;
     rest = rest.slice(word[0].length);
-  } else if (word && pieces.test(word[1]) && amount != null) {
-    unit = 'pc';
+  } else if (word && (pieces.test(word[1]) || bunches.test(word[1])) && amount != null) {
+    unit = pieces.test(word[1]) ? 'pc' : 'bunch';
     rest = rest.slice(word[0].length);
   }
   return { amount, unit, name: rest.replace(/\s+/g, ' ').trim() || text.trim(), optional };
@@ -467,7 +472,9 @@ export function recipeCost(data, recipe, householdCurrency, portions = recipe.po
     if (!product) return null;
     const any = pricing.cheapest(product);
     if (!any) return isStaple(data, product) ? 0 : null;
-    if (ing.amount == null) return (any.unit * any.row.package_amount * base[any.row.package_unit][1] * factor) / 100;
+    const pack = any.unit * any.row.package_amount * base[any.row.package_unit][1];
+    if (ing.amount == null) return (pack * factor) / 100;
+    if (ing.unit === 'bunch') return pack * ing.amount * factor;
     const unit = ing.unit || 'pc';
     const amount = ing.amount * base[unit][1] * factor;
     const same = pricing.cheapest(product, { package_unit: unit });
