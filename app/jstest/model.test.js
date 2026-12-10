@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addToList, aisles, apply, backChanges, bought, categoryName, categoryOrder, cookedByRecipe, doneShopping, groups, ingredient, merge, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, scale, translateCategories, showing, shows, suggestions, withoutPrices } from '../static/model.js';
+import { addToList, aisles, apply, backChanges, bought, categoryName, categoryOrder, cookedByRecipe, doneShopping, dropChanges, groups, ingredient, merge, portionChanges, prices, productFor, quantity, quickAdd, receiptPrice, recipeCost, readyChanges, recipePicks, removeChanges, scale, translateCategories, showing, shows, suggestions, withoutPrices, yieldFor } from '../static/model.js';
 
 const fruit = { id: 'fruit', name: 'Obst & Gemüse' };
 const dairy = { id: 'dairy', name: 'Milchprodukte' };
@@ -316,6 +316,16 @@ test('ingredients are read as recipes write them', () => {
   assert.deepEqual(ingredient('½ Zitrone'), { amount: 0.5, unit: '', name: 'Zitrone', optional: false });
   assert.deepEqual(ingredient('Butter'), { amount: null, unit: '', name: 'Butter', optional: false });
   assert.deepEqual(ingredient('2-3 Karotten'), { amount: 3, unit: '', name: 'Karotten', optional: false });
+  assert.deepEqual(ingredient('1/4 l Milch'), { amount: 0.25, unit: 'l', name: 'Milch', optional: false });
+  assert.deepEqual(ingredient('1/2 TL Salz'), { amount: null, unit: '', name: 'Salz', optional: false });
+  assert.deepEqual(ingredient('1 1/2 kg Kartoffeln'), { amount: 1.5, unit: 'kg', name: 'Kartoffeln', optional: false });
+  assert.deepEqual(ingredient('1½ dl Milch'), { amount: 150, unit: 'ml', name: 'Milch', optional: false });
+  assert.deepEqual(ingredient('⅓ cup sugar'), { amount: null, unit: '', name: 'sugar', optional: false });
+  assert.deepEqual(ingredient('1 cup of flour'), { amount: null, unit: '', name: 'flour', optional: false });
+  assert.deepEqual(ingredient('2 x 400 g tomatoes'), { amount: 800, unit: 'g', name: 'tomatoes', optional: false });
+  assert.deepEqual(ingredient('ca. 200 g Mehl'), { amount: 200, unit: 'g', name: 'Mehl', optional: false });
+  assert.deepEqual(ingredient('eine Prise Zucker'), { amount: null, unit: '', name: 'Zucker', optional: false });
+  assert.deepEqual(ingredient('an onion'), { amount: 1, unit: '', name: 'onion', optional: false });
 });
 
 test('amounts scale to the portions planned, rounded as one buys', () => {
@@ -325,6 +335,16 @@ test('amounts scale to the portions planned, rounded as one buys', () => {
   assert.equal(scale(250, 4, 3), 188);
   assert.equal(scale(null, 4, 6), null);
   assert.equal(scale(3, null, 6), 3);
+  assert.equal(scale(0.25, 4, 4), 0.25);
+  assert.equal(scale(0.125, 4, 4), 0.125);
+  assert.equal(scale(0.25, 4, 6), 0.38);
+});
+
+test('what a recipe makes follows the portions, a range as one number, and gives way where it counts something else', () => {
+  assert.equal(yieldFor({ yield: '2 Bleche', portions: 2 }, 3), '3 Bleche');
+  assert.equal(yieldFor({ yield: '4-6', portions: 4 }, 5), '5');
+  assert.equal(yieldFor({ yield: 'Makes 1 9-inch pie (8 servings)', portions: 8 }, 6), '6');
+  assert.equal(yieldFor({ yield: null, portions: 4 }, 6), '6');
 });
 
 test('an ingredient means the product remembered for it, or one of its name', () => {
@@ -347,6 +367,11 @@ test('adding for a plan entry links the item; amounts of other units are kept be
   assert.equal(addToList(kilos, products[0], { amount: 500, unit: 'g' }).fields.amount, 1.5);
   const created = addToList(d, products[4], { amount: 2, unit: '' }, link);
   assert.deepEqual(created.fields.plan, [link]);
+  // A second line of the same recipe for the same product adds to its share.
+  const once = apply(d, [addToList(d, products[2], { amount: 200, unit: 'g' }, { entry_id: 'e1', amount: 200, unit: 'g' })]);
+  const twice = addToList(once, products[2], { amount: 50, unit: 'g' }, { entry_id: 'e1', amount: 50, unit: 'g' });
+  assert.equal(twice.fields.amount, 250);
+  assert.deepEqual(twice.fields.plan, [{ entry_id: 'e1', amount: 250, unit: 'g' }]);
 });
 
 test('done shopping makes a planned entry ready once its last item is bought', () => {
@@ -438,6 +463,45 @@ test('an entry marked ready takes what it put on the list off it, and only its s
     { entity: 'items', entity_id: 'a', delete: true },
     { entity: 'items', entity_id: 'b', fields: { plan: [{ entry_id: 'e2', amount: 200, unit: 'g' }], amount: 200 } },
   ]);
+});
+
+test('an entry removed or cooked takes what it put on the list with it, and its portions scale its share of the list', () => {
+  const entry = { id: 'e1', state: 'planned', portions: 4 };
+  const items = [
+    { id: 'a', product_id: 'p1', amount: 500, unit: 'g', checked_at: null, plan: [{ entry_id: 'e1', amount: 500, unit: 'g' }] },
+    { id: 'b', product_id: 'p2', amount: 300, unit: 'g', checked_at: null, plan: [{ entry_id: 'e1', amount: 100, unit: 'g' }, { entry_id: 'e2', amount: 200, unit: 'g' }] },
+    { id: 'c', product_id: 'p3', amount: 1, unit: 'pc', checked_at: '2026-12-03T10:00:00Z', plan: [{ entry_id: 'e1', amount: 1, unit: 'pc' }] },
+  ];
+  assert.deepEqual(removeChanges({ items }, entry), [
+    { entity: 'plan_entries', entity_id: 'e1', delete: true },
+    { entity: 'items', entity_id: 'a', delete: true },
+    { entity: 'items', entity_id: 'b', fields: { plan: [{ entry_id: 'e2', amount: 200, unit: 'g' }], amount: 200 } },
+  ]);
+  // The share of the recipe's lines is reckoned anew from them, so that steps up and down again add no rounding;
+  // another share is scaled.
+  const d = { ...household(), items, ingredient_mappings: [], recipes: [{ id: 'r1', portions: 4, ingredients: ['200 g Gurke', '300 g Gurken', '1 Prise Salz'] }] };
+  assert.deepEqual(portionChanges(d, { ...entry, recipe_id: 'r1' }, 3), [
+    { entity: 'plan_entries', entity_id: 'e1', fields: { portions: 3 } },
+    { entity: 'items', entity_id: 'a', fields: { plan: [{ entry_id: 'e1', amount: 375, unit: 'g' }], amount: 375 } },
+    { entity: 'items', entity_id: 'b', fields: { plan: [{ entry_id: 'e1', amount: 75, unit: 'g' }, { entry_id: 'e2', amount: 200, unit: 'g' }], amount: 275 } },
+  ]);
+});
+
+test('an item taken off the list by hand is not counted as bought, and the last one makes its entry ready', () => {
+  const plan = [{ entry_id: 'e1', amount: 1, unit: 'pc' }];
+  const d = {
+    plan_entries: [{ id: 'e1', state: 'planned', added: 2 }],
+    items: [{ id: 'a', product_id: 'p1', checked_at: null, plan }, { id: 'b', product_id: 'p2', checked_at: null, plan }, { id: 'c', product_id: 'p3', checked_at: null }],
+  };
+  assert.deepEqual(dropChanges(d, d.items[0]), [
+    { entity: 'items', entity_id: 'a', delete: true },
+    { entity: 'plan_entries', entity_id: 'e1', fields: { added: 1 } },
+  ]);
+  assert.deepEqual(dropChanges({ ...d, items: [d.items[1]], plan_entries: [{ id: 'e1', state: 'planned', added: 1 }] }, d.items[1]), [
+    { entity: 'items', entity_id: 'b', delete: true },
+    { entity: 'plan_entries', entity_id: 'e1', fields: { added: 0, state: 'ready' } },
+  ]);
+  assert.deepEqual(dropChanges(d, d.items[2]), [{ entity: 'items', entity_id: 'c', delete: true }]);
 });
 
 test('a ready entry steps back to planned with nothing bought yet, and a planned one to an idea without its day and its list', () => {

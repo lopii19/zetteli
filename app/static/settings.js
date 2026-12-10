@@ -441,7 +441,10 @@ function sourcesSection() {
       h('button', {
         class: 'icon danger', 'aria-label': t('recipes.delete_source'),
         onclick: async () => {
-          if (!await sure({ title: `${t('recipes.delete_source')}: ${name(s)}`, detail: tn('recipes.delete_source_confirm', count(s.id)) })) return;
+          // A recipe the household changed is its own and stays.
+          const kept = state.data.recipes.filter((r) => r.source_id === s.id && r.edited).length;
+          const detail = [tn('recipes.delete_source_confirm', count(s.id) - kept), kept > 0 && tn('recipes.delete_source_kept', kept)].filter(Boolean).join(' ');
+          if (!await sure({ title: `${t('recipes.delete_source')}: ${name(s)}`, detail })) return;
           try {
             await api('DELETE', path(`/sources/${s.id}`));
             await sync();
@@ -454,7 +457,8 @@ function sourcesSection() {
       class: 'row dashed',
       onclick: async () => {
         const r = await ask({ title: t('recipes.add_source'), label: t('recipes.source_address'), placeholder: 'https://', ok: t('action.add') });
-        if (r.action === 'ok' && r.value) load(() => api('POST', path('/sources'), { url: r.value }));
+        // A site is named as one says it, "recipes.example": the scheme is added.
+        if (r.action === 'ok' && r.value) load(() => api('POST', path('/sources'), { url: /^https?:\/\//i.test(r.value) ? r.value : `https://${r.value}` }));
       },
     }, icon('plus', 20), h('span', { class: 'name' }, t('recipes.add_source'))),
     h('p', { class: 'hint' }, t('recipes.sources_hint')));

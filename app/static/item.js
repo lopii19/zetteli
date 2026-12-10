@@ -1,7 +1,7 @@
 // An item of the list, in a sheet over it: its amount, its note and what it costs today, which save at once. And a
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
-import { normalize, packageUnits, prices, units } from './model.js';
+import { dropChanges, normalize, packageUnits, prices, units } from './model.js';
 import { formatAmount, h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
@@ -55,7 +55,7 @@ export function itemSheet(item, product, kept) {
         h('div', { class: 'buttons' },
           h('button', {
             class: 'round small danger', 'aria-label': t('item.remove'),
-            onclick: () => { kept.item = null; undoable(t('undo.removed', { name: product.name }), { entity: 'items', entity_id: item.id, delete: true }); },
+            onclick: () => { kept.item = null; undoable(t('undo.removed', { name: product.name }), ...dropChanges(state.data, item)); },
           }, icon('trash', 20)),
           h('button', { class: 'pill', onclick: close }, t('action.done')))),
       h('div', { class: 'stepper-row' },

@@ -816,9 +816,11 @@ a.thumb { position: relative; }
 .cover[data-tone="4"] { --th: 0; --tl: 0.64; }
 .cover[data-tone="5"] { --th: 10; --tl: 0.58; }
 .cover[data-tone="6"] { --th: 20; --tl: 0.68; }
-.week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-.week li { position: relative; height: 64px; border-radius: 14px; border: 1.5px solid transparent; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
-.week li.today { border-color: var(--accent); }
+/* The gap leaves each day 44px on the narrowest phone. */
+.week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+/* Today's ring is drawn inside the tile, so that the button on it is as wide as the tile. */
+.week li { position: relative; height: 64px; border-radius: 14px; background: var(--card); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.week li.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .week li.past { opacity: 0.45; }
 .week button { width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
 /* A week's day lists every idea: the sheet scrolls rather than grow past the top of the screen. */
@@ -826,7 +828,7 @@ a.thumb { position: relative; }
 .item-sheet .result { padding: 8px 8px 8px 10px; }
 .thumb.small { width: 40px; height: 40px; }
 .item-sheet.composer .result { background: var(--raised); }
-.day-sheet .pill { min-height: 36px; padding: 0 14px; font-size: 15px; }
+.day-sheet .pill { padding: 0 14px; font-size: 15px; }
 .day-sheet .sheet-head .pill { background: none; padding: 0 4px; }
 .week .dow { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
 .week .today .dow { color: var(--accent-ink); }
@@ -908,6 +910,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 /* A page's buttons are laid out as a sheet's: grey on the left, a third wide, and what the page is for on the right. */
 .bottombar.wide .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; }
 .bottombar.wide .primary { flex-grow: 2; }
+/* On a recipe's or an entry's page a button takes the width its label needs before the label breaks: "Als bereit markieren". */
+.screen.entry .bottombar.wide .button { flex-basis: auto; }
 .bottombar .button { padding: 0 12px; line-height: 1.15; text-align: center; }
 .link.danger { color: var(--danger); align-self: center; }
 .button { height: 56px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--raised); font-size: 17px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); }
@@ -958,7 +962,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .when.done .dow { color: var(--muted); }
 .open-count { flex: none; height: 26px; padding: 0 10px; border-radius: 13px; background: #ff9f0a; color: #000; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; }
-.done-mark { flex: none; display: inline-flex; color: var(--ok); }
+.done-mark { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--ok); font-weight: 600; }
 /* A receipt's lines: those without a product first, with the search open, then the rest as rows. */
 .receipt-lines { list-style: none; }
 .receipt-line { display: flex; flex-direction: column; }
@@ -1045,7 +1049,7 @@ details.away summary::-webkit-details-marker { display: none; }
 
 /* What the recipes screen suggests: a row with what speaks for the recipe as badges, the strong ones in the accent. */
 .card.row.pick { padding: 10px; }
-.pick .pill, .recipe .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
+.pick .pill, .recipe .pill { background: var(--raised); align-self: center; padding: 0 14px; font-size: 15px; flex: none; }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .badge { height: 22px; padding: 0 8px; border-radius: 11px; background: var(--raised); color: var(--soft); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; }
 .badge.good { background: var(--accent); color: var(--on-accent); font-weight: 700; }
@@ -1058,7 +1062,8 @@ details.away summary::-webkit-details-marker { display: none; }
 .recipe .name { font-size: 15px; line-height: 1.25; height: 2.5em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .recipe .sub { height: 1.35em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recipe .corner { position: absolute; top: 8px; right: 8px; }
-.recipe .planned { height: 36px; padding: 0 14px 0 12px; border-radius: 18px; background: rgb(0 0 0 / 0.72); color: var(--ok); display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; }
+/* The mark is as large as the pill it takes the place of, and dark on any photo: its green is the dark theme's in both. */
+.recipe .planned { height: 44px; padding: 0 14px 0 12px; border-radius: 22px; background: rgb(0 0 0 / 0.72); color: #30d158; display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; }
 .hero { width: calc(100% + 40px); margin: 0 -20px; aspect-ratio: 3 / 2; object-fit: cover; background: var(--raised); }
 
 /* Own recipes and lists, notes, staples */
@@ -1080,6 +1085,8 @@ details.away summary::-webkit-details-marker { display: none; }
 .facts .portions svg { color: inherit; }
 .facts .portions b { min-width: 1.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .title-field { width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 26px; font-weight: 800; }
+/* A recipe's name is a field as high as its lines. */
+textarea.title-field { display: block; padding: 12px 16px; line-height: 1.2; resize: none; field-sizing: content; }
 textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(--radius); background: var(--card); font-size: 16px; line-height: 1.4; resize: vertical; }
 
 /* The household the screen is of, right above its title. */
@@ -1090,11 +1097,11 @@ textarea.note { width: 100%; padding: 12px 16px; border: 0; border-radius: var(-
 .row.card:is(.entry, .pick) { flex-wrap: wrap; }
 :is(.entry, .pick) > .lines { flex-basis: 7.5em; }
 .pick > .pill { white-space: nowrap; }
-.entry .name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+:is(.entry, .pick) .name { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .entry .actions { margin-left: auto; }
 .entry .actions:empty { display: none; }
 .entry .actions { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.entry .actions .pill { min-height: 40px; padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; white-space: nowrap; }
+.entry .actions .pill { padding: 0 12px; font-size: 14px; justify-content: center; align-self: stretch; white-space: nowrap; }
 .entry .actions .pill:not(.primary) { background: var(--raised); }
 
 
@@ -1134,7 +1141,7 @@ button.tag { min-height: 32px; }
 .steps li { display: flex; gap: 12px; font-size: 16px; line-height: 1.45; counter-increment: step; }
 .steps li::before { content: counter(step); width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--card); color: var(--accent-ink); font-size: 13px; font-weight: 700; display: grid; place-items: center; }
 .section-head .link { min-height: 0; padding: 12px 0 12px 16px; margin: -12px 0; }
-.by-recipe .pill { background: var(--raised); align-self: center; min-height: 36px; padding: 0 14px; font-size: 15px; flex: none; }
+.by-recipe .pill { background: var(--raised); align-self: center; padding: 0 14px; font-size: 15px; flex: none; }
 .trip-sheet .card, .trip-sheet .button:not(.primary) { background: var(--raised); }
 .trip-sheet .pill { background: none; padding: 0 4px; align-self: center; }
 .trip-sheet .button { box-shadow: none; flex-shrink: 0; }

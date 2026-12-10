@@ -113,7 +113,7 @@ const number = String.raw`(\d+\/\d+|\d+(?:[.,]\d+)?|½|¼|¾)`;
 const unit = String.raw`(?:\s*(${Object.keys(unitWords).map((u) => u.replace('.', '\\.')).join('|')})(?=\s|$))?`;
 const leading = new RegExp(String.raw`^${number}${unit}\s+(.+)$`, 'iu');
 const trailing = new RegExp(String.raw`^(.+?)\s+${number}${unit}$`, 'iu');
-const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75 };
+const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 
 // quantity reads an amount and a unit at the start or the end of what someone typed: "2 Zitronen", "500g Mehl",
 // "Milch 2 l". What is left is the text.
@@ -284,7 +284,12 @@ export function addToList(data, product, { amount = null, unit = '', note = '' }
       fields: { product_id: product.id, amount, unit, note, checked_at: null, checked_store_id: null, ...(link && { plan: [link] }) } };
   }
   const fields = { note: note || item.note, checked_at: null, checked_store_id: null };
-  if (link) fields.plan = [...(item.plan ?? []).filter((l) => l.entry_id !== link.entry_id), link];
+  if (link) {
+    // Two lines of a recipe for one product, "200 g Mozzarella" and "50 g Mozzarella", are one share of the item.
+    const mine = !isChecked(item) && (item.plan ?? []).find((l) => l.entry_id === link.entry_id);
+    const both = mine && mine.unit === link.unit && mine.amount != null && link.amount != null;
+    fields.plan = [...(item.plan ?? []).filter((l) => l.entry_id !== link.entry_id), both ? { ...link, amount: mine.amount + link.amount } : link];
+  }
   if (isChecked(item) || (amount != null && item.amount == null)) {
     Object.assign(fields, { amount, unit });
   } else if (amount != null && (item.unit || 'pc') === (unit || 'pc')) {
@@ -454,13 +459,14 @@ export function doneShopping(data, store, householdCurrency, at = new Date().toI
   return changes;
 }
 
-const spoons = /^(el|tl|essl\.?|teel\.?|tbsp|tsp|prisen?|msp\.?|pinch(es)?|etwas|wenig|some|n\. ?b\.?)$/i;
+const spoons = /^(el|tl|essl\.?|teel\.?|tbsp|tsp|prisen?|msp\.?|pinch(es)?|cups?|tassen?|etwas|wenig|some|n\. ?b\.?)$/i;
 const pieces = /^(dosen?|packungen?|pck\.?|pkg\.?|stk\.?|stück|stücke|scheiben?|cans?|packs?|pieces?|cloves?|slices?)$/i;
 const bunches = /^(bund|bünde|bunch(es)?|molhos?)$/i;
 const metric = { g: 'g', gr: 'g', gramm: 'g', kg: 'kg', ml: 'ml', cl: 'cl', dl: 'dl', l: 'l', liter: 'l' };
 
 // ingredient reads an ingredient as a recipe writes it: "400g Crème fraîche", "2 Dosen Champignons (optional)",
-// "1 EL Olivenöl". Spoons and pinches are no amount to buy; cans are pieces; a bunch is a package of its product.
+// "1 EL Olivenöl", "1 1/2 dl Milch". Spoons, cups and pinches are no amount to buy; cans are pieces; a bunch is a
+// package of its product.
 export function ingredient(text) {
   let rest = text.trim();
   const optional = /\boptional\b/i.test(rest);
@@ -468,9 +474,16 @@ export function ingredient(text) {
   rest = rest.replace(/\([^)]*\)/g, ' ').replace(/,\s.*$/, '').trim();
   let amount = null;
   let unit = '';
-  const m = rest.match(/^(\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?|½|¼|¾|\d+\/\d+)\s*/);
-  if (m) {
-    amount = m[1].includes('/') ? m[1].split('/').reduce((a, b) => a / b) : fractions[m[1]] ?? Number(m[1].split(/[-–]/).pop().trim().replace(',', '.'));
+  // "ca. 200 g" is 200 g, "eine Prise" one pinch, and "2 x 400 g" 800 g.
+  rest = rest.replace(/^(ca\.?|circa|etwa|about)\s+/i, '').replace(/^(eine?[nr]?|an?|uma?)\s+/i, '1 ');
+  const times = rest.match(/^(\d+)\s*[x×]\s*(?=\d)/i);
+  if (times) rest = rest.slice(times[0].length);
+  // A number, a range, of which the upper end counts, a fraction, or a number and a fraction: "1 1/2", "1½".
+  const m = rest.match(/^(?:(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?(?![.,]?\d|\s*[/⁄]))?\s*(\d+\s*[/⁄]\s*\d+|[½¼¾⅓⅔⅛])?\s*/);
+  if (m[1] || m[3]) {
+    const whole = Number((m[2] ?? m[1] ?? '0').replace(',', '.'));
+    const part = m[3] ? fractions[m[3]] ?? m[3].split(/[/⁄]/).reduce((a, b) => a / b) : 0;
+    amount = Math.round((whole + part) * (times?.[1] ?? 1) * 1000) / 1000;
     rest = rest.slice(m[0].length);
   }
   const word = rest.match(/^([^\s\d]+)\s*/);
@@ -486,14 +499,24 @@ export function ingredient(text) {
     unit = pieces.test(word[1]) ? 'pc' : 'bunch';
     rest = rest.slice(word[0].length);
   }
-  return { amount, unit, name: rest.replace(/\s+/g, ' ').trim() || text.trim(), optional };
+  // "1 cup of flour" is flour.
+  return { amount, unit, name: rest.replace(/^of\s+/i, '').replace(/\s+/g, ' ').trim() || text.trim(), optional };
 }
 
-// scale is an amount for portions instead of the recipe's yield, rounded as one would buy it.
+// scale is an amount for portions instead of the recipe's yield, rounded as one would buy it. For the recipe's own
+// portions it is the amount as written: a quarter of a litre stays one.
 export function scale(amount, from, to) {
-  if (amount == null || !from || !to) return amount;
+  if (amount == null || !from || !to || from === to) return amount;
   const v = (amount * to) / from;
-  return v >= 10 ? Math.round(v) : Math.round(v * 10) / 10;
+  return v >= 10 ? Math.round(v) : v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
+}
+
+// yieldFor is what a recipe makes, "2 Bleche", for so many portions. The number its portions were read from follows
+// them, a range, "4-6", as one number; a yield that counts something else first, "1 pie (8 servings)", gives way to
+// the number alone.
+export function yieldFor(recipe, portions) {
+  const m = recipe.yield?.match(/\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?/);
+  return m && parseFloat(m[0].replace(',', '.')) === recipe.portions ? recipe.yield.replace(m[0], String(portions)) : String(portions);
 }
 
 // productFor is the product an ingredient means: the one remembered for its name, never (null, for water), or one
@@ -555,6 +578,46 @@ export function readyChanges(data, entry) {
 export function backChanges(data, entry) {
   if (entry.state === 'ready') return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'planned', added: 0 } }];
   return [{ entity: 'plan_entries', entity_id: entry.id, fields: { state: 'idea', date: null, added: 0 } }, ...offList(data, entry)];
+}
+
+// removeChanges take a plan entry out of the plan, removed or cooked, and with it what it put on the list and is not
+// checked off, as marking it ready does.
+export function removeChanges(data, entry) {
+  return [{ entity: 'plan_entries', entity_id: entry.id, delete: true }, ...offList(data, entry)];
+}
+
+// portionChanges set the portions a plan entry is cooked for, and what it put on the list and is not checked off
+// follows them: an item's share is what the recipe's lines for its product come to, or, where it is not what they
+// came to before, the share scaled.
+export function portionChanges(data, entry, portions) {
+  const changes = [{ entity: 'plan_entries', entity_id: entry.id, fields: { portions } }];
+  const recipe = data.recipes.find((r) => r.id === entry.recipe_id);
+  const lines = (recipe?.ingredients ?? []).map(ingredient).filter((ing) => ing.amount != null);
+  for (const item of data.items) {
+    const link = (item.plan ?? []).find((l) => l.entry_id === entry.id);
+    if (!link || isChecked(item)) continue;
+    const mine = lines.filter((ing) => ing.unit === link.unit && productFor(data, ing.name)?.id === item.product_id);
+    const sum = (to) => mine.reduce((a, ing) => a + scale(ing.amount, recipe.portions, to), 0);
+    const amount = mine.length && sum(entry.portions) === link.amount ? sum(portions) : scale(link.amount, entry.portions, portions);
+    if (amount === link.amount) continue;
+    const same = item.amount != null && item.unit === link.unit;
+    changes.push({ entity: 'items', entity_id: item.id,
+      fields: { plan: item.plan.map((l) => (l === link ? { ...link, amount } : l)), ...(same && { amount: Math.max(0, item.amount - link.amount + amount) }) } });
+  }
+  return changes;
+}
+
+// dropChanges take an item off the list by hand. A planned entry that waits for it no longer counts it, and with its
+// last item gone it is ready, as when the last one is bought.
+export function dropChanges(data, item) {
+  const changes = [{ entity: 'items', entity_id: item.id, delete: true }];
+  for (const { entry_id: id } of item.plan ?? []) {
+    const entry = data.plan_entries.find((e) => e.id === id && e.state === 'planned');
+    const last = !data.items.some((i) => i.id !== item.id && (i.plan ?? []).some((l) => l.entry_id === id));
+    if (!entry || (isChecked(item) && !last)) continue;
+    changes.push({ entity: 'plan_entries', entity_id: id, fields: { ...(!isChecked(item) && { added: Math.max(0, entry.added - 1) }), ...(last && { state: 'ready' }) } });
+  }
+  return changes;
 }
 
 function offList(data, entry) {

@@ -54,7 +54,7 @@ You confirm or change each match before the prices are saved. A receipt can also
 ### Recipes and the meal plan
 
 - Paste a recipe's address and Zetteli reads its [schema.org Recipe](https://schema.org/Recipe) data, which most recipe sites publish. A TikTok's recipe comes from its caption.
-- Every recipe is kept for offline use: ingredients, steps, portions, cooking time, nutrition and what a portion costs at your prices. Edit anything; once edited, the copy is yours and no longer refreshed. Group recipes in folders.
+- Every recipe is kept for offline use: ingredients, steps, portions, cooking time, nutrition and what a portion costs at your prices. Edit anything; once edited, the copy is yours and no longer refreshed, until you take the site's version again. Group recipes in folders.
 - A plan entry is an idea, planned (on a day of the week if you like) or ready. It can be a recipe, a plain link or a note ("the curry from that Thai place"). Ideas show who added them.
 - To shop for a recipe, pick the portions and check what you need, and the ingredients go onto the list. Zetteli learns which product an ingredient means, so it only asks the first time. Amounts add up when the units match.
 - Once everything a planned recipe needs is bought, it turns ready. Cooking it moves it to the history.

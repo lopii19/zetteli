@@ -2,7 +2,7 @@
 
 import { composer } from './add.js';
 import { itemSheet } from './item.js';
-import { addToList, doneShopping, groups, inTrip, isChecked, isStaple, prices, showing } from './model.js';
+import { addToList, doneShopping, dropChanges, groups, inTrip, isChecked, isStaple, prices, showing } from './model.js';
 import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, RECENT_MS, render, setView, state, store, undoable } from './state.js';
 import { dayTile, thumb } from './plan.js';
@@ -132,7 +132,7 @@ function row({ item, product }, pricing, view, kept) {
     h('button', {
       class: 'remove', 'aria-label': `${t('list.remove')}: ${product.name}`,
       onfocus: (e) => swiped(e.target.closest('li'), true),
-      onclick: () => undoable(t('undo.removed', { name: product.name }), { entity: 'items', entity_id: item.id, delete: true }),
+      onclick: () => undoable(t('undo.removed', { name: product.name }), ...dropChanges(state.data, item)),
     }, t('list.remove')));
   swipe(li);
   return li;
