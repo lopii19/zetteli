@@ -2,7 +2,7 @@
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
 import { normalize, packageUnits, prices, units } from './model.js';
-import { h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast } from './ui.js';
+import { formatAmount, h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
 const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
@@ -31,16 +31,16 @@ export function itemSheet(item, product, kept) {
   const priced = state.household.prices === false || store()?.prices === false ? [] : stores.filter((s) => s.prices !== false);
   const at = priced.find((s) => s.id === kept.priceStore) ?? (priced.length ? store() : null) ?? priced.find((s) => p.at(product, s)) ?? priced[0];
   const last = at && p.at(product, at);
-  const unit = last && p.comparable(last, product);
   const sold = stores.filter((s) => product.store_ids.includes(s.id)).map((s) => s.name);
-  // record keeps what the product costs today at the store. The first price sets the product's usual package.
+  // record keeps what the product costs today at the store, to the cent. Without a price typed it is the last one, for
+  // the package as it stands now: so a package entered wrong is set right. The first price sets the product's usual package.
   const record = (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    const [value, size] = [parseNumber(f.price.value), parseNumber(f.size.value)];
-    if (value == null || value < 0 || !(size > 0)) return toast(t('error.invalid'), 'error');
+    const [value, size] = [f.price.value.trim() ? parseNumber(f.price.value) : last?.price, parseNumber(f.size.value)];
+    if (!(value > 0) || !(size > 0)) return toast(t('error.invalid'), 'error');
     const changes = [{ entity: 'prices', entity_id: crypto.randomUUID(),
-      fields: { product_id: product.id, store_id: at.id, price: value, package_amount: size, package_unit: f.unit.value, source: 'entered', at: new Date().toISOString() } }];
+      fields: { product_id: product.id, store_id: at.id, price: Math.round(value * 100) / 100, package_amount: size, package_unit: f.unit.value, source: 'entered', at: new Date().toISOString() } }];
     if (product.package_amount == null) changes.push({ entity: 'products', entity_id: product.id, fields: { package_amount: size, package_unit: f.unit.value } });
     f.price.value = '';
     change(...changes);
@@ -90,7 +90,7 @@ export function itemSheet(item, product, kept) {
           unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, last?.package_unit || product.package_unit || 'pc', packageUnits),
           h('button', { class: 'round small accent', 'aria-label': t('action.save') }, icon('check', 20))),
         h('span', { class: 'sub' }, last
-          ? [t('item.last_price', { date: date(last.at) }), unit != null && perUnit(unit, per[last.package_unit])].filter(Boolean).join(' · ')
+          ? [t('item.last_price', { date: date(last.at) }), perUnit(p.shelf(last), per[last.package_unit])].join(' · ')
           : t('item.no_price')))
         : stores.length === 0 && h('p', { class: 'hint' }, t('item.no_stores')),
       h('div', { class: 'sheet-foot' },
@@ -108,7 +108,7 @@ export function productSheet(id, name = '') {
     : state.data.products.find((x) => x.id === id);
   if (!product) return;
   const category = state.data.categories.find((c) => c.id === product.category_id);
-  const refund = state.data.stores.some((s) => s.vat_refund);
+  const refund = state.household.prices !== false && state.data.stores.some((s) => s.vat_refund);
   const chosen = new Set(product.store_ids);
   const gone = new Set();
   // Two products of one name would be one to the list and the receipts, so the form refuses a name another has.
@@ -166,7 +166,7 @@ export function productSheet(id, name = '') {
     h('label', { class: 'field' }, t('field.category'),
       h('select', { name: 'category' }, state.data.categories.map((c) => h('option', { value: c.id, selected: c.id === product.category_id },
         c.store_id ? `${c.name} (${state.data.stores.find((s) => s.id === c.store_id)?.name})` : c.name)))),
-    h('div', { class: 'field' }, h('label', { for: 'package' }, t('item.package')),
+    h('div', { class: 'field' }, h('label', { for: 'package' }, t('item.usual_package')),
       h('span', { class: 'inputs' },
         h('input', { id: 'package', name: 'package', type: 'text', inputmode: 'decimal', value: plain(product.package_amount), placeholder: '–' }),
         unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit, ['', ...packageUnits])))),
@@ -188,7 +188,8 @@ export function productSheet(id, name = '') {
 }
 
 // recorded are a product's prices under one row, which says where it is cheapest: every price recorded, the latest
-// first, each with a bin that marks it in gone to take a wrong one back.
+// first, each with its package and its unit price as its store shows them, and a bin that marks it in gone to take a
+// wrong one back.
 function recorded(product, gone) {
   const list = state.data.prices.filter((x) => x.product_id === product.id).sort((a, b) => b.at.localeCompare(a.at));
   if (!list.length) return null;
@@ -205,9 +206,8 @@ function recorded(product, gone) {
       cheapest && h('span', { class: 'meta' }, t('item.prices_from', { price: money(cheapest.row.price, p.currencyOf(cheapest.store)), store: cheapest.store.name })),
       icon('down', 16)),
     h('ul', {}, list.map((x) => {
-      const unit = p.comparable(x, product);
       const row = h('li', {},
-        h('span', { class: 'grow' }, [date(x.at), stores.get(x.store_id)?.name, t(`source.${x.source}`), unit != null && perUnit(unit, per[x.package_unit])].filter(Boolean).join(' · ')),
+        h('span', { class: 'grow' }, [date(x.at), stores.get(x.store_id)?.name, t(`source.${x.source}`), formatAmount(x.package_amount, x.package_unit), perUnit(p.shelf(x), per[x.package_unit])].filter(Boolean).join(' · ')),
         latest.length > 1 && x.id === cheapest.row.id && h('span', { class: 'tag on_list' }, t('item.cheapest')),
         h('span', { class: 'amount' }, money(x.price, p.currencyOf(stores.get(x.store_id)))),
         h('button', {

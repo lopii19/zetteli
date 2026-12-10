@@ -50,9 +50,9 @@ A CRDT library such as Yjs would merge offline edits without any code of ours, b
 
 ## The list while shopping
 
-Checking an item off dims it in place: it stays in its category and in the total, so a mistaken tap is easy to undo. Removing something, from an item to a store, asks nothing first: the toast offers to undo it for five seconds, and until then the change stays on the phone, so taking it back never reaches the other phones. Only what the server does at once still asks first: members, recipe sites, a recipe that comes from one, and households. Checked items leave the list in two ways:
+Checking an item off dims it in place: it stays in its category, so a mistaken tap is easy to undo, and leaves the total of what is left to buy. Removing something, from an item to a store, asks nothing first: the toast offers to undo it for five seconds, and until then the change stays on the phone, so taking it back never reaches the other phones. Only what the server does at once still asks first: members, recipe sites, a recipe that comes from one, and households. Checked items leave the list in two ways:
 
-- "Done shopping" ends the trip and shows a sheet with what it was: how much was bought for what, the recipes it made ready, and what has no price yet. The trip waits on the phone until the sheet is closed, or ten minutes, and the sheet's Undo takes it back. The checked items the current view shows leave the list, their prices are recorded for the store they were checked in, and recipes whose items are all bought turn ready. Items someone else checked at another store stay until that person is done.
+- "Done shopping" ends the trip and shows a sheet with what it was: how much was bought for what, the recipes it made ready, and what has no price yet. The trip waits on the phone until the sheet is closed, or ten minutes, and the sheet's Undo takes it back. In a store's view the items checked off there or under "All" leave the list as one trip to that store, with its prices, which are recorded again for it; under "All" every checked item leaves, and the sheet asks which store the trip was to, or none. Recipes whose items are all bought turn ready. Items checked off in another store's view stay until the trip there is done. The sheet shows what ending the trip now would record, so what another phone unchecks or ends meanwhile is not in it.
 - Items still checked are cleared the same way the next morning at 04:00 in the household's time zone, in case nobody tapped the button.
 
 Adding a product that is already on the list adds the amount when the units match. Adding one that is checked off means it is wanted again: it is unchecked, with the new amount. Quick add reads an amount and a unit at the start or the end ("2 Zitronen", "Milch 1 l"), finds the product in the plural too ("Gurken" is Gurke), and keeps the words after the product as the note.
@@ -63,9 +63,9 @@ Each item shows:
 
 - the last price at the store of the current view
 - the unit price (CHF per kg, l or piece), so different package sizes compare fairly
-- a hint when another store was cheaper by unit price, such as "Coop 2.95", in place of the unit price
+- a hint when another store was cheaper by unit price and the item costs less there, such as "Coop 2.95", in place of the unit price
 
-The line below the title shows how many items are left to buy and an estimated total, where it is seen without scrolling.
+The line below the title shows how many items are left to buy, how many of them have no price, and an estimated total of the rest, where it is seen without scrolling.
 
 A price is entered by tapping it while shopping, or comes from a receipt later. Money is stored as Postgres `numeric`. Unit prices, the hint and the total are reckoned on the phone, because the list has to show them offline: they are estimates for display, rounded to the cent, and nothing reckoned there is stored.
 
@@ -75,14 +75,14 @@ We shop at Kaufland in Germany, where prices are in EUR and the VAT can be claim
 
 - A store has a currency, by default the household's. Zetteli records a price in the store's currency, as it stands on the shelf or the receipt, and converts it at today's exchange rate wherever it compares or adds up prices. A price from three months ago therefore follows the rate, which is what matters when deciding where to buy today. The rates come once a day from [Frankfurter](https://frankfurter.dev/), so Zetteli needs egress to it. Phones keep the last rate they synced and use it offline.
 - A view shows one currency. A store view shows every price, its total and the cheapest-store hint in the store's currency, the hint converted ("Migros € 1.91"). The "All" view uses the household currency.
-- A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Zetteli compares that store's prices without VAT, while the list keeps showing the shelf price with VAT. The store view shows both totals and how much is missing to the minimum.
+- A store abroad can have a VAT refund switch in its settings, with two rates (reduced and standard) and the minimum amount per receipt the refund needs. A product's VAT rate is reduced or standard, by default taken from its category: household and drugstore goods standard, food reduced. With the switch on, Zetteli compares that store's prices without VAT, while the list keeps showing the shelf price with VAT; a hint to that store says what the item costs there without VAT. The store view shows both totals and how much is missing to the minimum.
 - Zetteli doesn't model Swiss import duties. Over the duty-free allowance, Swiss VAT is due on the way home, and the comparison without German VAT is too optimistic.
 
 ## Receipts
 
 The Migros, Coop and Kaufland apps provide digital receipts as PDF. Zetteli imports these instead of photos, because each chain's app writes one fixed layout that a plain parser reads reliably, where OCR on a crumpled receipt is not; no language model is needed to read them. The PDF itself is not kept.
 
-Matching a line such as "MBud Hackfl. Rind 500g" to a product goes in steps, against the products checked off on that day's trip at that store, or all products when there is none:
+Matching a line such as "MBud Hackfl. Rind 500g" to a product goes in steps, first against the products checked off on that day's trip at that store, then, for a line none of them fits, against all products:
 
 1. A line a member has confirmed before is remembered. Each chain writes a product the same way on every receipt, so from the second receipt on most lines match this way.
 2. Names: every word of the product's name in the line, also in the plural, at the end of a compound ("Rispentomaten" is Tomaten) or abbreviated where the receipt abbreviates ("Hackfl."). When two products fit, or another product's name ends the same way, the line stays open: a wrong product is worse than none. On twelve real receipts, with product names as a household writes them, this matched 73 % of the lines, one of 64 wrongly.

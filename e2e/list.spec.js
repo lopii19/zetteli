@@ -164,7 +164,12 @@ test('done shopping and a removed item are taken back from the toast', async ({ 
   await page.getByRole('button', { name: 'Abhaken: Tea lights' }).click();
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();
   await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
-  await page.getByRole('dialog', { name: /^Einkauf/ }).getByRole('button', { name: 'Weiter einkaufen' }).click();
+  // Under "Alle" the sheet asks where the trip was to, and shows what the store's prices make of it.
+  const trip = page.getByRole('dialog', { name: /^Einkauf/ });
+  await expect(trip.locator('.receipt-line', { hasText: 'Tea lights' }).locator('.total')).toHaveCount(0);
+  await trip.getByRole('button', { name: 'Ikea' }).click();
+  await expect(page.getByRole('dialog', { name: 'Einkauf bei Ikea' }).locator('.receipt-line', { hasText: 'Tea lights' })).toContainText(/3[.,]95/);
+  await trip.getByRole('button', { name: 'Weiter einkaufen' }).click();
   await expect(item(page, 'Tea lights')).toHaveClass(/checked/);
   // A tap beside the sheet takes the trip back too.
   await page.getByRole('button', { name: /Einkauf beenden/ }).click();

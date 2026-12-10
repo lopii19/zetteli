@@ -329,9 +329,13 @@ export function prices(data, householdCurrency) {
   return {
     currencyOf, rate, at, cheapest, packages, comparable, net,
 
+    // shelf is a price per kilogram, litre or piece as its store shows it: in the store's currency, with VAT.
+    shelf: (row) => perUnit(row.price, row),
+
     // shown is what an item shows in the view of store: the price there, else the cheapest price elsewhere,
     // converted, with where it is from; its unit price; what the item costs, the price for its packages; and a hint
-    // when another store is cheaper by unit price, with what the item costs there.
+    // when another store is cheaper by unit price and the item costs less there, with what it costs there. The hint
+    // reckons as the stores compare, without VAT where it is refunded.
     shown(item, product, store) {
       // A store without prices shows none, not even another store's.
       if (store?.prices === false) return null;
@@ -340,10 +344,11 @@ export function prices(data, householdCurrency) {
       if (here) {
         const best = cheapest(product, here);
         const hereUnit = comparable(here, product);
-        const hint = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
-          ? { store: best.store, cost: convert(best.row.price, currencyOf(best.store), currency) * packages(item, best.row) }
-          : null;
         const n = packages(item, here);
+        const there = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
+          ? convert(net(best.row, product), currencyOf(best.store), currency) * packages(item, best.row)
+          : null;
+        const hint = there != null && there < net(here, product) * n - 1e-9 ? { store: best.store, cost: there } : null;
         return { price: here.price, cost: here.price * n, currency, row: here, unit: perUnit(here.price, here), per: base[here.package_unit][0], from: null, hint, packages: n };
       }
       const best = cheapest(product);
@@ -355,42 +360,56 @@ export function prices(data, householdCurrency) {
     },
 
     // total is the estimated total of the entries a view shows, in its currency; for a store with a VAT refund also
-    // without VAT.
+    // without VAT. A price estimated from another store counts as the shelf price here, with this store's VAT in it.
     total(entries, store) {
+      const refund = store?.vat_refund && store.prices !== false;
       let total = 0;
       let withoutVAT = 0;
       for (const { item, product } of entries) {
         const s = this.shown(item, product, store);
         if (!s) continue;
         total += s.cost;
-        withoutVAT += (s.from ? s.price : net(s.row, product)) * s.packages;
+        if (refund) withoutVAT += net({ store_id: store.id, price: s.price }, product) * s.packages;
       }
-      const refund = store?.vat_refund && store.prices !== false ? { withoutVAT } : null;
-      return { total, currency: currencyOf(store), refund };
+      return { total, currency: currencyOf(store), refund: refund ? { withoutVAT } : null };
     },
   };
 }
 
-// doneShopping is the change that ends a trip: the checked items the view of store shows leave the list, each store
-// they were checked off in gets a trip with the prices shown, and those prices are recorded again for that store.
-export function doneShopping(data, store, householdCurrency, at = new Date().toISOString()) {
+// receiptPrice is the price a receipt's line records for its product: a counted line's price for one, for the
+// product's package; a weighed line's price for the product's package where that is a weight too, else for a kilogram,
+// since what is weighed has no package of its own; any other line's total, for the quantity a member gave it.
+export function receiptPrice({ total, quantity, weighed }, unit, product) {
+  const cents = (v) => Math.round(v * 100) / 100;
+  if (unit === 'pc') return { price: cents(total / quantity), package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
+  if (!weighed) return { price: total, package_amount: quantity, package_unit: unit };
+  const usual = product.package_amount > 0 && base[product.package_unit]?.[0] === base[unit][0];
+  const [amount, of] = usual ? [product.package_amount, product.package_unit] : [1, base[unit][0]];
+  return { price: cents((total / (quantity * base[unit][1])) * amount * base[of][1]), package_amount: amount, package_unit: of };
+}
+
+// inTrip says whether "Done shopping" in the view of store takes an item: one checked off there or in "All", and in
+// "All" every checked one. What was checked off in another store's view stays on the list, for that store's trip.
+export const inTrip = (item, store) => isChecked(item) && (!store || !item.checked_store_id || item.checked_store_id === store.id);
+
+// doneShopping is the change that ends a trip: the items the view of store shows that are in the trip leave the list
+// as one trip to where, the store of the view or, in "All", the one chosen, if any. Each goes with that store's own
+// price and what it cost by it, and those prices are recorded again for the store.
+export function doneShopping(data, store, householdCurrency, at = new Date().toISOString(), where = store) {
   const p = prices(data, householdCurrency);
-  const taken = groups(data, store).flatMap((g) => g.entries).filter((e) => isChecked(e.item));
+  const taken = groups(data, store).flatMap((g) => g.entries).filter((e) => inTrip(e.item, store));
+  if (!taken.length) return [];
   const changes = [];
-  const trips = new Map();
-  for (const { item, product } of taken) {
-    const where = data.stores.find((s) => s.id === item.checked_store_id) ?? null;
+  const items = taken.map(({ item, product }) => {
     const row = where && p.at(product, where);
     if (row) {
       changes.push({ entity: 'prices', entity_id: crypto.randomUUID(),
         fields: { product_id: product.id, store_id: where.id, price: row.price, package_amount: row.package_amount, package_unit: row.package_unit, source: 'trip', at } });
     }
-    if (!trips.has(where?.id ?? null)) trips.set(where?.id ?? null, []);
-    trips.get(where?.id ?? null).push({ product_id: product.id, amount: item.amount, unit: item.unit, price: row?.price ?? null, currency: p.currencyOf(where) });
-  }
-  for (const [storeID, items] of trips) {
-    changes.push({ entity: 'trips', entity_id: crypto.randomUUID(), fields: { store_id: storeID, at, items } });
-  }
+    return { product_id: product.id, amount: item.amount, unit: item.unit, price: row?.price ?? null,
+      cost: row ? Math.round(row.price * p.packages(item, row) * 100) / 100 : null, currency: p.currencyOf(where) };
+  });
+  changes.push({ entity: 'trips', entity_id: crypto.randomUUID(), fields: { store_id: where?.id ?? null, at, items } });
   for (const { item } of taken) changes.push({ entity: 'items', entity_id: item.id, delete: true });
   // A planned entry whose last item is bought is ready.
   const gone = new Set(taken.map((e) => e.item.id));

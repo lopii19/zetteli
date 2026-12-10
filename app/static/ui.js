@@ -178,9 +178,9 @@ export function money(amount, currency) {
   return new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(amount);
 }
 
-// perUnit is a unit price, such as 4.40/kg, in a currency the screen names elsewhere.
+// perUnit is a unit price, such as 4.40/kg, in a currency the screen names elsewhere: for one of the unit.
 export function perUnit(amount, per) {
-  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}/${t(`unit.${per}`)}`;
+  return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}/${tn(`unit.${per}`, 1)}`;
 }
 
 // plain is a number as a field shows it: written as the language does, without the grouping parseNumber cannot read.
@@ -188,8 +188,8 @@ export const plain = (n) => (n == null ? '' : new Intl.NumberFormat(locale, { ma
 
 // parseNumber reads a number as typed, with a decimal comma or point, or null for nothing or no number.
 export function parseNumber(s) {
-  const n = Number(String(s).trim().replace(',', '.'));
-  return String(s).trim() === '' || !Number.isFinite(n) ? null : n;
+  const text = String(s).trim().replace(',', '.');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : null;
 }
 
 // openSheet shows a dialog over the screen. Without a field of its own to focus, the dialog holds the focus itself: on

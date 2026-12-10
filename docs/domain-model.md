@@ -16,7 +16,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 | List item | A product on the list, once at most: amount and unit (g, kg, ml, l, pieces or bunches), a note (brand, "Nostrami"), and, once checked, who checked it, when and in which store view. Remembers which plan entries asked for it and how much each. |
 | Price | A product's price at a store on a date, in the store's currency and with VAT: the price, the package amount and unit, and its source: entered, recorded with a trip, or from a receipt. |
 | Exchange rate | The rate from a currency to a household's currency, fetched daily. Only the latest is used. |
-| Trip | One shopping trip, created by "Done shopping" or the morning cleanup, one for each store its items were checked off in (none for the "All" view): store, date, who, and the items bought with the price shown at the time, which is recorded again as the store's price. |
+| Trip | One shopping trip, created by "Done shopping" or the morning cleanup: store, date, who, and the items bought, each with the store's own price at the time and what the item cost by it. That price is recorded again as the store's price. "Done shopping" in a store's view makes one trip to that store of what was checked off there or in "All"; in "All" it takes every checked item, to the store chosen in the trip's sheet or to none, and then without prices. The morning cleanup makes one trip for each store its items were checked off in. |
 | Recipe | A copy of a recipe from its source URL: name, portions, cooking time, ingredients as written, nutrition, image. Refreshed from the source. |
 | Recipe source | A recipe-book site whose recipes the household sees. |
 | Recipe folder | A name the household groups recipes under. A recipe in a folder shows there instead of under its book or site; a refresh from the site leaves the folder alone. |
@@ -44,8 +44,14 @@ comparable price = price, without VAT if the store's refund switch is on,
 unit price       = comparable price / package amount, per kg, l or piece
 price here       = latest price of the product at the current store, in the store's currency
 cheapest         = the store whose latest price has the lowest unit price
-estimated total  = Σ items: price here (or the cheapest when there is none here) × packages
+estimated total  = Σ items left to buy: price here (or the cheapest when there is none here) × packages
+hint             = the cheapest store, when the item costs less there: its comparable price × packages,
+                   in the view's currency
 ```
+
+For a store with a VAT refund the total is also shown without VAT; a price estimated from another store counts there as a shelf price with the store's VAT in it. Below the store's minimum per receipt the line says how much is missing, reckoned from what is left to buy and what is checked off for the trip.
+
+A receipt's price is the latest for its product at its store once it is saved: the prices a trip recorded after the receipt was printed are copies of older ones and are removed. A counted line records the price for one, a weighed line the price for the product's usual package if that is a weight, else for a kilogram, and several lines of one product record one price.
 
 A price without VAT is `price / (1 + rate)`, with the reduced or standard rate of the store, chosen by the product's VAT rate.
 

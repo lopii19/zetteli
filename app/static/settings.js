@@ -211,10 +211,11 @@ function products() {
   ];
 }
 
-// storeList leads to each store's page, with whether it has aisles of its own, its currency and its VAT refund.
+// storeList leads to each store's page, with whether it has aisles of its own and, where the household follows prices,
+// its currency and its VAT refund.
 function storeList(admin) {
-  const sub = (x) => [t(x.category_order.length ? 'settings.own_aisles' : 'settings.default_aisles'), x.currency, x.vat_refund && t('settings.vat_refund'),
-    x.prices === false && t('settings.no_prices')]
+  const sub = (x) => [t(x.category_order.length ? 'settings.own_aisles' : 'settings.default_aisles'),
+    ...(state.household.prices === false ? [] : [x.currency, x.vat_refund && t('settings.vat_refund'), x.prices === false && t('settings.no_prices')])]
     .filter(Boolean).join(' · ');
   // The stores stand in the order of the list's views, which an admin drags.
   const saveOrder = (ids) => change(...ids.map((id, i) => ({ entity: 'stores', entity_id: id, fields: { position: i + 1 } })));

@@ -31,7 +31,7 @@ Zetteli is a web app you host yourself and install on your phone's home screen. 
 ### Prices
 
 - Each item shows what it cost at this store last time, its price per kg, litre or piece, and a hint such as "↓ Coop CHF 5.20" when another store was cheaper by unit price.
-- An estimated total of what is left to buy sits under the title, where you see it without scrolling.
+- An estimated total of what is left to buy sits under the title, where you see it without scrolling. It says when items without a price are missing from it.
 - A store can have its own currency. Prices stay as they stood on the shelf and are converted at today's rate (from [Frankfurter](https://frankfurter.dev/)) wherever they are compared or added up.
 - For a store across the border, Zetteli can compare prices without VAT and show how far the receipt is from the minimum for the refund.
 - Prices can be switched off for a store or for the whole household.
@@ -43,7 +43,7 @@ Zetteli is a web app you host yourself and install on your phone's home screen. 
 
 ### Receipts
 
-The Migros, Coop and Kaufland apps hand out receipts as PDFs. Zetteli reads them and turns each line into a price:
+The Migros, Coop and Kaufland apps hand out receipts as PDFs. On an iPhone, save the PDF from the store's app to Files; Zetteli picks it from there. Zetteli reads the PDF and turns each line into a price:
 
 1. A line someone confirmed before is remembered, so from the second receipt on most lines match by themselves.
 2. Otherwise the product's name is looked for in the line, also in the plural, at the end of a compound word (vine tomatoes written as one word still match tomatoes) or cut short, as receipts often print it.

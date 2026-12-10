@@ -726,6 +726,7 @@ details.more li { display: flex; align-items: center; gap: 8px; min-height: 44px
 /* A trip of the history: its day, where and how much, and under it what was bought. */
 .trip-row summary { padding: 10px 16px 10px 10px; }
 .trip-row > .link { padding: 0 16px 8px; }
+.trip-row li .amount { min-width: 5em; text-align: right; }
 
 /* A switch, as iOS draws one */
 
@@ -1101,16 +1102,21 @@ button.tag { min-height: 32px; }
 .trip-sheet .card, .trip-sheet .button:not(.primary) { background: var(--raised); }
 .trip-sheet .pill { background: none; padding: 0 4px; align-self: center; }
 .trip-sheet .button { box-shadow: none; flex-shrink: 0; }
-.trip-sheet .sheet-head .link { min-height: 44px; }
-.trip-sheet .buttons .button { flex: 1 1 0; min-width: 0; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; }
-.trip-sheet .buttons .primary { flex-grow: 2; }
+.trip-sheet .sheet-head { gap: 12px; }
+.trip-sheet .sheet-head .link { min-height: 44px; flex: none; }
+/* In "All" the sheet asks where the trip was to. */
+.trip-sheet > .chips { flex: none; }
+.trip-sheet > .chips .chip:not([aria-pressed="true"]) { background: var(--raised); }
+/* Finish takes the room the receipt's button leaves: that one is as wide as its words, on one line. */
+.trip-sheet .buttons .button { flex: none; height: 50px; border-radius: 25px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+.trip-sheet .buttons .primary { flex: 1 1 0; min-width: 0; }
 .trip-sheet .reading { position: relative; overflow: hidden; }
 .trip-sheet .reading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 40%; height: 3px; background: var(--accent); animation: sweep 1s ease-in-out infinite alternate; }
 @keyframes sweep { to { left: 60%; } }
 
 /* The trip's sheet with its receipt: the rows scroll between the head and the button, and each row leads with a mark
    for how sure its match is. */
-.trip-sheet { max-height: calc(100dvh - 24px - var(--kb, 0px)); }
+.trip-sheet { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - var(--kb, 0px)); }
 .trip-sheet .scroll { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 /* The prompt for a receipt keeps its height when the rows take the room, and names what fits two lines: the rows list all. */
 .trip-sheet > .row.dashed { flex-shrink: 0; }
