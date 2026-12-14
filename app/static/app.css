@@ -993,6 +993,12 @@ progress::-moz-progress-bar { background: var(--accent); }
 .screen.receipt .chip-select { align-self: flex-start; }
 .screen.receipt { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
 
+/* Above the swatches, their label and the chosen colour's name. */
+.swatch-field { display: flex; flex-direction: column; gap: 12px; }
+/* Each stays on one line: on a narrow phone the name goes under the label rather than both breaking. */
+.swatch-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.swatch-head > * { white-space: nowrap; }
+.swatch-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .swatches { display: flex; gap: 10px; }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 0; padding: 0; background: var(--swatch); display: grid; place-content: center; color: #000; }
 .swatch[aria-checked="false"] svg { display: none; }
@@ -1021,7 +1027,8 @@ progress::-moz-progress-bar { background: var(--accent); }
 .card.household .glyph { width: 48px; height: 48px; border-radius: 14px; background: var(--accent); color: var(--on-accent); }
 .card.household .name { font-size: calc(20 * var(--u)); font-weight: 700; }
 .card.household .pill { align-self: center; background: var(--raised); color: var(--text); font-size: calc(15 * var(--u)); }
-.card.household .swatches { justify-content: space-between; padding: 10px 16px 16px; }
+.card.household .swatch-field { padding: 6px 16px 16px; }
+.card.household .swatches { justify-content: space-between; }
 .card.household .row-field { border-top: 1px solid var(--line); }
 .card.household .swatch { width: 44px; height: 44px; }
 

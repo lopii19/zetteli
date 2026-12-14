@@ -699,3 +699,48 @@ export function cookedByRecipe(cooked, today) {
 export function isStaple(data, product) {
   return !!product && (product.staple || !!data.categories.find((c) => c.id === product.category_id)?.staple);
 }
+
+// colours are the colours a colour of one's own is named after, as keys of "colour.*" in the translations.
+const colours = [
+  ['black', '#000000'], ['charcoal', '#36454f'], ['slate', '#708090'], ['grey', '#808080'], ['silver', '#c0c0c0'], ['light_grey', '#dcdcdc'],
+  ['white', '#ffffff'], ['ivory', '#fffff0'], ['cream', '#fffdd0'], ['beige', '#e8dcc0'], ['sand', '#c2b280'], ['tan', '#d2b48c'],
+  ['khaki', '#a89f68'], ['taupe', '#8b7d6b'], ['brown', '#8b5a2b'], ['dark_brown', '#4a2c17'], ['caramel', '#c68e3f'], ['bronze', '#cd7f32'],
+  ['copper', '#b87333'], ['rust', '#a0400e'], ['ochre', '#cc7722'], ['burgundy', '#800020'], ['dark_red', '#8b0000'], ['brick', '#b03a2e'],
+  ['red', '#e00000'], ['crimson', '#dc143c'], ['raspberry', '#e30b5c'], ['coral', '#ff7f50'], ['salmon', '#fa8072'], ['old_rose', '#c08081'],
+  ['light_pink', '#ffc0cb'], ['pink', '#ff69b4'], ['hot_pink', '#ff1493'], ['magenta', '#ff00ff'], ['plum', '#8e4585'], ['aubergine', '#3d0c3d'],
+  ['purple', '#800080'], ['violet', '#8f00ff'], ['indigo', '#4b0082'], ['lavender', '#b57edc'], ['lilac', '#c8a2c8'], ['navy', '#000080'],
+  ['midnight', '#191970'], ['royal_blue', '#4169e1'], ['blue', '#0000ff'], ['cobalt', '#0047ab'], ['denim', '#1560bd'], ['steel_blue', '#4682b4'],
+  ['cornflower', '#6495ed'], ['sky_blue', '#87ceeb'], ['light_blue', '#add8e6'], ['petrol', '#005f6a'], ['teal', '#008080'], ['turquoise', '#40e0d0'],
+  ['cyan', '#00ffff'], ['aquamarine', '#7fffd4'], ['mint', '#98ff98'], ['emerald', '#50c878'], ['bottle_green', '#006a4e'], ['dark_green', '#006400'],
+  ['forest_green', '#228b22'], ['green', '#00a000'], ['light_green', '#90ee90'], ['neon_green', '#39ff14'], ['lime', '#bfff00'], ['pistachio', '#93c572'],
+  ['sage', '#9caf88'], ['moss', '#8a9a5b'], ['olive', '#808000'], ['dark_olive', '#4b5320'], ['lemon', '#fff44f'], ['yellow', '#ffe000'],
+  ['light_yellow', '#fffacd'], ['vanilla', '#f3e5ab'], ['gold', '#d4af37'], ['mustard', '#e1ad01'], ['amber', '#ffbf00'], ['orange', '#ff8c00'],
+  ['apricot', '#fbceb1'], ['peach', '#ffdab9'],
+].map(([key, hex]) => [key, oklab(hex)]);
+
+// oklab is a colour "#rrggbb" in Oklab, where the distance between two colours is about how different they look.
+function oklab(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const [l, m, s] = [
+    0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b,
+    0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
+    0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
+  ].map(Math.cbrt);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+// colourName is the key of the named colour that looks closest to a colour "#rrggbb".
+export function colourName(hex) {
+  const [L, A, B] = oklab(hex);
+  let best, least = Infinity;
+  for (const [key, [l, a, b]] of colours) {
+    // Hue and chroma count double: two colours of a hue are still named alike at a different lightness.
+    const d = (L - l) ** 2 + 4 * ((A - a) ** 2 + (B - b) ** 2);
+    if (d < least) [best, least] = [key, d];
+  }
+  return best;
+}

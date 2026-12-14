@@ -1,6 +1,6 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
-import { aisles, categoryName, categoryOrder, normalize } from './model.js';
+import { aisles, categoryName, categoryOrder, colourName, normalize } from './model.js';
 import { productSheet } from './item.js';
 import * as db from './db.js';
 import { accents, api, APIError, ask, day, fail, h, icon, lang, languages, locale, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
@@ -693,25 +693,37 @@ async function leave() {
   }
 }
 
-// swatches offer the app's accents and, last, the phone's colour picker for a colour of one's own. pick gets the
-// choice; live gets the picker's colour while it is open. With none, a first swatch of that name picks no colour.
+// ownName is the name of a colour "#rrggbb" of one's own: the named colour closest to it, and its code.
+const ownName = (colour) => `${t(`colour.${colourName(colour)}`)} · ${colour.toUpperCase()}`;
+
+// swatches offer the app's accents and, last, the phone's colour picker for a colour of one's own, under a line with
+// label and the chosen colour's name. pick gets the choice; live gets the picker's colour while it is open. With none,
+// a first swatch of that name picks no colour.
 function swatches(label, current, pick, live = () => {}, none = null) {
   const own = accents.includes(current) ? null : current;
-  return h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label },
-    none && h('button', { type: 'button', class: 'swatch none', role: 'radio', 'aria-label': none, 'aria-checked': String(!current), onclick: () => pick('') }, icon('check', 18)),
-    accents.map((name) => h('button', {
-      type: 'button', class: 'swatch', 'data-swatch': name, role: 'radio', 'aria-label': t(`accent.${name}`), 'aria-checked': String(name === current),
-      onclick: () => pick(name),
-    }, icon('check', 18))),
-    h('label', { class: own ? 'swatch own on' : 'swatch own', ...(own && swatchOf(own)) }, icon('check', 18), h('input', {
-      type: 'color', 'aria-label': t('accent.own'), value: own ?? '#ffd60a',
-      oninput: (e) => {
-        e.target.parentElement.classList.add('on');
-        e.target.parentElement.style.setProperty('--swatch', e.target.value);
-        live(e.target.value);
-      },
-      onchange: (e) => pick(e.target.value),
-    })));
+  const name = h('span', { class: 'swatch-name' }, !current ? none : own ? ownName(own) : t(`accent.${current}`));
+  return h('div', { class: 'swatch-field' },
+    h('div', { class: 'swatch-head' }, h('span', {}, label), name),
+    h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': label },
+      none && h('button', { type: 'button', class: 'swatch none', role: 'radio', 'aria-label': none, 'aria-checked': String(!current), onclick: () => pick('') }, icon('check', 18)),
+      accents.map((a) => h('button', {
+        type: 'button', class: 'swatch', 'data-swatch': a, role: 'radio', 'aria-label': t(`accent.${a}`), 'aria-checked': String(a === current),
+        onclick: () => pick(a),
+      }, icon('check', 18))),
+      h('label', { class: own ? 'swatch own on' : 'swatch own', ...(own && swatchOf(own)) }, icon('check', 18), h('input', {
+        type: 'color', 'aria-label': t('accent.own'), value: own ?? '#ffd60a',
+        oninput: (e) => {
+          // The elements on the screen, which redrawing keeps, not the ones this was drawn with.
+          const swatch = e.target.parentElement;
+          // The picker's colour is the chosen one now, so the swatch chosen before loses its check.
+          for (const b of swatch.parentElement.querySelectorAll('[aria-checked="true"]')) b.setAttribute('aria-checked', 'false');
+          swatch.classList.add('on');
+          swatch.style.setProperty('--swatch', e.target.value);
+          swatch.closest('.swatch-field').querySelector('.swatch-name').textContent = ownName(e.target.value);
+          live(e.target.value);
+        },
+        onchange: (e) => pick(e.target.value),
+      }))));
 }
 
 // account is what goes with the user to every device, their language, colour, hand and password, and whether this
@@ -761,10 +773,11 @@ function account() {
           render();
         },
       })))),
-    h('li', { class: 'colour' }, h('span', { class: 'lines' }, t('field.colour'), h('span', { class: 'sub' }, t('settings.colour_hint'))),
+    h('li', { class: 'colour' },
       // The household's phones get the colour with its members, this one with the next sync.
       swatches(t('field.colour'), state.me.colour || null, (colour) => api('PUT', '/api/me', { colour }).then(() => refreshMe()).then(() => state.household && sync(), fail),
-        undefined, t('accent.none'))),
+        undefined, t('accent.none')),
+      h('span', { class: 'sub' }, t('settings.colour_hint'))),
     h('li', { class: 'row-field switch' }, h('label', { class: 'grow', for: 'hand' }, t('field.left_handed')),
       h('input', {
         id: 'hand', type: 'checkbox', role: 'switch', checked: !!state.me.left_handed,
@@ -950,7 +963,7 @@ function newHousehold(done) {
   const look = h('div', { class: 'field' });
   const drawLook = () => {
     const taken = state.me.households.find((x) => x.accent === accent);
-    look.replaceChildren(t('field.accent'), swatches(t('field.accent'), accent, (chosen) => { accent = chosen; drawLook(); }),
+    look.replaceChildren(swatches(t('field.accent'), accent, (chosen) => { accent = chosen; drawLook(); }),
       h('span', { class: 'hint' }, taken ? t('households.accent_taken', { name: taken.name }) : ''));
   };
   drawLook();
