@@ -587,3 +587,16 @@ test('a bunch is a package of its product: on the list it counts packages, in a 
   const c = recipeCost({ ...d, ingredient_mappings: [] }, { portions: 4, ingredients: ['1 Bund Crème fraîche'] }, 'CHF');
   assert.deepEqual(c.lines.map((x) => x.toFixed(2)), ['2.60']);
 });
+
+test('colourName', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { colourName } = await import('../static/model.js');
+  const names = ['#000000', '#ffffff', '#808080', '#454545', '#f00010', '#ff8800', '#ffd60a', '#00c000', '#12a4b2', '#0a84ff', '#556b2f', '#7a4a1a', '#ffc0cb'].map(colourName);
+  assert.deepEqual(names, ['black', 'white', 'grey', 'charcoal', 'red', 'orange', 'yellow', 'green', 'teal', 'royal_blue', 'dark_olive', 'brown', 'light_pink']);
+  // Every colour a colour can be named after has its name in every language.
+  const keys = new Set(Array.from({ length: 4096 }, (_, i) => colourName(`#${[i >> 8, (i >> 4) & 15, i & 15].map((c) => (c * 17).toString(16).padStart(2, '0')).join('')}`)));
+  for (const lang of ['en', 'de', 'pt']) {
+    const strings = JSON.parse(readFileSync(new URL(`../static/i18n/${lang}.json`, import.meta.url)));
+    for (const key of keys) assert.ok(strings[`colour.${key}`], `${lang}: colour.${key}`);
+  }
+});
