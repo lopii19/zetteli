@@ -683,5 +683,14 @@
   "trips.no_store": "Sem loja",
   "trips.gone": "Produto apagado",
   "trips.receipt": "Ver talão",
-  "trip.later": "Mais tarde"
+  "trip.later": "Mais tarde",
+  "item.loose": "Vendido a granel, ao peso",
+  "units.title": "Unidades",
+  "units.sub": "As suas, como lata ou pack de 6",
+  "units.new": "Nova unidade",
+  "units.packages": "conta embalagens",
+  "units.holds": "Contém",
+  "units.holds_hint": "Vazia, a unidade conta embalagens do produto: o que uma lata contém é a embalagem habitual do produto. Com conteúdo, como 6 un. para «6er», a lista faz as contas com ele onde o preço diz o que a embalagem contém.",
+  "units.hint": "As suas unidades para as quantidades da lista. Ao adicionar, basta escrever «2 latas tomate» ou «6er cerveja».",
+  "units.name_invalid": "Uma palavra que não seja um número nem uma unidade existente."
 }

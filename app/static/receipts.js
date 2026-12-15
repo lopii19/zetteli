@@ -6,7 +6,7 @@ import { change, path, render, state, sync, undoable } from './state.js';
 import { productPicker } from './picker.js';
 import { dayTile } from './plan.js';
 import { unitSelect } from './item.js';
-import { packageUnits, receiptPrice } from './model.js';
+import { packagedBy, packageUnits, receiptPrice } from './model.js';
 
 // lineUnit is what a receipt line's quantity counts: the unit a member set, else kilograms for a weighed line and
 // pieces for the rest.
@@ -70,7 +70,9 @@ export function receiptChanges(r) {
     }
   }
   for (const { product, unit, ...sum } of sums.values()) {
-    changes.push({ entity: 'prices', entity_id: crypto.randomUUID(), fields: { product_id: product.id, store_id: r.store_id, source: 'receipt', at: r.at, ...receiptPrice(sum, unit, product) } });
+    changes.push({ entity: 'prices', entity_id: crypto.randomUUID(), fields: { product_id: product.id, store_id: r.store_id, source: 'receipt', at: r.at, ...receiptPrice(sum, unit, product, state.data.units) } });
+    // What is weighed and has no package of its own is sold loose: an amount of it costs its share of the kilogram.
+    if (sum.weighed && unit !== 'pc' && packageUnits.includes(unit) && !product.loose && !packagedBy(product, unit)) changes.push({ entity: 'products', entity_id: product.id, fields: { loose: true } });
   }
   // A trip ended after the receipt was printed noted the prices the list showed, copies of older ones: they give way
   // to the receipt's, which would else stay hidden behind them.
@@ -162,7 +164,8 @@ export function receiptScreen(id, kept) {
           h('span', { class: 'lines' }, h('span', { class: l.ignored ? 'product-name ignored' : 'product-name' }, product?.name ?? t('receipts.ignored_line')), raw),
           total, icon('chevron', 16))
         : h('div', { class: 'line-head' }, h('span', { class: 'lines' }, raw), total),
-      // How much was bought, when the receipt reads it wrong or counts what is sold by weight: the price saved is for that.
+      // How much was bought, when the receipt reads it wrong or counts what is sold by weight: the price saved is for
+      // that. In one of the household's own units it says what a pack holds: one "6er" is a price for six pieces.
       picking && !l.ignored && h('div', { class: 'row-field line-amount' },
         h('label', { for: `quantity-${i}` }, t('receipts.quantity')),
         h('span', { class: 'inputs' },
@@ -175,7 +178,7 @@ export function receiptScreen(id, kept) {
               toast(t('error.invalid'), 'error');
             },
           }),
-          unitSelect({ 'aria-label': t('item.package_unit'), onchange: (e) => setLine(i, { unit: e.target.value }) }, unit, packageUnits))),
+          unitSelect({ 'aria-label': t('item.package_unit'), onchange: (e) => setLine(i, { unit: e.target.value }) }, unit, [...new Set([...packageUnits, ...state.data.units.map((u) => u.name), unit])]))),
       picking && productPicker({
         kept: (kept.lines ??= {})[i] ??= {},
         name: l.text.replace(/\b\d+([.,]\d+)?\s*(g|kg|ml|l|cl|st|stk)\b/gi, '').trim(),

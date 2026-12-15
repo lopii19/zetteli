@@ -683,5 +683,14 @@
   "trips.no_store": "Ohne Geschäft",
   "trips.gone": "Gelöschtes Produkt",
   "trips.receipt": "Zum Beleg",
-  "trip.later": "Später"
+  "trip.later": "Später",
+  "item.loose": "Offen verkauft, nach Gewicht",
+  "units.title": "Einheiten",
+  "units.sub": "Eigene, etwa Dose oder 6er",
+  "units.new": "Neue Einheit",
+  "units.packages": "zählt Packungen",
+  "units.holds": "Enthält",
+  "units.holds_hint": "Leer zählt die Einheit Packungen des Produkts: Was eine Dose enthält, sagt dessen übliche Packung. Mit Inhalt, etwa 6 Stk für «6er», rechnet die Liste mit dem Inhalt, wo der Preis sagt, was eine Packung enthält.",
+  "units.hint": "Eigene Einheiten für die Mengen auf der Liste. Beim Hinzufügen reicht «2 Dosen Tomaten» oder «6er Bier».",
+  "units.name_invalid": "Ein Wort, das keine Zahl und keine vorhandene Einheit ist."
 }

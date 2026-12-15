@@ -218,3 +218,64 @@ func TestCleanupRecordsTrips(t *testing.T) {
 		t.Errorf("prices after the cleanup: %+v", d.Prices)
 	}
 }
+
+func TestLooseAndOwnUnits(t *testing.T) {
+	a := newTestApp(t)
+	h := a.routes()
+	anna, ben := loginAs(t, a, "Anna", true), loginAs(t, a, "Ben", false)
+	muster := newHousehold(t, h, anna, "Muster", "Anna")
+	expect(t, requestJSON(t, h, "POST", fmt.Sprintf("/api/households/%d/members", muster), `{"login":"Ben","role":"member"}`, anna), http.StatusNoContent, "")
+	annas, bens := phone{t, h, muster, anna}, phone{t, h, muster, ben}
+	category := annas.pull(-1).Categories[0].ID
+
+	// Any member gives the household a unit, with what it holds or without, and counts an item in it.
+	dose, sixer, ginger, item := newUUID(), newUUID(), newUUID(), newUUID()
+	if r := bens.send(
+		set("units", dose, 1, map[string]any{"name": "Dose"}),
+		set("units", sixer, 1, map[string]any{"name": "6er", "package_amount": 6, "package_unit": "pc"}),
+		set("products", ginger, 1, map[string]any{"name": "Ingwer", "category_id": category, "store_ids": []string{}, "loose": true}),
+		set("items", item, 1, map[string]any{"product_id": ginger, "amount": 2, "unit": "Dose", "note": ""}),
+	); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	type household struct {
+		Units []struct {
+			ID            string   `json:"id"`
+			Name          string   `json:"name"`
+			PackageAmount *float64 `json:"package_amount"`
+			PackageUnit   string   `json:"package_unit"`
+		} `json:"units"`
+		Products []struct {
+			Loose bool `json:"loose"`
+		} `json:"products"`
+		Items []struct {
+			Unit string `json:"unit"`
+		} `json:"items"`
+	}
+	pull := func() household {
+		return decode[household](t, requestJSON(t, h, "GET", annas.changesPath(-1), "", anna))
+	}
+	d := pull()
+	if len(d.Units) != 2 || len(d.Products) != 1 || !d.Products[0].Loose || len(d.Items) != 1 || d.Items[0].Unit != "Dose" {
+		t.Fatalf("household: %+v", d)
+	}
+	for _, u := range d.Units {
+		if u.ID == dose && (u.PackageAmount != nil || u.PackageUnit != "") {
+			t.Errorf("Dose holds something: %+v", u)
+		}
+		if u.ID == sixer && (u.PackageAmount == nil || *u.PackageAmount != 6 || u.PackageUnit != "pc") {
+			t.Errorf("6er: %+v", u)
+		}
+	}
+
+	// A unit of a name the household has is that unit, and one that holds grams of nothing is refused.
+	if r := annas.send(set("units", newUUID(), 2, map[string]any{"name": "dose"})); len(r.Refused) != 0 {
+		t.Fatalf("refused: %+v", r)
+	}
+	if r := annas.send(set("units", newUUID(), 2, map[string]any{"name": "Glas", "package_amount": 0, "package_unit": "g"})); !slices.Equal(refusals(r), []string{"error.invalid"}) {
+		t.Errorf("a unit that holds nothing: %+v", r)
+	}
+	if d := pull(); len(d.Units) != 2 {
+		t.Errorf("units: %+v", d.Units)
+	}
+}

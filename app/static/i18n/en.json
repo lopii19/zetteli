@@ -683,5 +683,14 @@
   "trips.no_store": "No store",
   "trips.gone": "Deleted product",
   "trips.receipt": "Open receipt",
-  "trip.later": "Later"
+  "trip.later": "Later",
+  "item.loose": "Sold loose, by weight",
+  "units.title": "Units",
+  "units.sub": "Your own, such as can or 6-pack",
+  "units.new": "New unit",
+  "units.packages": "counts packages",
+  "units.holds": "Holds",
+  "units.holds_hint": "Left empty, the unit counts packages of the product: what a can holds is the product's usual package. With contents, such as 6 pcs for a 6-pack, the list reckons with them where the price says what a package holds.",
+  "units.hint": "Your own units for the amounts on the list. When adding, type \"2 cans tomatoes\" or \"6-pack beer\".",
+  "units.name_invalid": "One word that is neither a number nor an existing unit."
 }

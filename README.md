@@ -19,7 +19,7 @@ Zetteli is a web app you host yourself and install on your phone's home screen. 
 
 - Each household has one list, seen per store. A store's view shows what you buy there and what you can buy anywhere, with the categories in the order you walk through that store. The "All" view shows everything. A store can have an aisle no other store has.
 - A checked item dims and stays where it was, so a mistaken tap is easy to undo. *Done shopping* ends the trip: the checked items leave the list, and their prices are recorded for that store. Whatever is still checked the next morning is cleared the same way.
-- Quick add splits `2 lemons` or `milk 1 l` into amount, unit and product, finds the product in the plural too, and keeps the words after it as the note. A product already on the list gets the amount added.
+- Quick add splits `2 lemons` or `milk 1 l` into amount, unit and product, finds the product in the plural too, and keeps the words after it as the note. A product already on the list gets the amount added. A household adds its own units, so `2 cans tomatoes` or `6er beer` work too.
 - Removing an item, a store or a recipe asks nothing first; the toast offers to undo it for five seconds.
 - Categories marked as usually at home, such as spices or oil, have their own screen for restocking, and their products start unchecked when a recipe's ingredients go on the list.
 
