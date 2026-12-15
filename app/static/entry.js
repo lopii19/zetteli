@@ -117,7 +117,8 @@ function page(recipe, entry, back, backTitle, edit, shown = {}) {
     save({ portions: n, ...(made && made !== String(n) && { yield: made }) });
   };
   // A site's recipe changed here takes the site's words again, which the server reads anew; the household's note and
-  // folder stay.
+  // folder stay. So does a TikTok's, changed or not: the server reads its caption once, unless asked again.
+  const readOnce = recipe?.url && /(^|\.)tiktok\.com$/.test(new URL(recipe.url).hostname);
   const reset = async () => {
     if (!await sure({ title: t('entry.reset', { site }), detail: t('entry.reset_detail'), ok: t('entry.reset_ok') })) return;
     try {
@@ -200,7 +201,7 @@ function page(recipe, entry, back, backTitle, edit, shown = {}) {
         })
           : h('h1', {}, name)),
     edit && folderChips(recipe),
-    edit && recipe.edited && recipe.url && h('p', { class: 'hint' }, t('entry.edited', { site }), ' ',
+    edit && recipe.url && (recipe.edited || readOnce) && h('p', { class: 'hint' }, recipe.edited && [t('entry.edited', { site }), ' '],
       h('button', { class: 'link', onclick: reset }, t('entry.reset', { site }))),
     // The plan's state moves forward on its own: the ingredients on the list plan it, the last of them bought makes it
     // ready. Back it moves by hand, a step at a time.
