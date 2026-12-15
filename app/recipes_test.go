@@ -534,12 +534,23 @@ func TestParseRecipeAsSitesWriteIt(t *testing.T) {
 	}
 }
 
-func TestParseRecipeTikTok(t *testing.T) {
-	page := func(caption string) []byte {
-		data, _ := json.Marshal(map[string]any{"__DEFAULT_SCOPE__": map[string]any{"webapp.video-detail": map[string]any{"itemInfo": map[string]any{
-			"itemStruct": map[string]any{"desc": caption, "author": map[string]any{"uniqueId": "koch"}, "video": map[string]any{"cover": "https://img.example/cover.jpg"}}}}}})
-		return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">` + string(data) + `</script></html>`)
+// tiktokPage is a video's page as TikTok serves it: the caption a line each in contents, and with spaces for its line
+// breaks in desc.
+func tiktokPage(caption, cover string) []byte {
+	video := map[string]any{"desc": strings.Join(strings.Fields(caption), " "), "author": map[string]any{"uniqueId": "koch"}, "video": map[string]any{"cover": cover}}
+	if strings.Contains(caption, "\n") {
+		var contents []map[string]string
+		for _, line := range strings.Split(caption, "\n") {
+			contents = append(contents, map[string]string{"desc": line})
+		}
+		video["contents"] = contents
 	}
+	data, _ := json.Marshal(map[string]any{"__DEFAULT_SCOPE__": map[string]any{"webapp.video-detail": map[string]any{"itemInfo": map[string]any{"itemStruct": video}}}})
+	return []byte(`<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">` + string(data) + `</script></html>`)
+}
+
+func TestParseRecipeTikTok(t *testing.T) {
+	page := func(caption string) []byte { return tiktokPage(caption, "https://img.example/cover.jpg") }
 	base, _ := url.Parse("https://www.tiktok.com/@koch/video/1")
 
 	// Bullets, the yield in brackets, and nutrition and hashtags that are no ingredients.
@@ -564,7 +575,158 @@ func TestParseRecipeTikTok(t *testing.T) {
 	if r, _ = parseRecipe(page("#pie"), base); r.Name != "TikTok @koch" {
 		t.Errorf("%+v", r)
 	}
+
+	// A caption in lines is read from contents, where its lines are; a line a time in desc, it would have no list.
+	r, _ = parseRecipe(page("Heringssalat\nREZEPT:\n2 Auberginen\nSalz & Pfeffer\n\nAlles mischen und kalt stellen."), base)
+	if r.Name != "Heringssalat" || !slices.Equal(r.Ingredients, []string{"2 Auberginen", "Salz & Pfeffer"}) || !slices.Equal(r.Steps, []string{"Alles mischen und kalt stellen."}) {
+		t.Errorf("%+v", r)
+	}
 	if _, err := parseRecipe([]byte(`<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{}</script>`), base); err != errNoRecipe {
 		t.Error(err)
+	}
+}
+
+// A caption in lines is read by the shape of its lines, whatever its headings are called.
+func TestCaptionLinesRecipe(t *testing.T) {
+	for _, c := range []struct {
+		about, caption, name, yield string
+		ingredients, steps          []string
+	}{
+		{about: "a heading of any word, groups set apart, steps without a heading, and who to follow",
+			caption: "Heringssalat 🍆\n👉 REZEPT:\n2 Auberginen\n1 gestr. TL Salz\n\n200 g Tofu\nSalz & Pfeffer\n\n1 Apfel\nDill & Petersilie \n\n" +
+				"Nachdem die Aubergine angebraten wurde, decke ich die Pfanne ab.\n\nAm besten schmeckt er, wenn er durchzieht. \n\n🌿 Folgt @koch für mehr 💚",
+			name:        "Heringssalat 🍆",
+			ingredients: []string{"2 Auberginen", "1 gestr. TL Salz", "200 g Tofu", "Salz & Pfeffer", "1 Apfel", "Dill & Petersilie"},
+			steps:       []string{"Nachdem die Aubergine angebraten wurde, decke ich die Pfanne ab.", "Am besten schmeckt er, wenn er durchzieht."}},
+		{about: "no heading at all: bullets, then numbered steps, under a title that starts with a number",
+			caption: "3-Zutaten Pasta 🍋 so einfach!\n\n- 1/2 lb spaghetti\n- Salt\n- Juice and zest from one medium lemon (more or less, to taste, as you like it)\n\n" +
+				"1. Cook your pasta\n2. Melt the butter. Stir.\n\n#pasta #fyp",
+			name:        "3-Zutaten Pasta 🍋 so einfach!",
+			ingredients: []string{"1/2 lb spaghetti", "Salt", "Juice and zest from one medium lemon (more or less, to taste, as you like it)"},
+			steps:       []string{"Cook your pasta", "Melt the butter. Stir."}},
+		{about: "headings without a colon, a title in capitals, lines that end in a full stop, and the yield",
+			caption: "POLLO TIKKA\nIngredientes para 4 personas\n800g Pechuga de pollo.\n1/2 Cebolla.\nSal q.b.\nAceite de oliva.\nModo de preparo\nConforme vídeo.\nLeve ao forno por 15 minutos.",
+			name:    "POLLO TIKKA", yield: "4 personas",
+			ingredients: []string{"800g Pechuga de pollo.", "1/2 Cebolla.", "Sal q.b.", "Aceite de oliva."},
+			steps:       []string{"Conforme vídeo.", "Leve ao forno por 15 minutos."}},
+		{about: "a list between commas, a group's name among bullets, and the oven's time after the list",
+			caption:     "Gyoza-Auflauf 🥟\n🛒 Du brauchst:\n👉 400 ml Kokosmilch, 3 EL Sojasauce, 2 EL Erdnussbutter, Koriander nach Geschmack\n\nca. 20 Minuten bei 200 Grad Umluft",
+			name:        "Gyoza-Auflauf 🥟",
+			ingredients: []string{"400 ml Kokosmilch", "3 EL Sojasauce", "2 EL Erdnussbutter", "Koriander nach Geschmack"},
+			steps:       []string{"ca. 20 Minuten bei 200 Grad Umluft"}},
+		{about: "groups among bullets, steps in the same bullets under their heading, and nutrition",
+			caption: "Chicken Meal Prep!\nMacros per serving:\nProtein: 39g\nIngredients (for 4 servings)\n- 700g Chicken Breast\n- 1 cup Spinach\nCreamy Sauce\n- 350ml Milk\n" +
+				"(Brand: any)\nHow to make it:\n- Cook the chicken for 4 mins. Lower the heat.\n- Simmer till the sauce thickens.\nNährwerte:\n518 kcal\n35 g Protein",
+			name: "Chicken Meal Prep!", yield: "4 servings",
+			ingredients: []string{"700g Chicken Breast", "1 cup Spinach", "350ml Milk"},
+			steps:       []string{"Cook the chicken for 4 mins. Lower the heat.", "Simmer till the sauce thickens."}},
+		{about: "lines broken by the line separator, steps between two parts of the list, and keycaps as numbers",
+			caption: "Le gâteau du moment !\u2028Pour le gâteau :\u2028100g d’œufs\u2028100g de sucre\u2028Déroulé :\u20281️⃣ Fouetter les œufs et le sucre\u2028" +
+				"Pour la chantilly :\u2028400g de crème\u2028Caviar de vanille\u2028Et voilà !😍",
+			name:        "Le gâteau du moment !",
+			ingredients: []string{"100g d’œufs", "100g de sucre", "400g de crème", "Caviar de vanille"},
+			steps:       []string{"Fouetter les œufs et le sucre", "Et voilà !😍"}},
+		{about: "a caption that only points to the recipe",
+			caption: "5 Minuten Pasta 😍\n\nTrust me, your family will ask for it.\n\nClick the link in my bio or grab the recipe right here: https://kitchen.example/pasta\n\n#pasta",
+			name:    "5 Minuten Pasta 😍"},
+	} {
+		r := captionLinesRecipe(c.caption)
+		if r.Name != c.name || r.Yield != c.yield || !slices.Equal(r.Ingredients, c.ingredients) || !slices.Equal(r.Steps, c.steps) {
+			t.Errorf("%s: %+v", c.about, r)
+		}
+	}
+}
+
+// A video's recipe is read once: by the parser, or by the language model if the parser finds no ingredients. After
+// that the household's copy keeps its words, and the daily refresh only follows the photo.
+func TestRecipeFromCaption(t *testing.T) {
+	a := newTestApp(t)
+	a.fetchPrivate = true // The test's site is on this machine.
+	h := a.routes()
+	anna := loginAs(t, a, "Anna", true)
+	muster := newHousehold(t, h, anna, "Muster", "Anna")
+	annas := phone{t, h, muster, anna}
+
+	captions := map[string]string{
+		"/soup":  "Kürbissuppe 🎃\nZutaten:\n1 Kürbis\n200 ml Rahm",
+		"/salad": "Mein Salat: zwei Auberginen anbraten, mit 200 g Tofu und etwas Salz mischen und kalt stellen",
+		"/curry": "Bestes Curry 😍 Rezept im Profil",
+	}
+	var site *httptest.Server
+	var fetched []string
+	site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetched = append(fetched, r.URL.Path)
+		if r.URL.Path == "/cover.jpg" {
+			w.Write([]byte("\xff\xd8\xff\xe0 a photo"))
+			return
+		}
+		w.Write(tiktokPage(captions[r.URL.Path], site.URL+"/cover.jpg"))
+	}))
+	defer site.Close()
+	// The model writes a unit out, and adds what the caption does not say: butter to the salad, a whole curry.
+	var asked []string
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Messages []struct{ Content string } }
+		json.NewDecoder(r.Body).Decode(&req)
+		asked = append(asked, req.Messages[1].Content)
+		answer := `{"ingredients": ["400 ml Kokosmilch", "Curry"], "steps": ["Alles kochen."]}`
+		if strings.Contains(req.Messages[1].Content, "Auberginen") {
+			answer = `{"ingredients": ["zwei Auberginen", "200 Gramm Tofu", "etwas Salz", "50 g Butter", "Pfeffer"], "steps": ["Auberginen anbraten.", " Mit Tofu und Salz mischen und kalt stellen."]}`
+		}
+		json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]string{"content": answer}}}})
+	}))
+	defer model.Close()
+	post := func(path string, reset bool, status int, text string) {
+		t.Helper()
+		expect(t, requestJSON(t, h, "POST", fmt.Sprintf("/api/households/%d/recipes", muster), fmt.Sprintf(`{"url": %q, "reset": %t}`, site.URL+path, reset), anna), status, text)
+	}
+	recipe := func(path string) (ingredients, steps []string, id string) {
+		t.Helper()
+		for _, r := range annas.plan(-1).Recipes {
+			if r.URL == site.URL+path {
+				return r.Ingredients, r.Steps, r.ID
+			}
+		}
+		t.Fatalf("no recipe from %s", path)
+		return
+	}
+
+	// Without a model, only the caption with a list is a recipe.
+	post("/soup", false, http.StatusCreated, `"id"`)
+	post("/salad", false, http.StatusUnprocessableEntity, "error.no_ingredients")
+
+	// With one, the caption without a list is read by it, and only what the caption says is kept. A caption that
+	// names no ingredients stays a link, whatever the model makes of it.
+	a.llm = &llm{url: model.URL}
+	post("/soup", true, http.StatusCreated, `"id"`)
+	post("/salad", false, http.StatusCreated, `"id"`)
+	post("/curry", false, http.StatusUnprocessableEntity, "error.no_ingredients")
+	if ingredients, steps, _ := recipe("/salad"); len(asked) != 2 || asked[0] != captions["/salad"] ||
+		!slices.Equal(ingredients, []string{"zwei Auberginen", "200 Gramm Tofu", "etwas Salz"}) ||
+		!slices.Equal(steps, []string{"Auberginen anbraten.", "Mit Tofu und Salz mischen und kalt stellen."}) {
+		t.Errorf("the salad: %q %q, asked %q", ingredients, steps, asked)
+	}
+
+	// The daily refresh leaves a recipe from a caption alone: it fetches nothing, and the photo is the kept one.
+	captions["/soup"], fetched = "Kürbissuppe 🎃\nZutaten:\n2 Kürbisse\n200 ml Rahm", nil
+	if _, err := testDB.Exec(allHouseholds(context.Background()), "UPDATE recipes SET fetched_at = now() - interval '2 days'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.refreshRecipes(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	soup, _, soupID := recipe("/soup")
+	salad, _, _ := recipe("/salad")
+	photo := requestJSON(t, h, "GET", fmt.Sprintf("/api/households/%d/recipes/%s/image", muster, soupID), "", anna)
+	if len(asked) != 2 || soup[0] != "1 Kürbis" || len(salad) != 3 || len(fetched) != 0 ||
+		photo.Header.Get("Content-Type") != "image/jpeg" || photo.body != "\xff\xd8\xff\xe0 a photo" {
+		t.Errorf("after the refresh: %q, %q, asked %d times, fetched %q, photo %s %q", soup, salad, len(asked), fetched, photo.Status, photo.body)
+	}
+
+	// A member asks for the page's words again: the caption is read again, by the model where the parser finds nothing.
+	post("/soup", true, http.StatusCreated, `"id"`)
+	post("/salad", true, http.StatusCreated, `"id"`)
+	if soup, _, _ := recipe("/soup"); soup[0] != "2 Kürbisse" || len(asked) != 3 {
+		t.Errorf("after asking for the words again: %q, asked %d times", soup, len(asked))
 	}
 }

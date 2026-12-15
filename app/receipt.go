@@ -363,7 +363,8 @@ func words(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) })
 }
 
-// llm proposes products for receipt lines over an OpenAI-compatible API, such as LiteLLM's.
+// llm is a language model behind an OpenAI-compatible API, such as LiteLLM's. It proposes products for receipt lines,
+// and reads the recipe in a caption no parser reads.
 type llm struct {
 	url, key, model string
 }
@@ -388,55 +389,13 @@ func (m *llm) match(ctx context.Context, store string, lines []string, candidate
 		in.Lines = append(in.Lines, numbered{i + 1, l})
 	}
 	prompt, _ := json.Marshal(in)
-	body, _ := json.Marshal(map[string]any{
-		"model": m.model,
-		"messages": []map[string]string{
-			{"role": "system", "content": llmInstructions},
-			{"role": "user", "content": string(prompt)},
-		},
-	})
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(m.url, "/")+"/chat/completions", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if m.key != "" {
-		req.Header.Set("Authorization", "Bearer "+m.key)
-	}
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("LLM: %s", resp.Status)
-	}
-	var out struct {
-		Choices []struct {
-			Message struct{ Content string }
-		}
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return nil, err
-	}
-	if len(out.Choices) == 0 {
-		return nil, errors.New("LLM: no answer")
-	}
-	// The answer is JSON, maybe wrapped in prose or a code fence.
-	content := out.Choices[0].Message.Content
-	start, end := strings.Index(content, "{"), strings.LastIndex(content, "}")
-	if start < 0 || end < start {
-		return nil, errors.New("LLM: no JSON in the answer")
-	}
 	var answer struct {
 		Matches []struct {
 			Line    int  `json:"line"`
 			Product *int `json:"product"`
 		} `json:"matches"`
 	}
-	if err := json.Unmarshal([]byte(content[start:end+1]), &answer); err != nil {
+	if err := m.ask(ctx, llmInstructions, string(prompt), &answer); err != nil {
 		return nil, err
 	}
 	matches := map[int]string{}
@@ -446,6 +405,53 @@ func (m *llm) match(ctx context.Context, store string, lines []string, candidate
 		}
 	}
 	return matches, nil
+}
+
+// ask gives the model its instructions and a prompt, and reads the JSON of its answer into answer.
+func (m *llm) ask(ctx context.Context, instructions, prompt string, answer any) error {
+	body, _ := json.Marshal(map[string]any{
+		"model": m.model,
+		"messages": []map[string]string{
+			{"role": "system", "content": instructions},
+			{"role": "user", "content": prompt},
+		},
+	})
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(m.url, "/")+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if m.key != "" {
+		req.Header.Set("Authorization", "Bearer "+m.key)
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("LLM: %s", resp.Status)
+	}
+	var out struct {
+		Choices []struct {
+			Message struct{ Content string }
+		}
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return err
+	}
+	if len(out.Choices) == 0 {
+		return errors.New("LLM: no answer")
+	}
+	// The answer is JSON, maybe wrapped in prose or a code fence.
+	content := out.Choices[0].Message.Content
+	start, end := strings.Index(content, "{"), strings.LastIndex(content, "}")
+	if start < 0 || end < start {
+		return errors.New("LLM: no JSON in the answer")
+	}
+	return json.Unmarshal([]byte(content[start:end+1]), answer)
 }
 
 const llmInstructions = `You match the lines of a supermarket receipt to the products on a household's shopping list.
