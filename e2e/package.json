@@ -2,7 +2,7 @@
   "name": "zetteli-e2e",
   "type": "module",
   "devDependencies": {
-    "@playwright/test": "1.65.2"
+    "@playwright/test": "1.66.0"
   },
   "private": true
 }
