@@ -4,6 +4,13 @@
 export const packageUnits = ['g', 'kg', 'ml', 'l', 'pc'];
 export const units = ['', ...packageUnits, 'bunch'];
 
+// ownUnit is the household's own unit a word names, such as "Dose" or "6er", if it has one: by its name or the plural
+// of it, "Dosen". A word is never taken for the singular of a name: "6" is not a "6er".
+export function ownUnit(own, word) {
+  const w = normalize(word);
+  return units.includes(w) ? undefined : (own ?? []).find((u) => [w, ...singulars(w)].includes(normalize(u.name)));
+}
+
 // shows tells whether the view of store, or of none for "All", shows a product: one bought there or anywhere.
 export function shows(product, store) {
   return !store || product.store_ids.length === 0 || product.store_ids.includes(store.id);
@@ -115,10 +122,25 @@ const leading = new RegExp(String.raw`^${number}${unit}\s+(.+)$`, 'iu');
 const trailing = new RegExp(String.raw`^(.+?)\s+${number}${unit}$`, 'iu');
 const fractions = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 
+// An amount in one of the household's own units, before or after the text, and the unit alone, which is one of it:
+// the pattern, and its groups for the amount, the unit and the text.
+const ownForms = [
+  [new RegExp(String.raw`^${number}\s*(\S+)\s+(.+)$`, 'u'), 1, 2, 3],
+  [new RegExp(String.raw`^(.+?)\s+${number}\s*(\S+)$`, 'u'), 2, 3, 1],
+  [/^(\S+)\s+(.+)$/u, 0, 1, 2],
+  [/^(.+)\s+(\S+)$/u, 0, 2, 1],
+];
+
 // quantity reads an amount and a unit at the start or the end of what someone typed: "2 Zitronen", "500g Mehl",
-// "Milch 2 l". What is left is the text.
-export function quantity(input) {
+// "Milch 2 l". What is left is the text. One of the household's own units counts before the app's, in the plural too,
+// and without a number it is one: "2 Dosen Tomaten", "6er Bier".
+export function quantity(input, own = []) {
   const s = input.trim();
+  for (const [form, amount, unit, text] of own.length ? ownForms : []) {
+    const found = s.match(form);
+    const mine = found && ownUnit(own, found[unit]);
+    if (mine) return { amount: amount ? toNumber(found[amount]) : 1, unit: mine.name, text: found[text].trim() };
+  }
   let m = s.match(leading);
   if (m) return { ...millilitres(toNumber(m[1]), unitWords[m[2]?.toLowerCase()] ?? ''), text: m[3].trim() };
   m = s.match(trailing);
@@ -138,11 +160,11 @@ function millilitres(amount, unit) {
 
 // quickAdd reads what someone typed in the add screen: the amount, the product it names (also in the plural, and
 // followed by a note, as in "2 Gurken Nostrami"), and the note. Without a product, text is the new product's name.
-export function quickAdd(input, products) {
+export function quickAdd(input, products, own = []) {
   // A product named exactly what was typed is meant whole: "Pampers 4" and "7 Up" hold no amount.
   const whole = products.find((p) => normalize(p.name) === normalize(input));
   if (whole) return { amount: null, unit: '', text: input.trim(), product: whole, note: '' };
-  const q = quantity(input);
+  const q = quantity(input, own);
   const words = q.text.split(/\s+/);
   for (let n = words.length; n > 0; n--) {
     const product = named(products, words.slice(0, n).join(' '));
@@ -179,7 +201,8 @@ export const isChecked = (item) => item.checked_at != null;
 const defaults = {
   stores: { position: 0, category_order: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null, prices: true },
   categories: { position: 0, vat_rate: 'reduced', staple: false, store_id: null },
-  products: { store_ids: [], added: 0, package_amount: null, package_unit: '', vat_rate: null, staple: false },
+  products: { store_ids: [], added: 0, package_amount: null, package_unit: '', vat_rate: null, staple: false, loose: false },
+  units: { package_amount: null, package_unit: '' },
   items: { amount: null, unit: '', note: '', checked_at: null, checked_by: null, checked_store_id: null, plan: [] },
   prices: { created_by: null },
   trips: { by: null, items: [] },
@@ -309,7 +332,7 @@ export function addToList(data, product, { amount = null, unit = '', note = '' }
     Object.assign(fields, { amount, unit });
   } else if (amount != null && (item.unit || 'pc') === (unit || 'pc')) {
     fields.amount = item.amount + amount;
-  } else if (amount != null && unit && item.unit && base[unit][0] === base[item.unit][0]) {
+  } else if (amount != null && base[unit] && base[item.unit] && base[unit][0] === base[item.unit][0]) {
     fields.amount = item.amount + (amount * base[unit][1]) / base[item.unit][1];
   } else if (amount != null) {
     fields.note = [fields.note, `+ ${format(amount, unit)}`].filter(Boolean).join(' ');
@@ -368,13 +391,31 @@ export function prices(data, householdCurrency) {
     return best;
   };
 
+  // blind says whether a price is for a pack that does not say what it holds: a receipt counts one of a product
+  // without a usual package as one piece, be it a single bottle or six. Only where the product's usual package is one
+  // piece is a price for one piece that of a single one.
+  const blind = (row, product) => row.package_unit === 'pc' && row.package_amount === 1
+    && !(product?.package_unit === 'pc' && product.package_amount === 1);
+
+  // counted is an item's amount as a price counts it: one of the household's own units by what it holds, a "6er" six
+  // pieces, where the price's package measures the same and says what it holds; else in packages, as a bare number.
+  const counted = ({ amount, unit }, row, product) => {
+    if (!unit || base[unit]) return { amount, unit };
+    const own = ownUnit(data.units, unit);
+    const holds = own?.package_amount > 0 && base[own.package_unit][0] === base[row.package_unit][0] && !blind(row, product);
+    return holds ? { amount: amount * own.package_amount, unit: own.package_unit } : { amount, unit: '' };
+  };
+
   // packages is how many packages an item asks for: its amount in the package's unit, rounded up, or its amount when
-  // it has no unit or counts bunches, or one.
-  const packages = (item, row) => {
+  // it has no unit or counts bunches, or one. What is sold loose is weighed out and not rounded: 50 g are a twentieth
+  // of a kilogram.
+  const packages = (item, row, product) => {
     if (item.amount == null) return 1;
-    if (!item.unit || item.unit === 'bunch') return Math.max(1, Math.ceil(item.amount));
-    if (base[item.unit][0] !== base[row.package_unit][0]) return 1;
-    return Math.max(1, Math.ceil((item.amount * base[item.unit][1]) / (row.package_amount * base[row.package_unit][1]) - 1e-9));
+    const { amount, unit } = counted(item, row, product);
+    if (!unit || unit === 'bunch') return Math.max(1, Math.ceil(amount));
+    if (base[unit][0] !== base[row.package_unit][0]) return 1;
+    const n = (amount * base[unit][1]) / (row.package_amount * base[row.package_unit][1]);
+    return product?.loose && base[unit][0] !== 'pc' ? n : Math.max(1, Math.ceil(n - 1e-9));
   };
 
   return {
@@ -395,9 +436,9 @@ export function prices(data, householdCurrency) {
       if (here) {
         const best = cheapest(product, here);
         const hereUnit = comparable(here, product);
-        const n = packages(item, here);
+        const n = packages(item, here, product);
         const there = best && best.store.id !== store.id && hereUnit != null && best.unit < hereUnit - 1e-9
-          ? convert(net(best.row, product), currencyOf(best.store), currency) * packages(item, best.row)
+          ? convert(net(best.row, product), currencyOf(best.store), currency) * packages(item, best.row, product)
           : null;
         const hint = there != null && there < net(here, product) * n - 1e-9 ? { store: best.store, cost: there } : null;
         return { price: here.price, cost: here.price * n, currency, row: here, unit: perUnit(here.price, here), per: base[here.package_unit][0], from: null, hint, packages: n };
@@ -406,7 +447,7 @@ export function prices(data, householdCurrency) {
       if (!best) return null;
       const price = convert(best.row.price, currencyOf(best.store), currency);
       if (price == null) return null;
-      const n = packages(item, best.row);
+      const n = packages(item, best.row, product);
       return { price, cost: price * n, currency, row: best.row, unit: perUnit(price, best.row), per: base[best.row.package_unit][0], from: best.store, hint: null, packages: n };
     },
 
@@ -427,14 +468,21 @@ export function prices(data, householdCurrency) {
   };
 }
 
+// packagedBy says whether a product's usual package measures what unit does: a weight for kilograms.
+export const packagedBy = (product, unit) => product.package_amount > 0 && base[product.package_unit]?.[0] === base[unit][0];
+
 // receiptPrice is the price a receipt's line records for its product: a counted line's price for one, for the
 // product's package; a weighed line's price for the product's package where that is a weight too, else for a kilogram,
-// since what is weighed has no package of its own; any other line's total, for the quantity a member gave it.
-export function receiptPrice({ total, quantity, weighed }, unit, product) {
+// since what is weighed has no package of its own; any other line's total, for the quantity a member gave it. A line a
+// member counted in one of the household's own units is a price for what that holds, one "6er" for six pieces, or,
+// when the unit says nothing, a counted line.
+export function receiptPrice({ total, quantity, weighed }, unit, product, own = []) {
   const cents = (v) => Math.round(v * 100) / 100;
-  if (unit === 'pc') return { price: cents(total / quantity), package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
+  const mine = ownUnit(own, unit);
+  if (mine?.package_amount > 0) return { price: cents(total / quantity), package_amount: mine.package_amount, package_unit: mine.package_unit };
+  if (unit === 'pc' || !base[unit]) return { price: cents(total / quantity), package_amount: product.package_amount ?? 1, package_unit: product.package_unit || 'pc' };
   if (!weighed) return { price: total, package_amount: quantity, package_unit: unit };
-  const usual = product.package_amount > 0 && base[product.package_unit]?.[0] === base[unit][0];
+  const usual = packagedBy(product, unit);
   const [amount, of] = usual ? [product.package_amount, product.package_unit] : [1, base[unit][0]];
   return { price: cents((total / (quantity * base[unit][1])) * amount * base[of][1]), package_amount: amount, package_unit: of };
 }
@@ -458,7 +506,7 @@ export function doneShopping(data, store, householdCurrency, at = new Date().toI
         fields: { product_id: product.id, store_id: where.id, price: row.price, package_amount: row.package_amount, package_unit: row.package_unit, source: 'trip', at } });
     }
     return { product_id: product.id, amount: item.amount, unit: item.unit, price: row?.price ?? null,
-      cost: row ? Math.round(row.price * p.packages(item, row) * 100) / 100 : null, currency: p.currencyOf(where) };
+      cost: row ? Math.round(row.price * p.packages(item, row, product) * 100) / 100 : null, currency: p.currencyOf(where) };
   });
   changes.push({ entity: 'trips', entity_id: crypto.randomUUID(), fields: { store_id: where?.id ?? null, at, items } });
   for (const { item } of taken) changes.push({ entity: 'items', entity_id: item.id, delete: true });

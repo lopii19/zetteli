@@ -2,7 +2,7 @@
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
 import { dropChanges, normalize, packageUnits, prices, units } from './model.js';
-import { formatAmount, h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast } from './ui.js';
+import { formatAmount, h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast, unitName } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
 const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
@@ -10,8 +10,11 @@ const per = { g: 'kg', kg: 'kg', ml: 'l', l: 'l', pc: 'pc' };
 const steps = { g: 100, ml: 100, kg: 0.5, l: 0.5 };
 
 const date = (iso) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-export const unitSelect = (attrs, value, all = units) => h('select', attrs,
-  all.map((u) => h('option', { value: u, selected: u === value }, u ? t(`unit.${u}`) : '–')));
+// The units an amount on the list can have: the app's, the household's own, and the one it has, which the household
+// may have renamed or deleted since.
+const itemUnits = (current) => [...new Set([...units, ...state.data.units.map((u) => u.name).sort((a, b) => a.localeCompare(b)), current])];
+export const unitSelect = (attrs, value, all = itemUnits(value)) => h('select', attrs,
+  all.map((u) => h('option', { value: u, selected: u === value }, u ? unitName(u) : '–')));
 
 // itemSheet rises over the list for the item tapped. The list keeps which item it is, and the store a price is
 // entered for: the store of the list's view at first, else the one with the product's latest price.
@@ -33,7 +36,8 @@ export function itemSheet(item, product, kept) {
   const last = at && p.at(product, at);
   const sold = stores.filter((s) => product.store_ids.includes(s.id)).map((s) => s.name);
   // record keeps what the product costs today at the store, to the cent. Without a price typed it is the last one, for
-  // the package as it stands now: so a package entered wrong is set right. The first price sets the product's usual package.
+  // the package as it stands now: so a package entered wrong is set right. The first price sets the product's usual
+  // package, unless it is sold loose and has none.
   const record = (e) => {
     e.preventDefault();
     const f = e.target.elements;
@@ -41,7 +45,7 @@ export function itemSheet(item, product, kept) {
     if (!(value > 0) || !(size > 0)) return toast(t('error.invalid'), 'error');
     const changes = [{ entity: 'prices', entity_id: crypto.randomUUID(),
       fields: { product_id: product.id, store_id: at.id, price: Math.round(value * 100) / 100, package_amount: size, package_unit: f.unit.value, source: 'entered', at: new Date().toISOString() } }];
-    if (product.package_amount == null) changes.push({ entity: 'products', entity_id: product.id, fields: { package_amount: size, package_unit: f.unit.value } });
+    if (product.package_amount == null && !product.loose) changes.push({ entity: 'products', entity_id: product.id, fields: { package_amount: size, package_unit: f.unit.value } });
     f.price.value = '';
     change(...changes);
   };
@@ -104,7 +108,7 @@ export function itemSheet(item, product, kept) {
 export function productSheet(id, name = '') {
   const fresh = !id;
   const product = fresh
-    ? { id: crypto.randomUUID(), name, category_id: '', package_amount: null, package_unit: '', piece_grams: null, staple: false, store_ids: [] }
+    ? { id: crypto.randomUUID(), name, category_id: '', package_amount: null, package_unit: '', piece_grams: null, loose: false, staple: false, store_ids: [] }
     : state.data.products.find((x) => x.id === id);
   if (!product) return;
   const category = state.data.categories.find((c) => c.id === product.category_id);
@@ -142,6 +146,7 @@ export function productSheet(id, name = '') {
         package_amount: parseNumber(f.package.value) > 0 ? parseNumber(f.package.value) : null,
         package_unit: f.unit.value,
         piece_grams: parseNumber(f.piece.value) > 0 ? parseNumber(f.piece.value) : null,
+        loose: f.loose.checked,
         staple: f.staple.checked,
         store_ids: state.data.stores.filter((s) => chosen.has(s.id)).map((s) => s.id),
         ...(refund && { vat_rate: f.vat.value || null }),
@@ -177,6 +182,7 @@ export function productSheet(id, name = '') {
         unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, product.package_unit, ['', ...packageUnits]))),
     h('label', { class: 'field' }, t('item.piece_grams'),
       h('input', { name: 'piece', type: 'text', inputmode: 'decimal', value: plain(product.piece_grams), placeholder: '–' }))),
+  h('label', { class: 'switch-row' }, t('item.loose'), h('input', { name: 'loose', type: 'checkbox', role: 'switch', checked: !!product.loose })),
   state.data.stores.length > 0 && stores,
   h('label', { class: 'switch-row' }, t('item.staple'), h('input', { name: 'staple', type: 'checkbox', role: 'switch', checked: product.staple })),
   refund && h('label', { class: 'field' }, t('item.vat'),

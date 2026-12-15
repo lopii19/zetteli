@@ -67,6 +67,10 @@ Each item shows:
 
 The line below the title shows how many items are left to buy, how many of them have no price, and an estimated total of the rest, where it is seen without scrolling.
 
+What an item costs is the price of the whole packages its amount needs: 300 g of flour cost a 1 kg bag. A product marked as sold loose costs its share of the price per kilogram or litre. A receipt that weighs a product marks it, and the product's sheet has the switch.
+
+A household adds units of its own to grams, litres, pieces and bunches, such as "Dose" or "6er". What a can holds differs from product to product, so such a unit counts packages and the product's usual package says what is in one. A unit that holds the same for every product, such as six pieces in a "6er", can say so, and the list reckons with it. An item stores its unit's name and no reference to it, so a trip in the history reads the same after the unit is renamed or deleted.
+
 A price is entered by tapping it while shopping, or comes from a receipt later. Money is stored as Postgres `numeric`. Unit prices, the hint and the total are reckoned on the phone, because the list has to show them offline: they are estimates for display, rounded to the cent, and nothing reckoned there is stored.
 
 ## Stores abroad: currency and VAT refund

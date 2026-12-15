@@ -182,8 +182,12 @@ export function icon(name, size = 24) {
 export function formatAmount(amount, unit) {
   if (amount == null) return '';
   const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(amount);
-  return unit ? `${n} ${t(`unit.${unit}`)}` : n;
+  return unit ? `${n} ${unitName(unit)}` : n;
 }
+
+// unitName is a unit as the screens write it: one of the app's in the user's language, one of the household's own by
+// its name.
+export const unitName = (unit) => strings[`unit.${unit}`] ?? unit;
 
 export function money(amount, currency) {
   return new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).format(amount);

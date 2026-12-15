@@ -27,7 +27,7 @@ export function composer(kept) {
   // The items added while the sheet is open: they glow once it closes, to show where they went.
   kept.rows ??= new Set();
   const q = kept.q.trim();
-  const parsed = quickAdd(q, state.data.products);
+  const parsed = quickAdd(q, state.data.products, state.data.units);
   const text = parsed.text;
   // Whatever is not a product's very name may also be a new product: "Garlic bread" beside "Garlic" with a note.
   const fresh = q && normalize(parsed.product?.name ?? '') !== normalize(text);
@@ -116,13 +116,13 @@ export function composer(kept) {
     // After an amount an iPhone does not begin the name with a capital, as it does when the name comes first.
     const name = q.startsWith(text) ? text : text[0].toUpperCase() + text.slice(1);
     change({ entity: 'products', entity_id: id, fields: { name, category_id: category.id, store_ids: [] } });
-    add(state.data.products.find((p) => p.id === id), { ...quantity(q), note: '' });
+    add(state.data.products.find((p) => p.id === id), { ...quantity(q, state.data.units), note: '' });
     document.getElementById('query').focus();
   }
 
   // take puts a product into the field, to give it an amount or a note; an amount typed before it moves to its field.
   function take(product) {
-    const typed = quantity(q);
+    const typed = quantity(q, state.data.units);
     if (typed.amount != null && !kept.amount) {
       set('add-amount', 'amount', String(typed.amount));
       set('add-unit', 'unit', typed.unit);
@@ -148,7 +148,7 @@ export function composer(kept) {
           h('button', {
             class: added ? 'added' : '',
             'aria-label': t(added ? 'add.added' : 'add.add', { name: p.name }),
-            onclick: () => add(p, parsed.product === p ? parsed : { ...quantity(q), note: '' }),
+            onclick: () => add(p, parsed.product === p ? parsed : { ...quantity(q, state.data.units), note: '' }),
           }, icon(added ? 'check' : 'plus', 18)));
       })),
       // A product the household does not have yet is made by choosing its category.

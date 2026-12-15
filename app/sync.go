@@ -74,8 +74,12 @@ var entities = map[string]entity{
 	"products": {
 		table: "products", key: "name",
 		fields: map[string]string{"name": "text", "category_id": "uuid", "store_ids": "uuid[]", "package_amount": "numeric", "package_unit": "text",
-			"vat_rate": "text", "staple": "boolean", "piece_grams": "numeric"},
+			"vat_rate": "text", "staple": "boolean", "piece_grams": "numeric", "loose": "boolean"},
 		refs: map[string]string{"category_id": "categories", "store_ids": "stores"},
+	},
+	"units": {
+		table: "units", key: "name",
+		fields: map[string]string{"name": "text", "package_amount": "numeric", "package_unit": "text"},
 	},
 	"items": {
 		table: "list_items", key: "product_id",

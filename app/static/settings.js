@@ -1,9 +1,9 @@
 // The settings: an overview, and a page for each part of the household and for the user's account.
 
-import { aisles, categoryName, categoryOrder, colourName, normalize } from './model.js';
-import { productSheet } from './item.js';
+import { aisles, categoryName, categoryOrder, colourName, normalize, packageUnits, units } from './model.js';
+import { productSheet, unitSelect } from './item.js';
 import * as db from './db.js';
-import { accents, api, APIError, ask, day, fail, h, icon, lang, languages, locale, money, nav, openSheet, parseNumber, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
+import { accents, api, APIError, ask, day, fail, formatAmount, h, icon, lang, languages, locale, money, nav, openSheet, parseNumber, plain, reason, sortable, sure, swatchOf, t, tn, toast, today } from './ui.js';
 import { applyLook, change, chooseHousehold, colourOf, listed, path, refreshMe, render, setView, state, sync, undoable } from './state.js';
 import { status } from './list.js';
 import { askFolder, folderTaken } from './recipes.js';
@@ -38,6 +38,7 @@ export function settingsScreen(arg, kept) {
     stores: () => (store ? [store.name, storePage(store, admin)] : [t('settings.stores_aisles'), storeList(admin)]),
     categories: () => [t('settings.categories'), categories(admin)],
     products: () => [t('products.title'), products(kept)],
+    units: () => [t('units.title'), ownUnits()],
     recipes: () => [t('recipes.title'), recipeFolders(), admin && sourcesSection()],
     members: () => [t('members.title'), membersSection(admin)],
     account: () => [state.me.name, account()],
@@ -96,6 +97,7 @@ function overview() {
         row('#/settings/categories', 'grid', t('settings.categories'),
           [tn('settings.category_count', state.data.categories.length), staples.length > 0 && t('settings.staples_named', { names: staples.join(', ') })].filter(Boolean).join(' · ')),
         row('#/settings/products', 'list', t('products.title'), tn('products.count', state.data.products.length)),
+        row('#/settings/units', 'pencil', t('units.title'), state.data.units.map((u) => u.name).sort((a, b) => a.localeCompare(b)).join(', ') || t('units.sub')),
         row('#/settings/recipes', 'book', t('recipes.title'),
           // The recipe sites are on the page for its admins only.
           [tn('settings.folder_count', state.data.folders.length), state.household.role === 'admin' && state.data.sources.length > 0 && tn('settings.source_count', state.data.sources.length)].filter(Boolean).join(' · ')),
@@ -232,6 +234,61 @@ function products(kept) {
       icon('chevron', 16))))),
     shown.length === 0 && h('p', { class: 'hint' }, t(state.data.products.length ? 'products.none_found' : 'products.empty')),
   ];
+}
+
+// ownUnits are the units the household counts by beside the app's own, such as "Dose" or "6er": any member adds,
+// changes and deletes them.
+function ownUnits() {
+  const list = [...state.data.units].sort((a, b) => a.name.localeCompare(b.name));
+  return h('section', {},
+    list.length > 0 && h('ul', { class: 'card rows' }, list.map((u) => h('li', {}, h('button', { class: 'row', onclick: () => unitSheet(u) },
+      h('span', { class: 'lines' }, h('span', { class: 'name' }, u.name),
+        h('span', { class: 'sub' }, u.package_amount ? formatAmount(u.package_amount, u.package_unit) : t('units.packages'))),
+      icon('chevron', 16))))),
+    h('button', { class: 'row dashed', onclick: () => unitSheet() }, icon('plus', 20), h('span', { class: 'name' }, t('units.new'))),
+    h('p', { class: 'hint' }, t('units.hint')));
+}
+
+// unitRefused says why a unit cannot have a name, if it cannot: quick add reads a unit as one word, a number is an
+// amount, and the app's units and the household's other ones keep their names.
+function unitRefused(value, except) {
+  const name = normalize(value);
+  if (/\s/.test(name) || units.includes(name) || /^[\d.,/]+$/.test(name)) return t('units.name_invalid');
+  return state.data.units.some((u) => u.id !== except?.id && normalize(u.name) === name) ? t('error.duplicate') : '';
+}
+
+// unitSheet makes a unit or changes one: its name and, where it is the same for every product, what one holds.
+function unitSheet(unit = null) {
+  const name = h('input', { name: 'name', value: unit?.name ?? '', required: true, maxlength: 20, autocomplete: 'off', oninput: () => name.setCustomValidity(unitRefused(name.value, unit)) });
+  const form = h('form', {
+    onsubmit: (e) => {
+      e.preventDefault();
+      const f = form.elements;
+      // What is no number is said, not taken for none: only nothing or 0 clears what the unit holds.
+      if (f.holds.value.trim() && (parseNumber(f.holds.value) ?? -1) < 0) return toast(t('error.invalid'), 'error');
+      const amount = parseNumber(f.holds.value) > 0 ? parseNumber(f.holds.value) : null;
+      change({ entity: 'units', entity_id: unit?.id ?? crypto.randomUUID(), fields: { name: f.name.value.trim(), package_amount: amount, package_unit: amount ? f.unit.value : '' } });
+      dialog.close();
+    },
+  },
+  h('div', { class: 'sheet-head' },
+    h('h2', {}, unit?.name ?? t('units.new')),
+    unit && h('button', {
+      type: 'button', class: 'round small danger', 'aria-label': t('settings.delete', { name: unit.name }),
+      onclick: () => { dialog.close(); undoable(t('undo.deleted', { name: unit.name }), { entity: 'units', entity_id: unit.id, delete: true }); },
+    }, icon('trash', 20))),
+  h('label', { class: 'field' }, t('field.name'), name),
+  h('div', { class: 'field' }, h('label', { for: 'holds' }, t('units.holds')),
+    h('span', { class: 'inputs' },
+      h('input', { id: 'holds', name: 'holds', class: 'amount', type: 'text', inputmode: 'decimal', value: plain(unit?.package_amount), placeholder: '–' }),
+      unitSelect({ name: 'unit', 'aria-label': t('item.package_unit') }, unit?.package_unit || 'pc', packageUnits))),
+  h('p', { class: 'hint' }, t('units.holds_hint')),
+  h('div', { class: 'buttons' },
+    h('button', { type: 'button', onclick: () => dialog.close() }, t('action.cancel')),
+    h('button', { class: 'primary' }, t('action.save'))));
+  const dialog = h('dialog', { class: 'sheet bottom' }, form);
+  dialog.addEventListener('close', () => dialog.remove());
+  openSheet(dialog);
 }
 
 // storeList leads to each store's page, with whether it has aisles of its own and, where the household follows prices,

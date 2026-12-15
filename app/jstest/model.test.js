@@ -600,3 +600,71 @@ test('colourName', async () => {
     for (const key of keys) assert.ok(strings[`colour.${key}`], `${lang}: colour.${key}`);
   }
 });
+
+test('what is sold loose costs its share of the kilogram; a package is bought whole', () => {
+  const d = shop();
+  const coopStore = d.stores.find((s) => s.id === 'coop');
+  // Apples cost 0.90 a kilogram at Coop.
+  const apple = d.products.find((x) => x.id === 'p5');
+  const item = { id: 'i9', product_id: 'p5', amount: 50, unit: 'g', note: '', checked_at: '2026-12-01T10:00:00Z', checked_store_id: 'coop' };
+  assert.equal(prices(d, 'CHF').shown(item, apple, coopStore).cost, 0.9);
+  const loose = prices(d, 'CHF').shown(item, { ...apple, loose: true }, coopStore);
+  assert.equal(loose.cost.toFixed(3), '0.045');
+  assert.equal(loose.unit, 0.9);
+  // The trip records what the 50 g cost, and the price a kilogram.
+  const sold = { ...d, products: d.products.map((x) => (x.id === 'p5' ? { ...x, loose: true } : x)), items: [item], plan_entries: [] };
+  const trip = doneShopping(sold, coopStore, 'CHF').find((c) => c.entity === 'trips').fields.items[0];
+  assert.deepEqual([trip.price, trip.cost], [0.9, 0.05]);
+  // Pieces stay whole, and so does a bare number.
+  const p = prices(d, 'CHF');
+  const each = p.at(apple, d.stores.find((s) => s.id === 'migros'));
+  assert.equal(p.packages({ amount: 0.5, unit: 'pc' }, each, { ...apple, loose: true }), 1);
+  assert.equal(p.packages({ amount: 2, unit: '' }, p.at(apple, coopStore), { ...apple, loose: true }), 2);
+});
+
+test("a household's own units count packages, or what they hold", () => {
+  const own = [{ id: 'u1', name: 'Dose', package_amount: null, package_unit: '' }, { id: 'u2', name: '6er', package_amount: 6, package_unit: 'pc' }];
+  assert.deepEqual(quantity('2 Dosen Tomaten', own), { amount: 2, unit: 'Dose', text: 'Tomaten' });
+  assert.deepEqual(quantity('Tomaten 2 Dosen', own), { amount: 2, unit: 'Dose', text: 'Tomaten' });
+  assert.deepEqual(quantity('6er Bier', own), { amount: 1, unit: '6er', text: 'Bier' });
+  assert.deepEqual(quantity('Bier 6er', own), { amount: 1, unit: '6er', text: 'Bier' });
+  assert.deepEqual(quantity('2 6er Bier', own), { amount: 2, unit: '6er', text: 'Bier' });
+  // The app's units and a bare number read as before.
+  assert.deepEqual(quantity('500g Mehl', own), { amount: 500, unit: 'g', text: 'Mehl' });
+  assert.deepEqual(quantity('6 Lauch', own), { amount: 6, unit: '', text: 'Lauch' });
+  assert.deepEqual(quantity('Gurke', own), { amount: null, unit: '', text: 'Gurke' });
+  assert.deepEqual(quickAdd('2 Dosen Gurken Nostrami', products, own), { amount: 2, unit: 'Dose', text: 'Gurken Nostrami', product: products[0], note: 'Nostrami' });
+
+  const d = { ...shop(), units: own };
+  const p = prices(d, 'CHF');
+  const migrosStore = d.stores.find((s) => s.id === 'migros');
+  // Crème fraîche comes in packages of 200 g: two "Dosen" are two of them, as two of a unit the household no longer has.
+  const creme = d.products.find((x) => x.id === 'p3');
+  assert.equal(p.packages({ amount: 2, unit: 'Dose' }, p.at(creme, migrosStore), creme), 2);
+  assert.equal(p.packages({ amount: 2, unit: 'Glas' }, p.at(creme, migrosStore), creme), 2);
+  // Cucumbers cost 1.10 for one, as a receipt counts a pack of a product without a usual package: a "6er" is one
+  // such pack. Where the product says its package is one piece, or the price says what its pack holds, it is six pieces.
+  const gurke = d.products.find((x) => x.id === 'p1');
+  const sixer = { amount: 1, unit: '6er' };
+  assert.equal(p.shown(sixer, gurke, migrosStore).cost.toFixed(2), '1.10');
+  assert.equal(p.shown(sixer, { ...gurke, package_amount: 1, package_unit: 'pc' }, migrosStore).cost.toFixed(2), '6.60');
+  assert.equal(p.shown(sixer, { ...gurke, package_amount: 6, package_unit: 'pc' }, migrosStore).cost.toFixed(2), '1.10');
+  const each = p.at(gurke, migrosStore);
+  assert.equal(p.packages({ amount: 2, unit: '6er' }, { ...each, package_amount: 6 }, gurke), 2);
+  assert.equal(p.packages({ amount: 1, unit: '6er' }, { ...each, package_amount: 12 }, gurke), 1);
+  // A receipt's line counted in a "6er" records the price of six pieces, which a "12er" is two packs of; in a unit
+  // that says nothing, the price for one.
+  const pack = receiptPrice({ total: 19.8, quantity: 2 }, '6er', {}, own);
+  assert.deepEqual(pack, { price: 9.9, package_amount: 6, package_unit: 'pc' });
+  const dozen = [...own, { id: 'u3', name: '12er', package_amount: 12, package_unit: 'pc' }];
+  assert.equal(prices({ ...d, units: dozen }, 'CHF').packages({ amount: 1, unit: '12er' }, { ...each, ...pack }, gurke), 2);
+  assert.deepEqual(receiptPrice({ total: 3, quantity: 2 }, 'Dose', { package_amount: 400, package_unit: 'g' }, own), { price: 1.5, package_amount: 400, package_unit: 'g' });
+  // What a unit holds in pieces says nothing about a package by weight: it counts packages there.
+  assert.equal(p.packages({ amount: 2, unit: '6er' }, p.at(creme, migrosStore), creme), 2);
+
+  // Amounts in one unit add up; another unit is kept beside.
+  const listed = { ...d, items: [{ id: 'i1', product_id: 'p1', amount: 1, unit: 'Dose', note: '', checked_at: null }] };
+  assert.equal(addToList(listed, products[0], { amount: 2, unit: 'Dose' }).fields.amount, 3);
+  assert.equal(addToList(listed, products[0], { amount: 1, unit: '6er' }).fields.note, '+ 1 6er');
+  assert.equal(addToList(listed, products[0], { amount: 500, unit: 'g' }).fields.note, '+ 500 g');
+});

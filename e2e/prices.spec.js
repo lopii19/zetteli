@@ -89,3 +89,47 @@ test('a store without prices shows none in its view, and a household without pri
   await householdPrices(true);
   await expect(item(page, 'Flour').locator('.price .amount')).toBeVisible();
 });
+
+test("a household's own unit counts packages, and what is sold loose costs its share of the kilogram", async ({ page }) => {
+  await page.getByRole('link', { name: 'Einstellungen' }).click();
+  await page.getByRole('link', { name: /^Einheiten/ }).click();
+  await page.getByRole('button', { name: 'Neue Einheit' }).click();
+  const unit = page.locator('dialog.sheet');
+  // A unit is one word that is no unit of the app's.
+  await unit.getByLabel('Name').fill('kg');
+  await expect(unit.getByLabel('Name')).toHaveJSProperty('validationMessage', 'Ein Wort, das keine Zahl und keine vorhandene Einheit ist.');
+  await unit.getByLabel('Name').fill('Sack');
+  await unit.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.locator('.rows')).toContainText('Sack');
+  await expect(page.locator('.rows')).toContainText('zählt Packungen');
+
+  await page.goto('/#/');
+  await page.getByRole('button', { name: 'Migros', exact: true }).click();
+  await item(page, 'Flour').locator('.label').click();
+  const sheet = page.getByRole('dialog', { name: 'Flour' });
+  await sheet.getByLabel('Preis', { exact: true }).fill('2');
+  await sheet.getByLabel('Preis', { exact: true }).press('Enter');
+  // Three sacks are three packages of a kilogram.
+  await sheet.getByLabel('Menge').fill('3');
+  await sheet.getByLabel('Menge').press('Tab');
+  await sheet.getByLabel('Einheit', { exact: true }).selectOption('Sack');
+  await expect(item(page, 'Flour')).toContainText('3 Sack');
+  await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/6[.,]00/);
+  // Half a kilogram needs a whole package, until the flour is sold loose.
+  await sheet.getByLabel('Menge').fill('500');
+  await sheet.getByLabel('Menge').press('Tab');
+  await sheet.getByLabel('Einheit', { exact: true }).selectOption('g');
+  await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/2[.,]00/);
+  await sheet.getByRole('button', { name: 'Produkt bearbeiten' }).click();
+  await page.locator('.product-sheet').getByRole('switch', { name: 'Offen verkauft, nach Gewicht' }).check();
+  await page.locator('.product-sheet').getByRole('button', { name: 'Speichern' }).click();
+  await expect(item(page, 'Flour').locator('.price .amount')).toHaveText(/1[.,]00/);
+  await sheet.getByRole('button', { name: 'Fertig' }).click();
+
+  // Quick add reads the unit, in the plural too.
+  await page.getByRole('button', { name: 'Hinzufügen', exact: true }).click();
+  await page.getByRole('searchbox').fill('2 Säcke Flour');
+  await page.getByRole('searchbox').press('Enter');
+  await page.getByRole('button', { name: 'Fertig' }).click();
+  await expect(item(page, 'Flour')).toContainText('+ 2 Sack');
+});
