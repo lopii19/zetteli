@@ -117,13 +117,15 @@ export function status(quiet = false) {
 function row({ item, product }, pricing, view, kept) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
-  // The recipes the item is for: two by name, more as the first and how many others.
+  // The recipes the item is for: a badge beside its name, with how many when more than one; their names are in its
+  // sheet, and read out with the row.
   const names = planFor(state.data, item).map(({ entry, recipe }) => entryName(entry, recipe));
-  const fors = names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', ');
   const li = h('li', { class: [checked && 'checked', isOut(item.id) && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
-    h('button', { class: 'label', 'aria-label': [product.name, sub, fors && t('list.for_names', { names: names.join(', ') })].filter(Boolean).join(', '), onclick: () => { kept.item = item.id; render(); } },
-      h('span', { class: 'text' }, h('span', { class: 'name' }, product.name),
-        (sub || fors) && h('span', { class: 'sub' }, sub, sub && fors && ' · ', fors && h('span', { class: 'for' }, icon('book', 13), fors))),
+    h('button', { class: 'label', 'aria-label': [product.name, sub, names.length > 0 && t('list.for_names', { names: names.join(', ') })].filter(Boolean).join(', '), onclick: () => { kept.item = item.id; render(); } },
+      h('span', { class: 'text' },
+        h('span', { class: 'name-line' }, h('span', { class: 'name' }, product.name),
+          names.length > 0 && h('span', { class: 'for' }, icon('book', 13), names.length > 1 && names.length)),
+        sub && h('span', { class: 'sub' }, sub)),
       price(pricing.shown(item, product, view))),
     h('button', {
       class: 'check',

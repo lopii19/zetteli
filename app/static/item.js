@@ -111,15 +111,13 @@ function forPlan(item) {
   if (fors.length === 0) return null;
   const same = fors.every((f) => f.unit === item.unit);
   const extra = same && item.amount != null ? item.amount - fors.reduce((sum, f) => sum + (f.amount ?? 0), 0) : 0;
+  const share = (name, amount) => [name, amount && h('span', { class: 'meta' }, ` · ${amount}`)];
   return h('div', { class: 'item-for' },
     h('span', { class: 'label' }, t('item.for_plan')),
-    h('ul', { class: 'card rows' },
-      fors.map(({ entry, recipe, amount, unit }) => h('li', {},
-        h('a', { class: 'row', href: `#/entry/${entry.id}` },
-          icon('book', 18), h('span', { class: 'grow' }, entryName(entry, recipe)),
-          h('span', { class: 'meta' }, formatAmount(amount, unit)), icon('chevron', 16)))),
-      extra > 0 && h('li', {}, h('span', { class: 'row' },
-        icon('plus', 18), h('span', { class: 'grow' }, t('item.by_hand')), h('span', { class: 'meta' }, `+${formatAmount(extra, item.unit)}`)))));
+    h('div', { class: 'chips wrap' },
+      fors.map(({ entry, recipe, amount, unit }) => h('a', { class: 'chip', href: `#/entry/${entry.id}` },
+        icon('book', 16), share(entryName(entry, recipe), formatAmount(amount, unit)))),
+      extra > 0 && h('span', { class: 'chip' }, share(t('item.by_hand'), `+${formatAmount(extra, item.unit)}`))));
 }
 
 // productSheet changes a product in a sheet over the screen it is opened from. Nothing is kept until Save, a price
