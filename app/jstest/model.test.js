@@ -668,3 +668,15 @@ test("a household's own units count packages, or what they hold", () => {
   assert.equal(addToList(listed, products[0], { amount: 1, unit: '6er' }).fields.note, '+ 1 6er');
   assert.equal(addToList(listed, products[0], { amount: 500, unit: 'g' }).fields.note, '+ 500 g');
 });
+
+test('planFor', async () => {
+  const { planFor } = await import('../static/model.js');
+  const data = {
+    recipes: [{ id: 'r1', name: 'Tarte flambée' }],
+    plan_entries: [{ id: 'e1', recipe_id: 'r1' }, { id: 'e2', recipe_id: null, text: 'Grill bei Oma' }],
+  };
+  const item = { amount: 4, unit: 'pc', plan: [{ entry_id: 'e1', amount: 2, unit: 'pc' }, { entry_id: 'gone', amount: 1, unit: 'pc' }, { entry_id: 'e2', amount: 1 }] };
+  // In the order asked, an entry that is gone left out, a link without a unit in none.
+  assert.deepEqual(planFor(data, item).map((f) => [f.entry.id, f.recipe?.name, f.amount, f.unit]), [['e1', 'Tarte flambée', 2, 'pc'], ['e2', undefined, 1, '']]);
+  assert.deepEqual(planFor(data, { amount: 1, unit: '' }), []);
+});

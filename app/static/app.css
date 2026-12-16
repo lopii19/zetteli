@@ -1225,3 +1225,11 @@ button.row { cursor: pointer; font: inherit; }
 .row-field.fixed .meta { display: inline-flex; align-items: center; gap: 6px; font-size: calc(16 * var(--u)); color: var(--soft); }
 .row-field form { display: flex; margin: 0; }
 .row-field .lines { flex: 1; }
+
+/* What an item is on the list for: the recipes after its amount, and in its sheet each with its share. */
+.sub .for { display: inline-flex; align-items: center; gap: 3px; }
+.sub .for svg { flex: none; }
+.item-for { display: flex; flex-direction: column; gap: 6px; }
+.item-for .label { font-size: calc(13 * var(--u)); color: var(--muted); }
+.item-for .row { min-height: 48px; }
+.item-for .meta { font-variant-numeric: tabular-nums; }

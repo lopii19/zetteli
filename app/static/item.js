@@ -1,7 +1,8 @@
 // An item of the list, in a sheet over it: its amount, its note and what it costs today, which save at once. And a
 // product's own sheet: its name, category, package, stores, staple, VAT and prices, which Save keeps.
 
-import { dropChanges, normalize, packageUnits, prices, units } from './model.js';
+import { dropChanges, normalize, packageUnits, planFor, prices, units } from './model.js';
+import { entryName } from './plan.js';
 import { formatAmount, h, icon, locale, money, openSheet, parseNumber, perUnit, plain, t, toast, unitName } from './ui.js';
 import { change, render, state, store, undoable } from './state.js';
 
@@ -81,6 +82,7 @@ export function itemSheet(item, product, kept) {
         id: 'note', class: 'note-field', autocomplete: 'off', value: item.note, placeholder: t('item.note_placeholder'), 'aria-label': t('field.note'),
         onchange: (e) => save({ note: e.target.value }),
       }),
+      forPlan(item),
       at ? h('form', { class: 'price-box', id: 'price-form', onsubmit: record },
         h('label', { class: 'label' }, t('item.price_at'), ' ',
           h('select', { onchange: (e) => { kept.priceStore = e.target.value; render(); } }, priced.map((s) => h('option', { value: s.id, selected: s.id === at.id }, s.name)))),
@@ -100,6 +102,24 @@ export function itemSheet(item, product, kept) {
       h('div', { class: 'sheet-foot' },
         h('button', { class: 'link', onclick: () => productSheet(product.id) }, t('item.edit_product')))),
   ];
+}
+
+// forPlan lists the plan entries an item is for, each with how much it asked for and a link to it, and what was
+// added by hand on top. An item for no entry has none.
+function forPlan(item) {
+  const fors = planFor(state.data, item);
+  if (fors.length === 0) return null;
+  const same = fors.every((f) => f.unit === item.unit);
+  const extra = same && item.amount != null ? item.amount - fors.reduce((sum, f) => sum + (f.amount ?? 0), 0) : 0;
+  return h('div', { class: 'item-for' },
+    h('span', { class: 'label' }, t('item.for_plan')),
+    h('ul', { class: 'card rows' },
+      fors.map(({ entry, recipe, amount, unit }) => h('li', {},
+        h('a', { class: 'row', href: `#/entry/${entry.id}` },
+          icon('book', 18), h('span', { class: 'grow' }, entryName(entry, recipe)),
+          h('span', { class: 'meta' }, formatAmount(amount, unit)), icon('chevron', 16)))),
+      extra > 0 && h('li', {}, h('span', { class: 'row' },
+        icon('plus', 18), h('span', { class: 'grow' }, t('item.by_hand')), h('span', { class: 'meta' }, `+${formatAmount(extra, item.unit)}`)))));
 }
 
 // productSheet changes a product in a sheet over the screen it is opened from. Nothing is kept until Save, a price

@@ -2,10 +2,10 @@
 
 import { composer } from './add.js';
 import { itemSheet } from './item.js';
-import { addToList, doneShopping, dropChanges, groups, inTrip, isChecked, isStaple, prices, showing } from './model.js';
+import { addToList, doneShopping, dropChanges, groups, inTrip, isChecked, isStaple, planFor, prices, showing } from './model.js';
 import { formatAmount, h, icon, locale, money, motion, nav, perUnit, t, tn, toast } from './ui.js';
 import { change, ready, RECENT_MS, render, setView, state, store, undoable } from './state.js';
-import { dayTile, thumb } from './plan.js';
+import { dayTile, entryName, thumb } from './plan.js';
 import { importReceipts, lineUnit, receiptChanges, setReceiptLine, unsavable } from './receipts.js';
 import { productPicker } from './picker.js';
 
@@ -117,9 +117,13 @@ export function status(quiet = false) {
 function row({ item, product }, pricing, view, kept) {
   const checked = isChecked(item);
   const sub = [formatAmount(item.amount, item.unit), item.note].filter(Boolean).join(' · ');
+  // The recipes the item is for: two by name, more as the first and how many others.
+  const names = planFor(state.data, item).map(({ entry, recipe }) => entryName(entry, recipe));
+  const fors = names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', ');
   const li = h('li', { class: [checked && 'checked', isOut(item.id) && 'open'].filter(Boolean).join(' '), 'data-id': item.id },
-    h('button', { class: 'label', 'aria-label': [product.name, sub].filter(Boolean).join(', '), onclick: () => { kept.item = item.id; render(); } },
-      h('span', { class: 'text' }, h('span', { class: 'name' }, product.name), sub && h('span', { class: 'sub' }, sub)),
+    h('button', { class: 'label', 'aria-label': [product.name, sub, fors && t('list.for_names', { names: names.join(', ') })].filter(Boolean).join(', '), onclick: () => { kept.item = item.id; render(); } },
+      h('span', { class: 'text' }, h('span', { class: 'name' }, product.name),
+        (sub || fors) && h('span', { class: 'sub' }, sub, sub && fors && ' · ', fors && h('span', { class: 'for' }, icon('book', 13), fors))),
       price(pricing.shown(item, product, view))),
     h('button', {
       class: 'check',
