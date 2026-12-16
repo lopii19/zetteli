@@ -792,3 +792,12 @@ export function colourName(hex) {
   }
   return best;
 }
+
+// planFor is what an item is on the list for: each plan entry that asked for it, with its recipe and how much it
+// asked for, in the order they asked.
+export function planFor(data, item) {
+  return (item.plan ?? []).flatMap((link) => {
+    const entry = data.plan_entries.find((e) => e.id === link.entry_id);
+    return entry ? [{ entry, recipe: data.recipes.find((r) => r.id === entry.recipe_id), amount: link.amount, unit: link.unit ?? '' }] : [];
+  });
+}

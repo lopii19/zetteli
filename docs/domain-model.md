@@ -71,6 +71,7 @@ idea ──plan──▶ planned ──all its list items bought──▶ ready 
 ```
 
 - Adding a planned recipe's ingredients to the list links the new list items to its plan entry.
+- A list item for a plan entry has a book beside its name, with how many entries when more than one. Its sheet names each entry with how much it asked for and links to it, and shows what was added by hand on top.
 - When the last linked item is bought on a trip, the entry turns ready. Adding an entry's ingredients with nothing to buy makes it ready at once, and giving an idea a day of the week plans it.
 - Marking an entry ready by hand, for what was at home or bought elsewhere, takes its unchecked list items off the list, or only its share of an item another entry asked for too. Removing the entry from the plan does the same.
 - An item taken off the list by hand no longer counts for its entry, and with its last item gone the entry is ready.
