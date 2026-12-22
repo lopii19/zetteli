@@ -132,8 +132,12 @@ export function composer(kept) {
     render();
   }
 
+  // A tap above the sheet while typing only puts the keyboard away, as elsewhere on an iPhone: what is typed stays.
+  // The tap leaves the focus where it is until then. Going back, which clicks the backdrop from ui.js, still closes it.
+  const outside = (e) => (e.isTrusted && document.activeElement?.closest('#composer') ? document.activeElement.blur() : close());
+
   return [
-    h('div', { class: 'backdrop', onclick: close }),
+    h('div', { class: 'backdrop', onmousedown: (e) => e.preventDefault(), onclick: outside }),
     h('div', { id: 'composer', class: 'item-sheet composer', role: 'dialog', 'aria-label': t('add.title') },
       h('div', { class: 'sheet-head' },
         h('h2', {}, list.length > 0 && t(q ? 'add.suggestions' : 'add.usual')),
@@ -160,8 +164,9 @@ export function composer(kept) {
         id: 'add-form',
         onsubmit: (e) => {
           e.preventDefault();
+          // The keyboard's key with nothing typed puts the keyboard away but keeps the sheet: only Done closes it.
           if (!q) {
-            close();
+            document.activeElement.blur();
           } else if (parsed.product) {
             if (invalid()) return;
             lift();

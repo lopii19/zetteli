@@ -328,7 +328,8 @@ let toastTimer;
 // What the toasts offered to take back and still can, each until its time: a toast that offers one more takes back all.
 let undos = [];
 
-// toast shows a short message at the bottom for a few seconds, with a button for action ({label, run}) if given.
+// toast shows a short message at the top for a few seconds, or until it is tapped, with a button for action ({label, run})
+// if given.
 export function toast(text, kind = 'done', action = null, ms = 3500) {
   document.querySelector('.toast')?.remove();
   const open = () => undos.filter((u) => u.until > Date.now());
@@ -343,13 +344,13 @@ export function toast(text, kind = 'done', action = null, ms = 3500) {
     label();
     for (const u of undos.slice(0, -1)) setTimeout(() => undo.isConnected && label(), u.until - Date.now());
   }
-  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, kind === 'done' && icon('check', 20), h('span', {}, text), undo);
+  const el = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status', onclick: () => el.remove() }, kind === 'done' && icon('check', 20), h('span', {}, text), undo);
   // A sheet that is a dialog lies over everything else on the page, so its toast is drawn in it, and stays when it goes.
   const sheet = [...document.querySelectorAll('dialog[open]')].at(-1);
   (sheet ?? document.body).append(el);
   sheet?.addEventListener('close', () => el.parentNode === sheet && document.body.append(el), { once: true });
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.animate([{}, { opacity: 0, transform: 'translateY(12px)' }], motion(200)).onfinish = () => el.remove(); }, ms);
+  toastTimer = setTimeout(() => { el.animate([{}, { opacity: 0, transform: 'translateY(-12px)' }], motion(200)).onfinish = () => el.remove(); }, ms);
 }
 
 // fail shows why a change was refused.
