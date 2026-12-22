@@ -333,6 +333,26 @@ test('a store gets an aisle only it has, which the other stores do not show', as
   }
 });
 
+test("a store hides the household's categories it does not have, from its view only", async ({ page }) => {
+  const fruit = async (shown) => {
+    await openSettings(page);
+    await page.getByRole('link', { name: /^Ikea/ }).click();
+    await page.getByRole('button', { name: 'Obst & Gemüse bei Ikea' }).click();
+    await expect(page.getByRole('button', { name: 'Obst & Gemüse bei Ikea' })).toHaveAttribute('aria-pressed', String(shown));
+    await page.goto('/#/');
+  };
+  await fruit(false);
+  await page.getByRole('button', { name: 'Ikea', exact: true }).click();
+  await expect(item(page, 'Flour')).toBeVisible();
+  await expect(item(page, 'Cucumber')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Migros', exact: true }).click();
+  await expect(item(page, 'Cucumber')).toBeVisible();
+  // Shown again, so that the tests after this one find the seed's Ikea.
+  await fruit(true);
+  await page.getByRole('button', { name: 'Ikea', exact: true }).click();
+  await expect(item(page, 'Cucumber')).toBeVisible();
+});
+
 test("an admin renames a store in its title and deletes it with the bin, which the toast takes back", async ({ page }) => {
   await openSettings(page);
   await page.getByRole('link', { name: /^Ikea/ }).click();

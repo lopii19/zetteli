@@ -11,9 +11,11 @@ export function ownUnit(own, word) {
   return units.includes(w) ? undefined : (own ?? []).find((u) => [w, ...singulars(w)].includes(normalize(u.name)));
 }
 
-// shows tells whether the view of store, or of none for "All", shows a product: one bought there or anywhere.
+// shows tells whether the view of store, or of none for "All", shows a product: one bought there, or anywhere and in
+// a category the store has.
 export function shows(product, store) {
-  return !store || product.store_ids.length === 0 || product.store_ids.includes(store.id);
+  if (!store || product.store_ids.includes(store.id)) return true;
+  return product.store_ids.length === 0 && !store.hidden_categories?.includes(product.category_id);
 }
 
 // defaultCategories are the categories a household starts with, as app/sync.go has them, in each language.
@@ -199,7 +201,7 @@ export function suggestions(products, text, limit = 8) {
 export const isChecked = (item) => item.checked_at != null;
 
 const defaults = {
-  stores: { position: 0, category_order: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null, prices: true },
+  stores: { position: 0, category_order: [], hidden_categories: [], currency: null, vat_refund: false, vat_reduced: null, vat_standard: null, vat_minimum: null, prices: true },
   categories: { position: 0, vat_rate: 'reduced', staple: false, store_id: null },
   products: { store_ids: [], added: 0, package_amount: null, package_unit: '', vat_rate: null, staple: false, loose: false },
   units: { package_amount: null, package_unit: '' },

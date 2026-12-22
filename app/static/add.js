@@ -42,7 +42,8 @@ export function composer(kept) {
   const categories = new Map(state.data.categories.map((c) => [c.id, c.name]));
   // A new product's categories come in the order the view has its aisles in.
   const order = categoryOrder(state.data.categories, store());
-  const choices = aisles(state.data.categories, store()).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  // A category the store hides is left out: the new product would not show in its view.
+  const choices = aisles(state.data.categories, store()).filter((c) => !store()?.hidden_categories?.includes(c.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
   const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !isChecked(i));
   // The fields keep their focus through a redraw, so their text is set here.

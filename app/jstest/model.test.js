@@ -32,6 +32,14 @@ test('a store view shows what is bought there or anywhere', () => {
   assert.deepEqual(showing({ ...data, categories: [{ ...fruit, store_id: 'migros' }] }, products[0]), [migros]);
 });
 
+test('a store leaves out the categories it does not have, but for what is bought there', () => {
+  const ikea = { id: 'ikea', name: 'Ikea', category_order: [], hidden_categories: ['fruit', 'drinks'] };
+  assert.ok(!shows(products[0], ikea));
+  assert.ok(shows(products[2], ikea));
+  assert.ok(shows({ ...products[0], store_ids: ['ikea'] }, ikea));
+  assert.deepEqual(names(groups(data, ikea)), [['Milchprodukte', ['Crème fraîche']]]);
+});
+
 test("a store's aisles come first, then what its order leaves out, in the household's order", () => {
   assert.deepEqual(categoryOrder(data.categories, coop), ['drinks', 'fruit', 'dairy']);
   assert.deepEqual(categoryOrder(data.categories, migros), ['fruit', 'dairy', 'drinks']);
