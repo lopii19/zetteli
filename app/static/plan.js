@@ -4,7 +4,7 @@ import { backChanges, bought, cookedByRecipe, normalize, readyChanges, recipeCos
 import { day, h, icon, locale, money, nav, t, toast, tn, today } from './ui.js';
 import { change, colourOf, path, render, state, undoable } from './state.js';
 import { isLink, newRecipe } from './recipes.js';
-import { sink } from './add.js';
+import { glow, sink } from './add.js';
 import { addButton, isOut, status, swipe, swiped } from './list.js';
 
 // onList is whether some of what an entry asked for is on the list still.
@@ -232,7 +232,8 @@ function addSheet(kept) {
 // longDay is a date written out, "Donnerstag, 3. Dezember".
 const longDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
-// daySheet is what a day of the week has planned, and the ideas to plan on it.
+// daySheet is what a day of the week has planned, and the ideas to plan on it. Planning one shows it among what is
+// planned on the day, and then the sheet goes down and its row in the plan lights up.
 function daySheet(iso, entries, ideas, recipes, close) {
   const planned = entries.filter((e) => e.date === iso && e.state !== 'idea');
   const dow = dayTile(iso)[0].textContent;
@@ -250,7 +251,15 @@ function daySheet(iso, entries, ideas, recipes, close) {
           h('span', { class: 'lines' }, h('span', { class: 'name' }, name), h('span', { class: 'sub' }, e.date && e.state !== 'idea' ? day(e.date) : ideaSub(e, recipe))),
           h('button', {
             class: 'pill primary', 'aria-label': t('plan.plan_on_name', { name, day: longDay(iso) }),
-            onclick: () => change({ entity: 'plan_entries', entity_id: e.id, fields: { date: iso, ...(e.state === 'idea' && { state: 'planned' }) } }),
+            onclick: () => {
+              change({ entity: 'plan_entries', entity_id: e.id, fields: { date: iso, ...(e.state === 'idea' && { state: 'planned' }) } });
+              sink(() => {
+                close();
+                const row = document.querySelector(`.screen.plan > section .entry[data-id="${e.id}"]`);
+                row?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                glow(row);
+              }, document.querySelector('.day-sheet'));
+            },
           }, t('plan.plan_on', { day: dow })));
       })))];
 }

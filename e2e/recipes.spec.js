@@ -492,7 +492,7 @@ test('a recipe shows what it costs per portion on its page, and on the plan only
   await expect(page.locator('.ingredients li', { hasText: 'Crème fraîche' }).locator('.line-cost')).toHaveText(/5[.,]20/);
 });
 
-test('a day of the week plans an idea on it', async ({ page }) => {
+test('a day of the week plans an idea on it and closes', async ({ page }) => {
   await page.goto('/#/plan');
   // Thursday of this week, the fourth tile.
   const d = new Date();
@@ -500,8 +500,7 @@ test('a day of the week plans an idea on it', async ({ page }) => {
   await page.locator('.week li').nth(3).getByRole('button').click();
   const sheet = page.locator('.day-sheet');
   await sheet.getByRole('button', { name: /^Potato gratin .* planen$/ }).click();
-  await expect(sheet.locator('.entry', { hasText: 'Potato gratin' })).toBeVisible();
-  await sheet.getByRole('button', { name: 'Fertig' }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(page.locator('section', { hasText: 'Ideen' }).locator('.entry', { hasText: 'Potato gratin' })).toHaveCount(0);
   await expect(page.locator('section', { hasText: 'Geplant' }).locator('.entry', { hasText: 'Potato gratin' }).locator('.when'))
     .toContainText(String(d.getDate()));

@@ -62,9 +62,9 @@ type entity struct {
 var entities = map[string]entity{
 	"stores": {
 		table: "stores", admin: true, key: "name",
-		fields: map[string]string{"name": "text", "position": "int", "category_order": "uuid[]", "currency": "text",
+		fields: map[string]string{"name": "text", "position": "int", "category_order": "uuid[]", "hidden_categories": "uuid[]", "currency": "text",
 			"vat_refund": "boolean", "vat_reduced": "numeric", "vat_standard": "numeric", "vat_minimum": "numeric", "prices": "boolean"},
-		refs: map[string]string{"category_order": "categories"},
+		refs: map[string]string{"category_order": "categories", "hidden_categories": "categories"},
 	},
 	"categories": {
 		table: "categories", admin: true, key: "name",

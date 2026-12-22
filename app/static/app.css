@@ -571,6 +571,7 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .icon.staple { color: var(--strong-line); }
 .icon.staple[aria-pressed="true"] { color: var(--accent-ink); }
 .icon.staple:disabled { opacity: 1; }
+.order li:has(.carried[aria-pressed="false"]) .name { color: var(--muted); }
 
 .icon {
   width: 44px;

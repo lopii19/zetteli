@@ -9,7 +9,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 | Household | What everything below belongs to: a name, a currency, a time zone, whether it follows prices, an accent colour and members, each of whom can see it in a colour of their own. An instance keeps several, each apart from the others. An admin can archive or delete it, and each member can hide it from their own list. |
 | User | A login (OIDC subject or local user), or a guest of a stay, who has none, with a language, a hand and the colour the others see them in, a member of zero or more households with a role in each (admin or member). A member leaves a household by themselves; an admin removes anyone. |
 | Stay | A household's invitation to guests, such as for a holiday: a name, a last day and the token of its link. Whoever opens the link becomes a guest by typing a name. The stay and its guests are deleted when an admin ends it or its last day is over. |
-| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories, a currency, by default the household's, and a switch for whether its prices are followed. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
+| Store | Where a household shops, such as Migros or Ikea. Has its own order of the categories, the household's categories it does not have, a currency, by default the household's, and a switch for whether its prices are followed. A store abroad can have a VAT refund switch with a reduced and a standard rate and the minimum amount per receipt. |
 | Category | An aisle or area, such as fruit and vegetables. Belongs to the household, or to one store as an aisle only it has, with a default order for the "All" view. A new household starts with a default set it can edit. Has a VAT rate, reduced or standard. The household's categories have a name each, and so do one store's aisles; a store's aisle may have the name of a category or of another store's aisle. When its store goes, an aisle stays as a category, or goes into the category of its name, with its products. |
 | Product | Something the household buys: a name, a category, zero or more stores (none means any store), how often it was put on the list, a usual package (amount and unit, such as 500 g), a staple flag, a VAT rate (reduced or standard, by default from its category), what one piece weighs, if known, and whether it is sold loose, by weight. |
 | Unit | A unit of the household's own for the amounts on its list, such as "Dose" or "6er": a name of one word and, where every product has the same, what one holds, such as 6 pieces. Any member adds, changes and deletes units. |
@@ -29,7 +29,7 @@ What Zetteli stores and the rules that connect it. The decisions behind it are i
 ## Store views
 
 ```text
-items in view(store) = list items whose product has no store or has this store,
+items in view(store) = list items whose product has this store, or has no store and is in a category the store has,
                        without those in an aisle only another store has
 order in view(store) = categories in the store's order, then those it leaves out in the household's order,
                        items by name within a category

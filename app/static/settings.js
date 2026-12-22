@@ -320,13 +320,16 @@ function storeList(admin) {
   ];
 }
 
-// storePage is a store's aisles, the household's and those only it has, in the order its admins drag them to, and
-// whether it has prices, with its currency and VAT refund.
+// storePage is a store's aisles, the household's and those only it has, in the order its admins drag them to, which of
+// the household's it has at all, and whether it has prices, with its currency and VAT refund.
 function storePage(store, admin) {
   const own = aisles(state.data.categories, store);
   const byID = new Map(own.map((c) => [c.id, c]));
   const order = categoryOrder(own, store).map((id) => byID.get(id));
   const saveOrder = (ids) => change({ entity: 'stores', entity_id: store.id, fields: { category_order: ids } });
+  const hidden = store.hidden_categories ?? [];
+  const toggle = (c) => change({ entity: 'stores', entity_id: store.id,
+    fields: { hidden_categories: hidden.includes(c.id) ? hidden.filter((id) => id !== c.id) : [...hidden, c.id] } });
   return [
     h('section', { class: 'stack-l' },
       h('div', { class: 'section-head' },
@@ -334,6 +337,11 @@ function storePage(store, admin) {
         admin && h('span', { class: 'hint' }, t('settings.drag'))),
       orderList(order, admin, saveOrder, {
         own: (c) => c.store_id,
+        // An aisle only this store has is always there.
+        extra: (c) => !c.store_id && h('button', {
+          class: 'icon staple carried', 'aria-pressed': String(!hidden.includes(c.id)), disabled: !admin,
+          'aria-label': t('settings.carried_toggle', { name: c.name, store: store.name }), onclick: () => toggle(c),
+        }, icon('eye', 18)),
         add: t('settings.add_aisle', { store: store.name }),
         addName: (name) => addCategory(name, store),
       }),

@@ -6,12 +6,19 @@ import { formatAmount, h, icon, motion, parseNumber, t, toast } from './ui.js';
 import { unitSelect } from './item.js';
 import { change, render, state, store } from './state.js';
 
-// sink lets the sheet that adds go down with the keyboard, which goes as the field loses its focus, and then calls done.
-export function sink(done) {
-  const sheet = document.getElementById('composer');
+// sink lets a sheet go down, the one that adds with the keyboard, which goes as the field loses its focus, and then
+// calls done. A sheet that sinks takes no more taps.
+export function sink(done, sheet = document.getElementById('composer')) {
   document.activeElement.blur();
+  sheet.inert = true;
   sheet.previousElementSibling.animate({ opacity: [1, 0] }, { duration: motion(300), fill: 'forwards' });
   sheet.animate([{}, { transform: 'translateY(calc(100% + var(--kb, 0px)))' }], { duration: motion(420), easing: 'cubic-bezier(0.38, 0.7, 0.125, 1)', fill: 'forwards' }).onfinish = () => sheet.isConnected && done();
+}
+
+// glow lights up a row of the screen for a moment, to show where what was just added went.
+export function glow(row, delay = 0) {
+  const lit = 'color-mix(in srgb, var(--accent) 28%, var(--card))';
+  row?.animate([{ background: lit }, { background: lit, offset: 0.3 }, {}], { duration: motion(900), delay: motion(delay), fill: 'backwards' });
 }
 
 // composer is the sheet that the list's add button opens over it: it offers the products usually bought, or those that
@@ -35,7 +42,8 @@ export function composer(kept) {
   const categories = new Map(state.data.categories.map((c) => [c.id, c.name]));
   // A new product's categories come in the order the view has its aisles in.
   const order = categoryOrder(state.data.categories, store());
-  const choices = aisles(state.data.categories, store()).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  // A category the store hides is left out: the new product would not show in its view.
+  const choices = aisles(state.data.categories, store()).filter((c) => !store()?.hidden_categories?.includes(c.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const staples = state.data.products.filter((p) => isStaple(state.data, p)).length;
   const onList = (product) => state.data.items.some((i) => i.product_id === product.id && !isChecked(i));
   // The fields keep their focus through a redraw, so their text is set here.
@@ -52,8 +60,7 @@ export function composer(kept) {
       clear();
       Object.assign(kept, { adding: false, closing: false, added: new Set(), amount: '', unit: '', note: '' });
       render();
-      const glow = 'color-mix(in srgb, var(--accent) 28%, var(--card))';
-      [...kept.rows].forEach((id, i) => row(id)?.animate([{ background: glow }, { background: glow, offset: 0.3 }, {}], { duration: motion(900), delay: motion(i * 90), fill: 'backwards' }));
+      [...kept.rows].forEach((id, i) => glow(row(id), i * 90));
       kept.rows = new Set();
     });
   };
