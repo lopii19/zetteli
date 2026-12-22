@@ -68,6 +68,17 @@ test('quick add reads the amount and the note, with the field across the screen'
   await expect(page.locator('.toast')).toHaveText('Hinzugefügt: Mozzarella (2)');
   await expect(page.getByRole('textbox', { name: 'Menge' })).toHaveValue('');
 
+  // The keyboard's key with nothing typed, and a tap above the sheet while typing, only put the keyboard away.
+  const sheet = page.getByRole('dialog', { name: 'Hinzufügen' });
+  await field.press('Enter');
+  await expect(field).not.toBeFocused();
+  await field.fill('Mi');
+  await page.locator('.backdrop').click({ position: { x: 10, y: 10 } });
+  await expect(field).not.toBeFocused();
+  await expect(sheet).toBeVisible();
+  await expect(field).toHaveValue('Mi');
+  await field.fill('');
+
   await page.getByRole('button', { name: 'Fertig' }).click();
   await expect(item(page, 'Lemons')).toContainText('3 · unwaxed');
 });

@@ -426,7 +426,9 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   position: fixed;
   left: 20px;
   right: 20px;
-  bottom: calc(112px + env(safe-area-inset-bottom));
+  /* At the top, where neither a sheet nor the keyboard covers it, and below the menu, which stays in reach. A tap takes
+     it away. */
+  top: calc(max(16px, env(safe-area-inset-top)) + var(--vv-top, 0px) + 72px);
   max-width: 32rem;
   margin: 0 auto;
   background: var(--raised);
@@ -437,11 +439,9 @@ select.pill { color: var(--text); padding-right: 12px; max-width: 60%; }
   align-items: center;
   gap: 10px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
-  animation: rise 0.2s ease-out;
+  animation: drop 0.2s ease-out;
   z-index: 3;
 }
-/* Over a sheet or a keyboard the toast would hide what is being done, or lie under it: it shows below the menu. */
-body:has(.item-sheet) > .toast, dialog > .toast, .keyboard .toast { bottom: auto; top: calc(max(16px, env(safe-area-inset-top)) + var(--vv-top, 0px) + 72px); }
 .toast.done svg { color: var(--ok); flex: none; }
 /* A long name takes three lines of the toast at most. */
 .toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -449,6 +449,7 @@ body:has(.item-sheet) > .toast, dialog > .toast, .keyboard .toast { bottom: auto
 .toast.error { color: var(--danger); }
 
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
+@keyframes drop { from { transform: translateY(-12px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
 /* A sheet that stands on the keyboard comes from below the screen's edge, as the keyboard does. */
 @keyframes slide-up { from { transform: translateY(calc(100% + var(--kb, 0px))); } }
@@ -717,6 +718,9 @@ td.actions { display: flex; gap: 8px; }
 .keyboard .item-sheet { padding-bottom: 12px; }
 /* The sheet's colour runs on behind the bars an iPhone floats over its keyboard, so that no band of the page shows. */
 .item-sheet:not(.day-sheet)::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: var(--kb, 0px); background: inherit; }
+/* An iPhone that pushes the page up for its keyboard leaves --kb at 0, and the page below the sheet then shows black
+   around the bar over the keyboard: the add sheet's colour runs on far enough for that. */
+.item-sheet.composer::after { height: max(var(--kb, 0px), 50vh); }
 /* An item's sheet higher than the room above the keyboard, as on a small or a turned iPhone, scrolls under its head,
    which has the button that closes it. The band stands on the window's edge there: below the sheet it would scroll too. */
 .item-sheet:not(.composer, .trip-sheet, .day-sheet) { max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 24px); overflow-y: auto; }
